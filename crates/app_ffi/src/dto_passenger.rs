@@ -1,7 +1,8 @@
 use velox_domain::model::offer::{AirCriteria, BerthPreference, BookingCriteria, RailCriteria};
 use velox_domain::model::passenger::{ContactInfo, Gender, IdentityType, PassengerInput, Tariff};
 
-use crate::dto_common::{FfiAirCabinClass, FfiBankKind};
+use crate::dto_common::FfiBankKind;
+use crate::dto_offers::FfiAirCabinClass;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum FfiGender {

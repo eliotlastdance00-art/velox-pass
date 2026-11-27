@@ -196,7 +196,10 @@ pub fn is_purchased_booking(rec: &BookingRecord) -> bool {
     if rec.tickets.is_empty() {
         return false;
     }
-    let has_valid_payment = rec.payments.iter().any(|p| p.amount.is_none_or(|a| a > 0.0));
+    let has_valid_payment = rec
+        .payments
+        .iter()
+        .any(|p| p.amount.is_none_or(|a| a > 0.0));
     let has_issued_artifacts = rec.tickets.iter().any(|t| {
         t.pdf_url.as_deref().is_some_and(|s| !s.trim().is_empty())
             || t.qr_code.as_deref().is_some_and(|s| !s.trim().is_empty())
@@ -242,7 +245,10 @@ pub fn map_records_to_passes(records: Vec<BookingRecord>) -> Vec<TicketPass> {
                     unit_assignment: if wagon_str.is_empty() {
                         format!("{} · {}", pnr.wagon_type_title, pnr.seat_label)
                     } else {
-                        format!("{} #{} · {}", pnr.wagon_type_title, wagon_str, pnr.seat_label)
+                        format!(
+                            "{} #{} · {}",
+                            pnr.wagon_type_title, wagon_str, pnr.seat_label
+                        )
                     },
                     total_dirham,
                     qr_payload: ticket

@@ -10,8 +10,8 @@ use crate::callbacks::{
 };
 use crate::dto_common::{
     FfiAirport, FfiBankKind, FfiLicenseState, FfiLocale, FfiScheduleEntry, FfiTransportMode,
-    FfiTripOffer,
 };
+use crate::dto_offers::FfiTripOffer;
 use crate::dto_payment::{
     FfiAcsHiddenField, FfiBookingHold, FfiCardCredentials, FfiPaymentOutcome,
     FfiPaymentSessionInfo, FfiTicketPass,

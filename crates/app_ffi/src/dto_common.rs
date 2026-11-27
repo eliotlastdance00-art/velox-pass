@@ -363,4 +363,3 @@ impl From<ScheduleEntry> for FfiScheduleEntry {
         }
     }
 }
-
