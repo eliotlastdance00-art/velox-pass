@@ -103,15 +103,12 @@ impl BookingCriteria {
                 if ac.direct_only && !air.direct_flight {
                     return false;
                 }
-                if !ac.cabin_priority.is_empty()
-                    && !air
-                        .cabins
-                        .iter()
-                        .any(|c| c.seats_left > 0 && ac.cabin_priority.contains(&c.cabin))
-                {
-                    return false;
-                }
-                true
+                air.cabins.iter().any(|c| {
+                    c.seats_left > 0
+                        && (ac.cabin_priority.is_empty() || ac.cabin_priority.contains(&c.cabin))
+                        && (!ac.require_baggage || c.baggage_kg > 0)
+                        && (!ac.refundable_only || c.refundable)
+                })
             }
             _ => false,
         }
@@ -146,4 +143,57 @@ pub struct AirCriteria {
     pub direct_only: bool,
     pub require_baggage: bool,
     pub refundable_only: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn air_criteria_enforces_baggage_and_refundable_flags() {
+        let offer = TripOffer {
+            offer_id: "f-101".into(),
+            mode: TransportMode::Air,
+            service_number: "T5-101".into(),
+            travel_date: "2026-12-05".into(),
+            departure_time: "09:00".into(),
+            arrival_time: "10:00".into(),
+            origin_label: "ASB".into(),
+            destination_label: "KRW".into(),
+            min_price_dirham: 25_000,
+            available_count: 3,
+            details: OfferDetails::Air(AirOfferDetails {
+                flight_id: "f-101".into(),
+                airline_code: "T5".into(),
+                direct_flight: true,
+                cabins: vec![AirCabinOption {
+                    fare_id: "ECO-LIGHT".into(),
+                    cabin: AirCabinClass::Economy,
+                    price_dirham: 25_000,
+                    seats_left: 3,
+                    baggage_kg: 0,
+                    refundable: false,
+                }],
+            }),
+        };
+
+        let any_eco = BookingCriteria::Air(AirCriteria {
+            cabin_priority: vec![AirCabinClass::Economy],
+            ..Default::default()
+        });
+        assert!(any_eco.matches_offer(&offer));
+
+        let with_baggage = BookingCriteria::Air(AirCriteria {
+            cabin_priority: vec![AirCabinClass::Economy],
+            require_baggage: true,
+            ..Default::default()
+        });
+        assert!(!with_baggage.matches_offer(&offer));
+
+        let refundable_only = BookingCriteria::Air(AirCriteria {
+            refundable_only: true,
+            ..Default::default()
+        });
+        assert!(!refundable_only.matches_offer(&offer));
+    }
 }

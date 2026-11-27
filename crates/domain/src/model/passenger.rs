@@ -38,6 +38,11 @@ pub struct PassengerInput {
     pub identity_type: IdentityType,
     pub identity_prefix: String,
     pub identity_number: String,
+    #[serde(default)]
+    pub nationality: Option<String>,
+    /// `YYYY-MM-DD` (used for international Aviation bookings).
+    #[serde(default)]
+    pub passport_expiry: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

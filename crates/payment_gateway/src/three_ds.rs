@@ -39,7 +39,6 @@ pub struct AcsAutoSubmitForm {
 pub enum AcsParsedPage {
     OtpChallenge {
         challenge: AcsChallenge,
-        error_message: Option<String>,
     },
     AutoSubmit(AcsAutoSubmitForm),
     Completed {
@@ -205,8 +204,8 @@ pub fn parse_acs_html(
             masked_phone,
             hidden_fields,
             otp_field_name,
+            error_message: extract_acs_error(&doc),
         },
-        error_message: extract_acs_error(&doc),
     }
 }
 
@@ -251,17 +250,14 @@ mod tests {
         "#;
 
         match parse_acs_html(BankKind::AltynAsyr, "/paygw/altyn-acs/init", None, html) {
-            AcsParsedPage::OtpChallenge {
-                challenge,
-                error_message,
-            } => {
+            AcsParsedPage::OtpChallenge { challenge } => {
                 assert_eq!(challenge.action_url, "/paygw/altyn-acs/acs/verify");
                 assert_eq!(challenge.otp_field_name, "password");
                 assert_eq!(challenge.masked_phone.as_deref(), Some("99363****89"));
                 assert!(challenge
                     .hidden_fields
                     .contains(&("creq".to_string(), "abc123".to_string())));
-                assert!(error_message.is_none());
+                assert!(challenge.error_message.is_none());
             }
             other => panic!("expected OtpChallenge, got {other:?}"),
         }

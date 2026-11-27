@@ -22,6 +22,7 @@ use crate::auth_coordinator::AuthCoordinator;
 use crate::registry::ProviderRegistry;
 
 const NON_MATCHING_COOLDOWN_MS: i64 = 60_000;
+const MAX_OTP_ATTEMPTS: usize = 2;
 
 /// Transport-agnostic ticket sniper & auto-checkout orchestrator.
 ///
@@ -111,7 +112,60 @@ impl SniperRunner {
             _ => None,
         };
 
-        // 1. Wait until trigger / pre-warm time if scheduled.
+        self.wait_for_trigger_window(task_id, cfg, advance_days, sink, cancel)
+            .await?;
+        self.prewarm_session(task_id, cfg, &provider, host, sink)
+            .await?;
+
+        let mut non_matching_cache: HashMap<String, i64> = HashMap::new();
+
+        loop {
+            if cancel.is_cancelled() {
+                return Err(DomainError::Cancelled);
+            }
+            self.check_midnight_deadline(cfg, release_ms)?;
+
+            let (candidates, rate_limit_wait_sec) = self
+                .collect_matching_offers(task_id, cfg, &provider, host, sink, cancel)
+                .await?;
+
+            let now_ms = self.clock.now_unix_ms();
+            non_matching_cache.retain(|_, exp| *exp > now_ms);
+
+            if let Some(outcome) = self
+                .process_candidates(
+                    task_id,
+                    cfg,
+                    &provider,
+                    candidates,
+                    &mut non_matching_cache,
+                    now_ms,
+                    host,
+                    sink,
+                )
+                .await?
+            {
+                return Ok(outcome);
+            }
+
+            let base_sleep_ms =
+                adaptive_poll_interval_ms(&cfg.trigger, release_ms, self.clock.now_unix_ms());
+            let sleep_ms = match rate_limit_wait_sec {
+                Some(sec) => base_sleep_ms.max(sec.saturating_mul(1000)),
+                None => base_sleep_ms,
+            };
+            self.cancellable_sleep(sleep_ms, cancel).await?;
+        }
+    }
+
+    async fn wait_for_trigger_window(
+        &self,
+        task_id: i64,
+        cfg: &SniperTaskConfig,
+        advance_days: i64,
+        sink: &Arc<dyn TaskEventSink>,
+        cancel: &CancellationToken,
+    ) -> Result<(), DomainError> {
         if let Some(wait_ms) = compute_trigger_wait_ms(
             &cfg.trigger,
             &cfg.travel_dates,
@@ -127,12 +181,35 @@ impl SniperRunner {
             .await;
             self.cancellable_sleep(wait_ms, cancel).await?;
         }
+        Ok(())
+    }
 
-        // 2. Pre-warm connection & session before burst.
-        self.prewarm_session(task_id, cfg, &provider, host, sink)
-            .await?;
+    fn check_midnight_deadline(
+        &self,
+        cfg: &SniperTaskConfig,
+        release_ms: Option<i64>,
+    ) -> Result<(), DomainError> {
+        if let (TriggerMode::MidnightRelease { window_sec }, Some(rel)) = (&cfg.trigger, release_ms)
+        {
+            let deadline = rel + (*window_sec as i64) * 1000;
+            if self.clock.now_unix_ms() > deadline {
+                return Err(DomainError::Protocol(
+                    "Midnight release window expired with no matching availability".into(),
+                ));
+            }
+        }
+        Ok(())
+    }
 
-        let mut non_matching_cache: HashMap<String, i64> = HashMap::new();
+    async fn collect_matching_offers(
+        &self,
+        task_id: i64,
+        cfg: &SniperTaskConfig,
+        provider: &Arc<dyn TransportProvider>,
+        host: &Arc<dyn CheckoutHostBridge>,
+        sink: &Arc<dyn TaskEventSink>,
+        cancel: &CancellationToken,
+    ) -> Result<(Vec<(String, TripOffer)>, Option<u64>), DomainError> {
         let adult_count = cfg
             .passengers
             .iter()
@@ -144,158 +221,166 @@ impl SniperRunner {
             .filter(|p| p.tariff == Tariff::Child)
             .count() as u8;
 
-        // 3. Main polling loop across travel_dates.
-        loop {
+        let mut candidates: Vec<(String, TripOffer)> = Vec::new();
+        let mut max_rate_limit_sec: Option<u64> = None;
+
+        for date in &cfg.travel_dates {
             if cancel.is_cancelled() {
                 return Err(DomainError::Cancelled);
             }
+            let query = AvailabilityQuery {
+                mode: cfg.mode,
+                origin: cfg.origin.clone(),
+                destination: cfg.destination.clone(),
+                travel_date: date.clone(),
+                return_date: cfg.return_date.clone(),
+                adult_count,
+                child_count,
+            };
+            let offers = match provider.search_availability(&query, cfg.locale).await {
+                Ok(v) => v,
+                Err(DomainError::SessionExpired) => {
+                    if self
+                        .auth
+                        .ensure_authenticated(task_id, cfg.locale, provider, host)
+                        .await?
+                    {
+                        provider.search_availability(&query, cfg.locale).await?
+                    } else {
+                        return Err(DomainError::SessionExpired);
+                    }
+                }
+                Err(DomainError::RateLimited { retry_after_sec }) => {
+                    let wait_s = retry_after_sec.unwrap_or(45);
+                    max_rate_limit_sec =
+                        Some(max_rate_limit_sec.map_or(wait_s, |prev| prev.max(wait_s)));
+                    self.emit_log(
+                        task_id,
+                        LogLevel::Warn,
+                        &format!("Rate limited; pausing {wait_s}s"),
+                        sink,
+                    )
+                    .await;
+                    break;
+                }
+                Err(e) if e.is_retryable() => {
+                    self.emit_log(task_id, LogLevel::Warn, &e.to_string(), sink)
+                        .await;
+                    Vec::new()
+                }
+                Err(e) => return Err(e),
+            };
 
-            if let (TriggerMode::MidnightRelease { window_sec }, Some(rel)) =
-                (&cfg.trigger, release_ms)
-            {
-                let deadline = rel + (*window_sec as i64) * 1000;
-                if self.clock.now_unix_ms() > deadline {
-                    return Err(DomainError::Protocol(
-                        "Midnight release window expired with no matching availability".into(),
-                    ));
+            for offer in offers {
+                if self.offer_matches_filters(cfg, &offer) {
+                    candidates.push((date.clone(), offer));
                 }
             }
+        }
 
-            let mut candidates: Vec<(String, TripOffer)> = Vec::new();
-            for date in &cfg.travel_dates {
-                if cancel.is_cancelled() {
-                    return Err(DomainError::Cancelled);
-                }
-                let query = AvailabilityQuery {
-                    mode: cfg.mode,
-                    origin: cfg.origin.clone(),
-                    destination: cfg.destination.clone(),
-                    travel_date: date.clone(),
-                    return_date: cfg.return_date.clone(),
-                    adult_count,
-                    child_count,
-                };
-                let offers = match provider.search_availability(&query, cfg.locale).await {
-                    Ok(v) => v,
-                    Err(DomainError::SessionExpired) => {
-                        if self
-                            .auth
-                            .ensure_authenticated(task_id, cfg.locale, &provider, host)
-                            .await?
-                        {
-                            provider.search_availability(&query, cfg.locale).await?
-                        } else {
-                            return Err(DomainError::SessionExpired);
-                        }
-                    }
-                    Err(e) if e.is_retryable() => {
-                        self.emit_log(task_id, LogLevel::Warn, &e.to_string(), sink)
-                            .await;
-                        Vec::new()
-                    }
-                    Err(e) => return Err(e),
-                };
+        Ok((candidates, max_rate_limit_sec))
+    }
 
-                for offer in offers {
-                    if self.offer_matches_filters(cfg, &offer) {
-                        candidates.push((date.clone(), offer));
-                    }
-                }
+    #[allow(clippy::too_many_arguments)]
+    async fn process_candidates(
+        &self,
+        task_id: i64,
+        cfg: &SniperTaskConfig,
+        provider: &Arc<dyn TransportProvider>,
+        candidates: Vec<(String, TripOffer)>,
+        non_matching_cache: &mut HashMap<String, i64>,
+        now_ms: i64,
+        host: &Arc<dyn CheckoutHostBridge>,
+        sink: &Arc<dyn TaskEventSink>,
+    ) -> Result<Option<TaskOutcome>, DomainError> {
+        for (date, offer) in candidates {
+            let cache_key = format!("{date}:{}", offer.offer_id);
+            if non_matching_cache.contains_key(&cache_key) {
+                continue;
             }
 
-            let now_ms = self.clock.now_unix_ms();
-            non_matching_cache.retain(|_, exp| *exp > now_ms);
+            let estimated = self
+                .evaluate_offer_with_relogin(task_id, cfg, provider, &offer, host)
+                .await?;
+            let Some(est_dirham) = estimated else {
+                non_matching_cache.insert(cache_key, now_ms + NON_MATCHING_COOLDOWN_MS);
+                continue;
+            };
 
-            for (date, offer) in candidates {
-                let cache_key = format!("{date}:{}", offer.offer_id);
-                if non_matching_cache.contains_key(&cache_key) {
-                    continue;
-                }
-
-                let estimated = provider
-                    .evaluate_offer(&offer, &cfg.criteria, &cfg.passengers, cfg.locale)
-                    .await?;
-                let Some(est_dirham) = estimated else {
+            if let Some(max_dirham) = cfg.max_total_dirham {
+                if est_dirham > max_dirham {
+                    self.emit_log(
+                        task_id,
+                        LogLevel::Info,
+                        &format!(
+                            "Skipped {} ({}): {} > max {}",
+                            offer.service_number, date, est_dirham, max_dirham
+                        ),
+                        sink,
+                    )
+                    .await;
                     non_matching_cache.insert(cache_key, now_ms + NON_MATCHING_COOLDOWN_MS);
                     continue;
-                };
-
-                if let Some(max_dirham) = cfg.max_total_dirham {
-                    if est_dirham > max_dirham {
-                        self.emit_log(
-                            task_id,
-                            LogLevel::Info,
-                            &format!(
-                                "Skipped {} ({}): {} > max {}",
-                                offer.service_number, date, est_dirham, max_dirham
-                            ),
-                            sink,
-                        )
-                        .await;
-                        non_matching_cache.insert(cache_key, now_ms + NON_MATCHING_COOLDOWN_MS);
-                        continue;
-                    }
                 }
-
-                if cfg.dry_run {
-                    let _ = self.repo.mark_completed(task_id).await;
-                    sink.on_status_changed(task_id, TaskStatus::Completed);
-                    return Ok(TaskOutcome::DryRunMatched {
-                        offer_id: offer.offer_id,
-                        estimated_dirham: est_dirham,
-                    });
-                }
-
-                if matches!(cfg.payment_policy, PaymentPolicy::NotifyOnly) {
-                    let summary = HoldSummary {
-                        mode: cfg.mode,
-                        service_number: offer.service_number.clone(),
-                        origin: offer.origin_label.clone(),
-                        destination: offer.destination_label.clone(),
-                        departure_at: format!("{} {}", offer.travel_date, offer.departure_time),
-                        arrival_at: offer.arrival_time.clone(),
-                        unit_label: format!("{} available", offer.available_count),
-                        total_dirham: est_dirham,
-                        pnr_or_booking_code: None,
-                    };
-                    let _ = self.repo.mark_completed(task_id).await;
-                    sink.on_status_changed(task_id, TaskStatus::Completed);
-                    return Ok(TaskOutcome::AlertMatched { summary });
-                }
-
-                // Attempt booking hold (with auto-relogin retry if session expired).
-                let hold = match self
-                    .create_hold_with_relogin(task_id, cfg, &provider, &offer, host)
-                    .await
-                {
-                    Ok(h) => h,
-                    Err(DomainError::InventoryTaken | DomainError::InventoryMismatch) => {
-                        non_matching_cache.insert(cache_key, now_ms + 5_000);
-                        continue;
-                    }
-                    Err(e) => return Err(e),
-                };
-
-                if let Some(max_dirham) = cfg.max_total_dirham {
-                    if hold.total_dirham > max_dirham {
-                        return Err(DomainError::PriceLimitExceeded {
-                            actual_dirham: hold.total_dirham,
-                            max_dirham,
-                        });
-                    }
-                }
-
-                self.repo.mark_booking_locked(task_id, &hold).await?;
-                sink.on_status_changed(task_id, TaskStatus::BookingLocked);
-                sink.on_booking_locked(task_id, &hold);
-
-                return self.finalize_payment(task_id, cfg, hold, host, sink).await;
             }
 
-            let sleep_ms =
-                adaptive_poll_interval_ms(&cfg.trigger, release_ms, self.clock.now_unix_ms());
-            self.cancellable_sleep(sleep_ms, cancel).await?;
+            if cfg.dry_run {
+                let _ = self.repo.mark_completed(task_id).await;
+                sink.on_status_changed(task_id, TaskStatus::Completed);
+                return Ok(Some(TaskOutcome::DryRunMatched {
+                    offer_id: offer.offer_id,
+                    estimated_dirham: est_dirham,
+                }));
+            }
+
+            if matches!(cfg.payment_policy, PaymentPolicy::NotifyOnly) {
+                let summary = HoldSummary {
+                    mode: cfg.mode,
+                    service_number: offer.service_number.clone(),
+                    origin: offer.origin_label.clone(),
+                    destination: offer.destination_label.clone(),
+                    departure_at: format!("{} {}", offer.travel_date, offer.departure_time),
+                    arrival_at: offer.arrival_time.clone(),
+                    unit_label: format!("{} available", offer.available_count),
+                    total_dirham: est_dirham,
+                    pnr_or_booking_code: None,
+                };
+                let _ = self.repo.mark_completed(task_id).await;
+                sink.on_status_changed(task_id, TaskStatus::Completed);
+                return Ok(Some(TaskOutcome::AlertMatched { summary }));
+            }
+
+            let hold = match self
+                .create_hold_with_relogin(task_id, cfg, provider, &offer, host)
+                .await
+            {
+                Ok(h) => h,
+                Err(DomainError::InventoryTaken | DomainError::InventoryMismatch) => {
+                    non_matching_cache.insert(cache_key, now_ms + 5_000);
+                    continue;
+                }
+                Err(e) => return Err(e),
+            };
+
+            if let Some(max_dirham) = cfg.max_total_dirham {
+                if hold.total_dirham > max_dirham {
+                    let _ = provider.cancel_booking(&hold, cfg.locale).await;
+                    return Err(DomainError::PriceLimitExceeded {
+                        actual_dirham: hold.total_dirham,
+                        max_dirham,
+                    });
+                }
+            }
+
+            self.repo.mark_booking_locked(task_id, &hold).await?;
+            sink.on_status_changed(task_id, TaskStatus::BookingLocked);
+            sink.on_booking_locked(task_id, &hold);
+
+            let outcome = self.finalize_payment(task_id, cfg, hold, host, sink).await?;
+            return Ok(Some(outcome));
         }
+
+        Ok(None)
     }
 
     async fn prewarm_session(
@@ -335,6 +420,36 @@ impl SniperRunner {
             return Ok(());
         }
         Err(DomainError::SessionExpired)
+    }
+
+    async fn evaluate_offer_with_relogin(
+        &self,
+        task_id: i64,
+        cfg: &SniperTaskConfig,
+        provider: &Arc<dyn TransportProvider>,
+        offer: &TripOffer,
+        host: &Arc<dyn CheckoutHostBridge>,
+    ) -> Result<Option<u64>, DomainError> {
+        match provider
+            .evaluate_offer(offer, &cfg.criteria, &cfg.passengers, cfg.locale)
+            .await
+        {
+            Ok(v) => Ok(v),
+            Err(DomainError::SessionExpired) => {
+                if self
+                    .auth
+                    .ensure_authenticated(task_id, cfg.locale, provider, host)
+                    .await?
+                {
+                    provider
+                        .evaluate_offer(offer, &cfg.criteria, &cfg.passengers, cfg.locale)
+                        .await
+                } else {
+                    Err(DomainError::SessionExpired)
+                }
+            }
+            Err(e) => Err(e),
+        }
     }
 
     async fn create_hold_with_relogin(
@@ -401,57 +516,55 @@ impl SniperRunner {
 
         let card = host.load_card(&card_profile_id).await?;
         let gateway = self.registry.gateway(hold.bank)?;
-        let outcome = gateway
+        let mut outcome = gateway
             .submit_card_payment(&hold, &card, cfg.locale)
             .await?;
 
-        match outcome {
-            PaymentOutcome::Completed | PaymentOutcome::Redirected { .. } => {
-                self.repo.mark_completed(task_id).await?;
-                sink.on_status_changed(task_id, TaskStatus::Completed);
-                Ok(TaskOutcome::Completed { hold })
-            }
-            PaymentOutcome::AcsFallbackRequired { action_url } => {
-                sink.on_acs_fallback(task_id, hold.bank, &action_url);
-                Ok(TaskOutcome::AcsFallbackPending {
-                    bank: hold.bank,
-                    action_url,
-                })
-            }
-            PaymentOutcome::AcsOtpRequired { challenge } => {
-                let otp = host
-                    .await_bank_otp(
-                        task_id,
-                        challenge.bank,
-                        challenge.masked_phone.as_deref(),
-                        120,
-                    )
-                    .await?;
-                match gateway
-                    .submit_acs_otp(
-                        &challenge.action_url,
-                        &challenge.hidden_fields,
-                        &challenge.otp_field_name,
-                        &otp,
-                    )
-                    .await?
-                {
-                    PaymentOutcome::Completed | PaymentOutcome::Redirected { .. } => {
-                        self.repo.mark_completed(task_id).await?;
-                        sink.on_status_changed(task_id, TaskStatus::Completed);
-                        Ok(TaskOutcome::Completed { hold })
+        for attempt in 0..MAX_OTP_ATTEMPTS {
+            match outcome {
+                PaymentOutcome::Completed | PaymentOutcome::Redirected { .. } => {
+                    self.repo.mark_completed(task_id).await?;
+                    sink.on_status_changed(task_id, TaskStatus::Completed);
+                    return Ok(TaskOutcome::Completed { hold });
+                }
+                PaymentOutcome::AcsFallbackRequired { action_url } => {
+                    sink.on_acs_fallback(task_id, hold.bank, &action_url);
+                    return Ok(TaskOutcome::AcsFallbackPending {
+                        bank: hold.bank,
+                        action_url,
+                    });
+                }
+                PaymentOutcome::AcsOtpRequired { challenge } => {
+                    if let Some(ref bank_err) = challenge.error_message {
+                        self.emit_log(
+                            task_id,
+                            LogLevel::Warn,
+                            &format!("3DS OTP retry ({}/{}): {bank_err}", attempt + 1, MAX_OTP_ATTEMPTS),
+                            sink,
+                        )
+                        .await;
                     }
-                    PaymentOutcome::AcsFallbackRequired { action_url } => {
-                        sink.on_acs_fallback(task_id, hold.bank, &action_url);
-                        Ok(TaskOutcome::AcsFallbackPending {
-                            bank: hold.bank,
-                            action_url,
-                        })
-                    }
-                    PaymentOutcome::AcsOtpRequired { .. } => Err(DomainError::WrongOtp),
+                    let otp = host
+                        .await_bank_otp(
+                            task_id,
+                            challenge.bank,
+                            challenge.masked_phone.as_deref(),
+                            120,
+                        )
+                        .await?;
+                    outcome = gateway
+                        .submit_acs_otp(
+                            &challenge.action_url,
+                            &challenge.hidden_fields,
+                            &challenge.otp_field_name,
+                            &otp,
+                        )
+                        .await?;
                 }
             }
         }
+
+        Err(DomainError::WrongOtp)
     }
 
     fn offer_matches_filters(&self, cfg: &SniperTaskConfig, offer: &TripOffer) -> bool {

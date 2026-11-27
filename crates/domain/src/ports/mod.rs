@@ -54,6 +54,9 @@ pub trait TransportProvider: Send + Sync {
         locale: Locale,
     ) -> Result<BookingHold, DomainError>;
 
+    /// Release an unpaid temporary booking hold (best-effort cancellation).
+    async fn cancel_booking(&self, hold: &BookingHold, locale: Locale) -> Result<(), DomainError>;
+
     /// Fetch confirmed tickets / boarding passes for the logged-in account.
     async fn list_tickets(&self, locale: Locale) -> Result<Vec<TicketPass>, DomainError>;
 }

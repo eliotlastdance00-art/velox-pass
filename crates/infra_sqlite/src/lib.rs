@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::sync::Arc;
 
 use async_trait::async_trait;
 use chrono::Utc;
@@ -9,6 +10,8 @@ use velox_domain::error::DomainError;
 use velox_domain::model::task::{LogLevel, SniperTask, SniperTaskConfig, TaskStatus};
 use velox_domain::model::ticket::BookingHold;
 use velox_domain::ports::TaskRepository;
+
+const SCHEMA_VERSION: i64 = 1;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TaskLogEntry {
@@ -60,9 +63,11 @@ fn parse_log_level(raw: &str) -> LogLevel {
     }
 }
 
-/// Persistent SQLite repository backed by `parking_lot::Mutex` (never poisons).
+/// Persistent SQLite repository backed by `parking_lot::Mutex` (never poisons)
+/// and non-blocking `tokio::task::spawn_blocking` execution on async paths.
+#[derive(Clone)]
 pub struct SqliteTaskRepository {
-    conn: Mutex<Connection>,
+    conn: Arc<Mutex<Connection>>,
 }
 
 impl SqliteTaskRepository {
@@ -70,7 +75,7 @@ impl SqliteTaskRepository {
         let conn = Connection::open(path)
             .map_err(|e| DomainError::Protocol(format!("sqlite open failed: {e}")))?;
         let repo = Self {
-            conn: Mutex::new(conn),
+            conn: Arc::new(Mutex::new(conn)),
         };
         repo.init_schema()?;
         repo.recover_stale_tasks()?;
@@ -81,13 +86,28 @@ impl SqliteTaskRepository {
         let conn = Connection::open_in_memory()
             .map_err(|e| DomainError::Protocol(format!("sqlite memory open failed: {e}")))?;
         let repo = Self {
-            conn: Mutex::new(conn),
+            conn: Arc::new(Mutex::new(conn)),
         };
         repo.init_schema()?;
         Ok(repo)
     }
 
+    async fn run_blocking<F, R>(&self, op: F) -> Result<R, DomainError>
+    where
+        F: FnOnce(&Connection) -> Result<R, DomainError> + Send + 'static,
+        R: Send + 'static,
+    {
+        let conn = Arc::clone(&self.conn);
+        tokio::task::spawn_blocking(move || {
+            let guard = conn.lock();
+            op(&guard)
+        })
+        .await
+        .map_err(|e| DomainError::Internal(format!("sqlite worker join failed: {e}")))?
+    }
+
     fn init_schema(&self) -> Result<(), DomainError> {
+        let now = Utc::now().timestamp();
         let conn = self.conn.lock();
         conn.execute_batch(
             r#"
@@ -124,7 +144,22 @@ impl SqliteTaskRepository {
             "#,
         )
         .map_err(|e| DomainError::Protocol(format!("sqlite schema init failed: {e}")))?;
+        conn.execute(
+            "INSERT OR IGNORE INTO schema_migrations (version, applied_at_ts) VALUES (?1, ?2)",
+            params![SCHEMA_VERSION, now],
+        )
+        .map_err(|e| DomainError::Protocol(format!("sqlite migration insert failed: {e}")))?;
         Ok(())
+    }
+
+    pub fn schema_version(&self) -> Result<i64, DomainError> {
+        let conn = self.conn.lock();
+        let version: Option<i64> = conn
+            .query_row("SELECT MAX(version) FROM schema_migrations", [], |row| {
+                row.get(0)
+            })
+            .map_err(|e| DomainError::Protocol(format!("schema_version query failed: {e}")))?;
+        Ok(version.unwrap_or(0))
     }
 
     pub fn recover_stale_tasks(&self) -> Result<(), DomainError> {
@@ -291,86 +326,95 @@ impl TaskRepository for SqliteTaskRepository {
         name: &str,
         config: &SniperTaskConfig,
     ) -> Result<SniperTask, DomainError> {
-        let now = Utc::now().timestamp();
-        let cfg_json = serde_json::to_string(config)
-            .map_err(|e| DomainError::Protocol(format!("config serialize failed: {e}")))?;
-        let conn = self.conn.lock();
-        conn.execute(
-            "INSERT INTO tasks (name, transport_mode, status, config_json, created_at_ts, updated_at_ts)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            params![
-                name,
-                config.mode.as_str(),
-                status_to_str(TaskStatus::Pending),
-                cfg_json,
-                now,
-                now
-            ],
-        )
-        .map_err(|e| DomainError::Protocol(format!("create_task failed: {e}")))?;
-        let id = conn.last_insert_rowid();
-        Ok(SniperTask {
-            id,
-            name: name.to_string(),
-            status: TaskStatus::Pending,
-            config: config.clone(),
-            booking_hold: None,
-            last_error: None,
-            created_at_ts: now,
-            updated_at_ts: now,
+        let name_owned = name.to_string();
+        let cfg_owned = config.clone();
+        self.run_blocking(move |conn| {
+            let now = Utc::now().timestamp();
+            let cfg_json = serde_json::to_string(&cfg_owned)
+                .map_err(|e| DomainError::Protocol(format!("config serialize failed: {e}")))?;
+            conn.execute(
+                "INSERT INTO tasks (name, transport_mode, status, config_json, created_at_ts, updated_at_ts)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![
+                    name_owned,
+                    cfg_owned.mode.as_str(),
+                    status_to_str(TaskStatus::Pending),
+                    cfg_json,
+                    now,
+                    now
+                ],
+            )
+            .map_err(|e| DomainError::Protocol(format!("create_task failed: {e}")))?;
+            let id = conn.last_insert_rowid();
+            Ok(SniperTask {
+                id,
+                name: name_owned,
+                status: TaskStatus::Pending,
+                config: cfg_owned,
+                booking_hold: None,
+                last_error: None,
+                created_at_ts: now,
+                updated_at_ts: now,
+            })
         })
+        .await
     }
 
     async fn get_task(&self, task_id: i64) -> Result<Option<SniperTask>, DomainError> {
-        let conn = self.conn.lock();
-        let mut stmt = conn
-            .prepare(
-                "SELECT id, name, status, config_json, booking_hold_json, last_error, created_at_ts, updated_at_ts
-                 FROM tasks WHERE id = ?1",
-            )
-            .map_err(|e| DomainError::Protocol(format!("get_task prepare failed: {e}")))?;
-        stmt.query_row(params![task_id], Self::decode_task_row)
-            .optional()
-            .map_err(|e| DomainError::Protocol(format!("get_task query failed: {e}")))
+        self.run_blocking(move |conn| {
+            let mut stmt = conn
+                .prepare(
+                    "SELECT id, name, status, config_json, booking_hold_json, last_error, created_at_ts, updated_at_ts
+                     FROM tasks WHERE id = ?1",
+                )
+                .map_err(|e| DomainError::Protocol(format!("get_task prepare failed: {e}")))?;
+            stmt.query_row(params![task_id], Self::decode_task_row)
+                .optional()
+                .map_err(|e| DomainError::Protocol(format!("get_task query failed: {e}")))
+        })
+        .await
     }
 
     async fn list_tasks(&self) -> Result<Vec<SniperTask>, DomainError> {
-        let conn = self.conn.lock();
-        let mut stmt = conn
-            .prepare(
-                "SELECT id, name, status, config_json, booking_hold_json, last_error, created_at_ts, updated_at_ts
-                 FROM tasks ORDER BY id DESC",
-            )
-            .map_err(|e| DomainError::Protocol(format!("list_tasks prepare failed: {e}")))?;
-        let rows = stmt
-            .query_map([], Self::decode_task_row)
-            .map_err(|e| DomainError::Protocol(format!("list_tasks query failed: {e}")))?;
-        let mut out = Vec::new();
-        for row in rows {
-            out.push(
-                row.map_err(|e| DomainError::Protocol(format!("list_tasks row failed: {e}")))?,
-            );
-        }
-        Ok(out)
+        self.run_blocking(|conn| {
+            let mut stmt = conn
+                .prepare(
+                    "SELECT id, name, status, config_json, booking_hold_json, last_error, created_at_ts, updated_at_ts
+                     FROM tasks ORDER BY id DESC",
+                )
+                .map_err(|e| DomainError::Protocol(format!("list_tasks prepare failed: {e}")))?;
+            let rows = stmt
+                .query_map([], Self::decode_task_row)
+                .map_err(|e| DomainError::Protocol(format!("list_tasks query failed: {e}")))?;
+            let mut out = Vec::new();
+            for row in rows {
+                out.push(
+                    row.map_err(|e| DomainError::Protocol(format!("list_tasks row failed: {e}")))?,
+                );
+            }
+            Ok(out)
+        })
+        .await
     }
 
     async fn claim_for_execution(&self, task_id: i64) -> Result<bool, DomainError> {
-        let now = Utc::now().timestamp();
-        let conn = self.conn.lock();
-        let updated = conn
-            .execute(
-                "UPDATE tasks SET status = ?1, updated_at_ts = ?2
-                 WHERE id = ?3 AND status IN (?4, ?5)",
-                params![
-                    status_to_str(TaskStatus::Running),
-                    now,
-                    task_id,
-                    status_to_str(TaskStatus::Pending),
-                    status_to_str(TaskStatus::Running),
-                ],
-            )
-            .map_err(|e| DomainError::Protocol(format!("claim_for_execution failed: {e}")))?;
-        Ok(updated == 1)
+        self.run_blocking(move |conn| {
+            let now = Utc::now().timestamp();
+            let updated = conn
+                .execute(
+                    "UPDATE tasks SET status = ?1, updated_at_ts = ?2
+                     WHERE id = ?3 AND status = ?4",
+                    params![
+                        status_to_str(TaskStatus::Running),
+                        now,
+                        task_id,
+                        status_to_str(TaskStatus::Pending),
+                    ],
+                )
+                .map_err(|e| DomainError::Protocol(format!("claim_for_execution failed: {e}")))?;
+            Ok(updated == 1)
+        })
+        .await
     }
 
     async fn mark_booking_locked(
@@ -378,81 +422,93 @@ impl TaskRepository for SqliteTaskRepository {
         task_id: i64,
         hold: &BookingHold,
     ) -> Result<(), DomainError> {
-        let now = Utc::now().timestamp();
-        let hold_json = serde_json::to_string(hold)
-            .map_err(|e| DomainError::Protocol(format!("hold serialize failed: {e}")))?;
-        let conn = self.conn.lock();
-        conn.execute(
-            "UPDATE tasks
-             SET status = ?1, booking_hold_json = ?2, last_error = NULL, updated_at_ts = ?3
-             WHERE id = ?4 AND status = ?5",
-            params![
-                status_to_str(TaskStatus::BookingLocked),
-                hold_json,
-                now,
-                task_id,
-                status_to_str(TaskStatus::Running),
-            ],
-        )
-        .map_err(|e| DomainError::Protocol(format!("mark_booking_locked failed: {e}")))?;
-        Ok(())
+        let hold_owned = hold.clone();
+        self.run_blocking(move |conn| {
+            let now = Utc::now().timestamp();
+            let hold_json = serde_json::to_string(&hold_owned)
+                .map_err(|e| DomainError::Protocol(format!("hold serialize failed: {e}")))?;
+            conn.execute(
+                "UPDATE tasks
+                 SET status = ?1, booking_hold_json = ?2, last_error = NULL, updated_at_ts = ?3
+                 WHERE id = ?4 AND status = ?5",
+                params![
+                    status_to_str(TaskStatus::BookingLocked),
+                    hold_json,
+                    now,
+                    task_id,
+                    status_to_str(TaskStatus::Running),
+                ],
+            )
+            .map_err(|e| DomainError::Protocol(format!("mark_booking_locked failed: {e}")))?;
+            Ok(())
+        })
+        .await
     }
 
     async fn mark_paying(&self, task_id: i64) -> Result<bool, DomainError> {
-        let now = Utc::now().timestamp();
-        let conn = self.conn.lock();
-        let updated = conn
-            .execute(
-                "UPDATE tasks SET status = ?1, updated_at_ts = ?2 WHERE id = ?3 AND status = ?4",
-                params![
-                    status_to_str(TaskStatus::Paying),
-                    now,
-                    task_id,
-                    status_to_str(TaskStatus::BookingLocked),
-                ],
-            )
-            .map_err(|e| DomainError::Protocol(format!("mark_paying failed: {e}")))?;
-        Ok(updated == 1)
+        self.run_blocking(move |conn| {
+            let now = Utc::now().timestamp();
+            let updated = conn
+                .execute(
+                    "UPDATE tasks SET status = ?1, updated_at_ts = ?2 WHERE id = ?3 AND status = ?4",
+                    params![
+                        status_to_str(TaskStatus::Paying),
+                        now,
+                        task_id,
+                        status_to_str(TaskStatus::BookingLocked),
+                    ],
+                )
+                .map_err(|e| DomainError::Protocol(format!("mark_paying failed: {e}")))?;
+            Ok(updated == 1)
+        })
+        .await
     }
 
     async fn mark_completed(&self, task_id: i64) -> Result<(), DomainError> {
-        let now = Utc::now().timestamp();
-        let conn = self.conn.lock();
-        conn.execute(
-            "UPDATE tasks SET status = ?1, last_error = NULL, updated_at_ts = ?2 WHERE id = ?3",
-            params![status_to_str(TaskStatus::Completed), now, task_id],
-        )
-        .map_err(|e| DomainError::Protocol(format!("mark_completed failed: {e}")))?;
-        Ok(())
+        self.run_blocking(move |conn| {
+            let now = Utc::now().timestamp();
+            conn.execute(
+                "UPDATE tasks SET status = ?1, last_error = NULL, updated_at_ts = ?2 WHERE id = ?3",
+                params![status_to_str(TaskStatus::Completed), now, task_id],
+            )
+            .map_err(|e| DomainError::Protocol(format!("mark_completed failed: {e}")))?;
+            Ok(())
+        })
+        .await
     }
 
     async fn mark_failed(&self, task_id: i64, reason: &str) -> Result<(), DomainError> {
-        let now = Utc::now().timestamp();
-        let conn = self.conn.lock();
-        conn.execute(
-            "UPDATE tasks SET status = ?1, last_error = ?2, updated_at_ts = ?3 WHERE id = ?4",
-            params![status_to_str(TaskStatus::Failed), reason, now, task_id],
-        )
-        .map_err(|e| DomainError::Protocol(format!("mark_failed failed: {e}")))?;
-        Ok(())
+        let reason_owned = reason.to_string();
+        self.run_blocking(move |conn| {
+            let now = Utc::now().timestamp();
+            conn.execute(
+                "UPDATE tasks SET status = ?1, last_error = ?2, updated_at_ts = ?3 WHERE id = ?4",
+                params![status_to_str(TaskStatus::Failed), reason_owned, now, task_id],
+            )
+            .map_err(|e| DomainError::Protocol(format!("mark_failed failed: {e}")))?;
+            Ok(())
+        })
+        .await
     }
 
     async fn mark_cancelled(&self, task_id: i64) -> Result<(), DomainError> {
-        let now = Utc::now().timestamp();
-        let conn = self.conn.lock();
-        conn.execute(
-            "UPDATE tasks SET status = ?1, updated_at_ts = ?2
-             WHERE id = ?3 AND status IN (?4, ?5)",
-            params![
-                status_to_str(TaskStatus::Cancelled),
-                now,
-                task_id,
-                status_to_str(TaskStatus::Pending),
-                status_to_str(TaskStatus::Running),
-            ],
-        )
-        .map_err(|e| DomainError::Protocol(format!("mark_cancelled failed: {e}")))?;
-        Ok(())
+        self.run_blocking(move |conn| {
+            let now = Utc::now().timestamp();
+            conn.execute(
+                "UPDATE tasks SET status = ?1, updated_at_ts = ?2
+                 WHERE id = ?3 AND status IN (?4, ?5)",
+                params![
+                    status_to_str(TaskStatus::Cancelled),
+                    now,
+                    task_id,
+                    status_to_str(TaskStatus::Pending),
+                    status_to_str(TaskStatus::Running),
+                ],
+            )
+            .map_err(|e| DomainError::Protocol(format!("mark_cancelled failed: {e}")))?;
+            Ok(())
+        })
+        .await
     }
 
     async fn append_log(
@@ -461,14 +517,17 @@ impl TaskRepository for SqliteTaskRepository {
         level: LogLevel,
         message: &str,
     ) -> Result<(), DomainError> {
-        let now = Utc::now().timestamp();
-        let conn = self.conn.lock();
-        conn.execute(
-            "INSERT INTO task_logs (task_id, ts, level, message) VALUES (?1, ?2, ?3, ?4)",
-            params![task_id, now, log_level_to_str(level), message],
-        )
-        .map_err(|e| DomainError::Protocol(format!("append_log failed: {e}")))?;
-        Ok(())
+        let msg_owned = message.to_string();
+        self.run_blocking(move |conn| {
+            let now = Utc::now().timestamp();
+            conn.execute(
+                "INSERT INTO task_logs (task_id, ts, level, message) VALUES (?1, ?2, ?3, ?4)",
+                params![task_id, now, log_level_to_str(level), msg_owned],
+            )
+            .map_err(|e| DomainError::Protocol(format!("append_log failed: {e}")))?;
+            Ok(())
+        })
+        .await
     }
 }
 
@@ -512,10 +571,22 @@ mod tests {
     #[tokio::test]
     async fn atomic_task_lifecycle_and_kv_work() {
         let repo = SqliteTaskRepository::open_in_memory().unwrap();
+        assert_eq!(repo.schema_version().unwrap(), 1);
+
         let task = repo
             .create_task("Rail #606", &sample_cfg(TransportMode::Rail))
             .await
             .unwrap();
+        // Only the first claim succeeds; concurrent second claim on Running must fail.
+        assert!(repo.claim_for_execution(task.id).await.unwrap());
+        assert!(!repo.claim_for_execution(task.id).await.unwrap());
+
+        // Crash recovery resets Running without hold back to Pending.
+        repo.recover_stale_tasks().unwrap();
+        assert_eq!(
+            repo.get_task(task.id).await.unwrap().unwrap().status,
+            TaskStatus::Pending
+        );
         assert!(repo.claim_for_execution(task.id).await.unwrap());
 
         let hold = BookingHold {

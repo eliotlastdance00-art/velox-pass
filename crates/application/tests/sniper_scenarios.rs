@@ -172,6 +172,8 @@ struct FakeProvider {
     session_alive: Mutex<bool>,
     offers: Mutex<Vec<TripOffer>>,
     expire_once_on_search: Mutex<bool>,
+    expire_once_on_evaluate: Mutex<bool>,
+    rate_limit_once_sec: Mutex<Option<u64>>,
     probed_offers: Mutex<Vec<String>>,
 }
 
@@ -198,6 +200,11 @@ impl TransportProvider for FakeProvider {
         _query: &AvailabilityQuery,
         _locale: Locale,
     ) -> Result<Vec<TripOffer>, DomainError> {
+        if let Some(wait_s) = self.rate_limit_once_sec.lock().await.take() {
+            return Err(DomainError::RateLimited {
+                retry_after_sec: Some(wait_s),
+            });
+        }
         let mut expire = self.expire_once_on_search.lock().await;
         if *expire {
             *expire = false;
@@ -214,6 +221,12 @@ impl TransportProvider for FakeProvider {
         passengers: &[PassengerInput],
         _locale: Locale,
     ) -> Result<Option<u64>, DomainError> {
+        let mut expire_eval = self.expire_once_on_evaluate.lock().await;
+        if *expire_eval {
+            *expire_eval = false;
+            *self.session_alive.lock().await = false;
+            return Err(DomainError::SessionExpired);
+        }
         self.probed_offers.lock().await.push(offer.offer_id.clone());
         if offer.available_count < passengers.len() {
             return Ok(None);
@@ -255,6 +268,14 @@ impl TransportProvider for FakeProvider {
         })
     }
 
+    async fn cancel_booking(
+        &self,
+        _hold: &BookingHold,
+        _locale: Locale,
+    ) -> Result<(), DomainError> {
+        Ok(())
+    }
+
     async fn list_tickets(&self, _locale: Locale) -> Result<Vec<TicketPass>, DomainError> {
         Ok(Vec::new())
     }
@@ -284,6 +305,7 @@ impl PaymentGateway for FakeGateway {
                     masked_phone: Some("+99363****56".into()),
                     hidden_fields: vec![("cres".into(), "abc".into())],
                     otp_field_name: "otp".into(),
+                    error_message: None,
                 },
             })
         } else {
@@ -369,6 +391,8 @@ fn sample_passenger() -> PassengerInput {
         identity_type: IdentityType::Passport,
         identity_prefix: "I-AS".into(),
         identity_number: "123456".into(),
+        nationality: None,
+        passport_expiry: None,
     }
 }
 
@@ -401,6 +425,8 @@ async fn rail_autopay_with_3ds_otp_completes_end_to_end() {
             }),
         }]),
         expire_once_on_search: Mutex::new(false),
+        expire_once_on_evaluate: Mutex::new(false),
+        rate_limit_once_sec: Mutex::new(None),
         probed_offers: Mutex::new(Vec::new()),
     });
 
@@ -528,6 +554,8 @@ async fn air_flight_sniper_and_session_auto_relogin_work_identically() {
             },
         ]),
         expire_once_on_search: Mutex::new(true),
+        expire_once_on_evaluate: Mutex::new(false),
+        rate_limit_once_sec: Mutex::new(None),
         probed_offers: Mutex::new(Vec::new()),
     });
 
@@ -614,6 +642,8 @@ async fn cancelling_task_marks_status_cancelled() {
         session_alive: Mutex::new(true),
         offers: Mutex::new(Vec::new()),
         expire_once_on_search: Mutex::new(false),
+        expire_once_on_evaluate: Mutex::new(false),
+        rate_limit_once_sec: Mutex::new(None),
         probed_offers: Mutex::new(Vec::new()),
     });
 
@@ -664,4 +694,83 @@ async fn cancelling_task_marks_status_cancelled() {
         repo.get_task(task.id).await.unwrap().unwrap().status,
         TaskStatus::Cancelled
     );
+}
+
+#[tokio::test]
+async fn evaluate_offer_triggers_relogin_and_rate_limit_sleeps_retry_after() {
+    let rail = Arc::new(FakeProvider {
+        mode: TransportMode::Rail,
+        session_alive: Mutex::new(true),
+        offers: Mutex::new(vec![TripOffer {
+            offer_id: "rail-606".into(),
+            mode: TransportMode::Rail,
+            service_number: "606".into(),
+            travel_date: "2026-12-01".into(),
+            departure_time: "18:40".into(),
+            arrival_time: "06:15".into(),
+            origin_label: "Aşgabat".into(),
+            destination_label: "Türkmenbaşy".into(),
+            min_price_dirham: 4500,
+            available_count: 10,
+            details: OfferDetails::Rail(RailOfferDetails {
+                checkout_path: "/booking/checkout?id=606".into(),
+                wagon_classes: vec!["Kupe".into()],
+            }),
+        }]),
+        expire_once_on_search: Mutex::new(false),
+        expire_once_on_evaluate: Mutex::new(true),
+        rate_limit_once_sec: Mutex::new(Some(30)),
+        probed_offers: Mutex::new(Vec::new()),
+    });
+
+    let registry = Arc::new(ProviderRegistry::new().register_provider(rail.clone()));
+    let repo = Arc::new(InMemoryRepo::new());
+    let start_ms = 1_700_000_000_000;
+    let clock = Arc::new(FakeClock::new(start_ms));
+    let runner = SniperRunner::new(
+        registry,
+        repo.clone(),
+        clock.clone(),
+        Arc::new(AuthCoordinator::new()),
+    );
+
+    let cfg = SniperTaskConfig {
+        mode: TransportMode::Rail,
+        origin: LocationId::new("1"),
+        destination: LocationId::new("2"),
+        travel_dates: vec!["2026-12-01".into()],
+        return_date: None,
+        passengers: vec![sample_passenger()],
+        contact: sample_contact(),
+        criteria: BookingCriteria::Rail(RailCriteria::default()),
+        departure_time_min: None,
+        departure_time_max: None,
+        max_total_dirham: None,
+        trigger: TriggerMode::Immediate {
+            poll_interval_sec: 1,
+        },
+        payment_policy: PaymentPolicy::NotifyOnly,
+        locale: Locale::Tk,
+        dry_run: true,
+    };
+
+    let task = repo.create_task("RateLimit + Eval Relogin", &cfg).await.unwrap();
+    let host = Arc::new(FakeHost {
+        relogin_calls: AtomicUsize::new(0),
+        provider_to_refresh: Some(rail.clone()),
+    });
+
+    let outcome = runner
+        .run_task(
+            task.id,
+            host.clone(),
+            Arc::new(NoopEventSink),
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+
+    assert!(matches!(outcome, TaskOutcome::DryRunMatched { .. }));
+    assert_eq!(host.relogin_calls.load(Ordering::SeqCst), 1);
+    assert!(clock.now_unix_ms() >= start_ms + 30_000);
 }
