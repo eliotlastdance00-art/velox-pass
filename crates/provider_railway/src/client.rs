@@ -68,9 +68,7 @@ impl RailwayClient {
         self.pool.governor().acquire(priority).await?;
         let mut req = self.pool.http().get(url);
         if rsc_headers {
-            req = req
-                .header("RSC", "1")
-                .header(ACCEPT, "text/x-component");
+            req = req.header("RSC", "1").header(ACCEPT, "text/x-component");
         }
         let resp = req
             .send()

@@ -4,7 +4,9 @@ use velox_domain::model::offer::{
 use velox_domain::model::ticket::TicketPass;
 use velox_domain::model::transport::TransportMode;
 
-use crate::booking_mapper::{tmt_f64_to_dirham, to_cabin_option, wire_date_to_iso, SplitPassengers};
+use crate::booking_mapper::{
+    tmt_f64_to_dirham, to_cabin_option, wire_date_to_iso, SplitPassengers,
+};
 use crate::models::{RawBookingClass, RawOperationHistoryTicket, RawTicketItem};
 
 pub fn ticket_item_to_offer(

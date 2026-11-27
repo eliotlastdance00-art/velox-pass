@@ -710,7 +710,11 @@ fn extract_hhmm_from_ts(raw: &str) -> Option<String> {
     {
         return Some(trimmed[..5].to_string());
     }
-    if let Some(rest) = trimmed.split('T').nth(1).or_else(|| trimmed.split(' ').nth(1)) {
+    if let Some(rest) = trimmed
+        .split('T')
+        .nth(1)
+        .or_else(|| trimmed.split(' ').nth(1))
+    {
         if rest.len() >= 5 && rest.as_bytes()[2] == b':' {
             return Some(rest[..5].to_string());
         }

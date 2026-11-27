@@ -1,7 +1,9 @@
 use std::sync::Arc;
 
 use velox_domain::error::DomainError;
-use velox_domain::model::task::{LogLevel, PaymentPolicy, SniperTaskConfig, TaskOutcome, TaskStatus};
+use velox_domain::model::task::{
+    LogLevel, PaymentPolicy, SniperTaskConfig, TaskOutcome, TaskStatus,
+};
 use velox_domain::model::ticket::{BookingHold, PaymentOutcome};
 use velox_domain::ports::{CheckoutHostBridge, TaskEventSink, TaskRepository};
 

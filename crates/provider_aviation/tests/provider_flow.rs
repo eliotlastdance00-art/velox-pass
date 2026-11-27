@@ -291,7 +291,8 @@ async fn domestic_search_captcha_hold_and_ticket_history_work_against_mock_tm() 
                         if req.headers.contains_key("x-customer-authorization") {
                             write_http_response(&mut stream, 200, r#"{"data":{"id":1}}"#).await;
                         } else {
-                            write_http_response(&mut stream, 403, r#"{"message":"Unauthorised"}"#).await;
+                            write_http_response(&mut stream, 403, r#"{"message":"Unauthorised"}"#)
+                                .await;
                         }
                     }
                     ("POST", "/api/v1/customers/booking/list") => {
@@ -319,7 +320,10 @@ async fn domestic_search_captcha_hold_and_ticket_history_work_against_mock_tm() 
     };
     let provider = AviationProvider::new(cfg, pool, Some(prompt.clone()));
 
-    assert!(!provider.check_booking_session_alive(Locale::Tk).await.unwrap());
+    assert!(!provider
+        .check_booking_session_alive(Locale::Tk)
+        .await
+        .unwrap());
     assert!(provider.check_session_alive(Locale::Tk).await.unwrap());
 
     // 1. Schedule radar via GetAirAvailabilityForMonth
@@ -387,7 +391,10 @@ async fn domestic_search_captcha_hold_and_ticket_history_work_against_mock_tm() 
         .await
         .unwrap();
     assert_eq!(cust_tok, "cust-tok-9");
-    assert!(provider.check_booking_session_alive(Locale::Tk).await.unwrap());
+    assert!(provider
+        .check_booking_session_alive(Locale::Tk)
+        .await
+        .unwrap());
 
     let hold = provider
         .create_booking_hold(
