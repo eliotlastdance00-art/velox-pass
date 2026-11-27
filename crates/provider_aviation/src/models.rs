@@ -37,13 +37,11 @@ pub struct ApiTokenInner {
 
 impl ApiTokenEnvelope {
     pub fn into_token(self) -> Option<String> {
-        self.token
-            .filter(|t| !t.trim().is_empty())
-            .or_else(|| {
-                self.data
-                    .and_then(|d| d.token)
-                    .filter(|t| !t.trim().is_empty())
-            })
+        self.token.filter(|t| !t.trim().is_empty()).or_else(|| {
+            self.data
+                .and_then(|d| d.token)
+                .filter(|t| !t.trim().is_empty())
+        })
     }
 }
 
@@ -668,19 +666,19 @@ pub fn md5_hex(input: &[u8]) -> String {
     }
     msg.extend_from_slice(&bit_len.to_le_bytes());
 
-    let (mut a0, mut b0, mut c0, mut d0) =
-        (0x67452301_u32, 0xefcdab89_u32, 0x98badcfe_u32, 0x10325476_u32);
+    let (mut a0, mut b0, mut c0, mut d0) = (
+        0x67452301_u32,
+        0xefcdab89_u32,
+        0x98badcfe_u32,
+        0x10325476_u32,
+    );
 
     for chunk in msg.chunks_exact(64) {
         let mut m = [0_u32; 16];
         for (idx, word) in m.iter_mut().enumerate() {
             let off = idx * 4;
-            *word = u32::from_le_bytes([
-                chunk[off],
-                chunk[off + 1],
-                chunk[off + 2],
-                chunk[off + 3],
-            ]);
+            *word =
+                u32::from_le_bytes([chunk[off], chunk[off + 1], chunk[off + 2], chunk[off + 3]]);
         }
         let (mut a, mut b, mut c, mut d) = (a0, b0, c0, d0);
         for i in 0..64 {

@@ -22,7 +22,7 @@ use velox_infra_http::HttpSessionPool;
 use crate::airports::AirportCatalog;
 use crate::models::{
     build_create_booking_json, iso_to_mm_dd_yyyy, resolve_payment_type_code,
-    split_passenger_tariffs, to_cabin_option, tmt_f64_to_dirham, wire_date_to_iso,
+    split_passenger_tariffs, tmt_f64_to_dirham, to_cabin_option, wire_date_to_iso,
     AvailableDatesForm, FlightSearchRequest, RawBank, RawTicketItem, SplitPassengers,
     TM_RESIDENT_FLAG, TM_TRIP_ONE_WAY, TM_TRIP_ROUND_TRIP, TM_TYPE_FLIGHT_DOMESTIC,
 };
@@ -160,9 +160,11 @@ impl AviationProvider {
             .map(to_cabin_option)
             .collect();
 
-        let available_count = cabins.iter().map(|c| c.seats_left).max().unwrap_or_else(|| {
-            first_seg.seat.unwrap_or(0).max(0) as usize
-        });
+        let available_count = cabins
+            .iter()
+            .map(|c| c.seats_left)
+            .max()
+            .unwrap_or_else(|| first_seg.seat.unwrap_or(0).max(0) as usize);
 
         let min_price_dirham = cabins
             .iter()
@@ -409,12 +411,9 @@ impl TransportProvider for AviationProvider {
         let mut offers = Vec::new();
         let mut cache = self.offer_cache.lock().await;
         for item in items {
-            if let Some(offer) = Self::ticket_item_to_offer(
-                &item,
-                &query.travel_date,
-                &origin_code,
-                &dest_code,
-            ) {
+            if let Some(offer) =
+                Self::ticket_item_to_offer(&item, &query.travel_date, &origin_code, &dest_code)
+            {
                 cache.insert(
                     offer.offer_id.clone(),
                     CachedAirOffer {

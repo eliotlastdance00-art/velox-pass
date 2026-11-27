@@ -144,10 +144,7 @@ mod tests {
         assert!(cat.all().len() >= 7);
         let asb = cat.find_by_code("asb").unwrap();
         assert_eq!(asb.localized_title(Locale::Tk), "Aşgabat");
-        assert_eq!(
-            cat.find_by_name_or_code("Türkmenbaşy").unwrap().code,
-            "KRW"
-        );
+        assert_eq!(cat.find_by_name_or_code("Türkmenbaşy").unwrap().code, "KRW");
         assert_eq!(cat.find_by_name_or_code("Дашогуз").unwrap().code, "TAZ");
         assert!(cat.is_domestic_code("CRZ"));
         assert!(!cat.is_domestic_code("IST"));

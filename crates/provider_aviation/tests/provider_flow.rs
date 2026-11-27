@@ -242,7 +242,9 @@ async fn domestic_search_captcha_hold_and_ticket_history_work_against_mock_tm() 
                     }
                     ("POST", "/api/v1/GetAirAvailabilityForMonth") => {
                         assert!(req.body.contains("name=\"departPort\"\r\n\r\nASB"));
-                        assert!(req.body.contains("name=\"departMonthDate\"\r\n\r\n12/01/2026"));
+                        assert!(req
+                            .body
+                            .contains("name=\"departMonthDate\"\r\n\r\n12/01/2026"));
                         write_http_response(
                             &mut stream,
                             200,
@@ -271,7 +273,9 @@ async fn domestic_search_captcha_hold_and_ticket_history_work_against_mock_tm() 
                     }
                     ("POST", "/api/v1/CreateBooking") => {
                         assert_eq!(
-                            req.headers.get("x-customer-authorization").map(String::as_str),
+                            req.headers
+                                .get("x-customer-authorization")
+                                .map(String::as_str),
                             Some("Bearer cust-tok-9")
                         );
                         let v: serde_json::Value = serde_json::from_str(&req.body).unwrap();
@@ -323,7 +327,10 @@ async fn domestic_search_captcha_hold_and_ticket_history_work_against_mock_tm() 
         .await
         .unwrap();
     assert_eq!(schedules.len(), 1);
-    assert_eq!(schedules[0].summary_note.as_deref(), Some("256 TMT · 6 seats"));
+    assert_eq!(
+        schedules[0].summary_note.as_deref(),
+        Some("256 TMT · 6 seats")
+    );
 
     // 2. Guest flight search triggers CaptchaPrompt once & resolves T5-241
     let offers = provider
@@ -430,9 +437,8 @@ async fn reject_captcha_prompt_fails_fast_with_captcha_required() {
                         .await;
                     }
                     ("GET", "/api/v1/captcha/finding") => {
-                        let body = format!(
-                            r#"{{"key":"cap-k","img":"data:image/png;base64,{png_b64}"}}"#
-                        );
+                        let body =
+                            format!(r#"{{"key":"cap-k","img":"data:image/png;base64,{png_b64}"}}"#);
                         write_http_response(&mut stream, 200, &body).await;
                     }
                     _ => write_http_response(&mut stream, 404, "{}").await,

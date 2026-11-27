@@ -17,8 +17,8 @@ use crate::error_mapper::map_tm_http_error;
 use crate::models::{
     md5_hex, ApiAuthLoginRequest, ApiTokenEnvelope, AvailableDatesForm, CustomerLoginRequest,
     FlightSearchRequest, RawAirport, RawAvailableDate, RawAvailableDatesEnvelope, RawBank,
-    RawCaptcha, RawCountry, RawFlightSearchData, RawFlightSearchEnvelope, RawOperationHistoryTicket,
-    RawSummaryEnvelope, RawSummaryResult,
+    RawCaptcha, RawCountry, RawFlightSearchData, RawFlightSearchEnvelope,
+    RawOperationHistoryTicket, RawSummaryEnvelope, RawSummaryResult,
 };
 
 pub const DEFAULT_TM_BASE_URL: &str = "https://turkmenistanairlines.tm";
@@ -261,10 +261,11 @@ impl TmClient {
                 self.base_headers(locale, Some(&api_tok), cust_tok.as_deref(), !is_multipart)?;
             let mut req = self.pool.http().request(method.clone(), self.url(path));
             if let Some((boundary, bytes)) = &multipart {
-                let ct = HeaderValue::from_str(&format!(
-                    "multipart/form-data; boundary={boundary}"
-                ))
-                .map_err(|e| DomainError::Protocol(format!("invalid multipart header: {e}")))?;
+                let ct =
+                    HeaderValue::from_str(&format!("multipart/form-data; boundary={boundary}"))
+                        .map_err(|e| {
+                            DomainError::Protocol(format!("invalid multipart header: {e}"))
+                        })?;
                 headers.insert(CONTENT_TYPE, ct);
                 req = req.headers(headers).body(bytes.clone());
             } else if let Some(v) = json_body {
@@ -376,9 +377,7 @@ impl TmClient {
                 false,
             )
             .await?;
-        let tok = env
-            .into_token()
-            .ok_or(DomainError::SessionExpired)?;
+        let tok = env.into_token().ok_or(DomainError::SessionExpired)?;
         self.set_customer_token(Some(tok.clone()));
         Ok(tok)
     }
@@ -414,7 +413,10 @@ impl TmClient {
         locale: Locale,
     ) -> Result<Vec<RawAirport>, DomainError> {
         let path = match from_port.filter(|s| !s.trim().is_empty()) {
-            Some(from) => format!("api/v1/GetInternalPorts?from={}", from.trim().to_uppercase()),
+            Some(from) => format!(
+                "api/v1/GetInternalPorts?from={}",
+                from.trim().to_uppercase()
+            ),
             None => "api/v1/GetInternalPorts".to_string(),
         };
         let env: DataEnvelope<Vec<RawAirport>> = self
@@ -468,7 +470,10 @@ impl TmClient {
         locale: Locale,
     ) -> Result<(String, String), DomainError> {
         let challenge = self.fetch_captcha(kind, locale).await?;
-        let answer = self.captcha_prompt.solve_captcha(&challenge, locale).await?;
+        let answer = self
+            .captcha_prompt
+            .solve_captcha(&challenge, locale)
+            .await?;
         Ok((challenge.key, answer.trim().to_string()))
     }
 
@@ -493,9 +498,10 @@ impl TmClient {
                 .await
             {
                 Ok(text) => {
-                    let env: RawAvailableDatesEnvelope = serde_json::from_str(&text).map_err(|e| {
-                        DomainError::Protocol(format!("available dates decode error: {e}"))
-                    })?;
+                    let env: RawAvailableDatesEnvelope =
+                        serde_json::from_str(&text).map_err(|e| {
+                            DomainError::Protocol(format!("available dates decode error: {e}"))
+                        })?;
                     return Ok(env.data.result.depart.available_dates);
                 }
                 Err(DomainError::InvalidCaptcha) if attempt < MAX_CAPTCHA_ATTEMPTS => {
