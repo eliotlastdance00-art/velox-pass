@@ -66,6 +66,12 @@ struct DataEnvelope<T> {
     data: T,
 }
 
+enum RequestPayload<'a> {
+    Empty,
+    Json(&'a Value),
+    Multipart { boundary: String, body: Vec<u8> },
+}
+
 /// Low-level HTTP client for `https://turkmenistanairlines.tm/api/v1/*`
 /// faithfully matching `ApiAuthInterceptor` and `ApiUserAgentInterceptor`.
 pub struct TmClient {
@@ -245,8 +251,7 @@ impl TmClient {
         locale: Locale,
         priority: RequestPriority,
         attach_customer: bool,
-        json_body: Option<&Value>,
-        multipart: Option<(String, Vec<u8>)>,
+        payload: RequestPayload<'_>,
     ) -> Result<String, DomainError> {
         let mut api_tok = self.ensure_api_token(locale).await?;
         for attempt in 0..=1 {
@@ -256,23 +261,23 @@ impl TmClient {
             } else {
                 None
             };
-            let is_multipart = multipart.is_some();
+            let is_multipart = matches!(payload, RequestPayload::Multipart { .. });
             let mut headers =
                 self.base_headers(locale, Some(&api_tok), cust_tok.as_deref(), !is_multipart)?;
             let mut req = self.pool.http().request(method.clone(), self.url(path));
-            if let Some((boundary, bytes)) = &multipart {
-                let ct =
-                    HeaderValue::from_str(&format!("multipart/form-data; boundary={boundary}"))
-                        .map_err(|e| {
-                            DomainError::Protocol(format!("invalid multipart header: {e}"))
-                        })?;
-                headers.insert(CONTENT_TYPE, ct);
-                req = req.headers(headers).body(bytes.clone());
-            } else if let Some(v) = json_body {
-                req = req.headers(headers).json(v);
-            } else {
-                req = req.headers(headers);
-            }
+            req = match &payload {
+                RequestPayload::Empty => req.headers(headers),
+                RequestPayload::Json(v) => req.headers(headers).json(v),
+                RequestPayload::Multipart { boundary, body } => {
+                    let ct =
+                        HeaderValue::from_str(&format!("multipart/form-data; boundary={boundary}"))
+                            .map_err(|e| {
+                                DomainError::Protocol(format!("invalid multipart header: {e}"))
+                            })?;
+                    headers.insert(CONTENT_TYPE, ct);
+                    req.headers(headers).body(body.clone())
+                }
+            };
 
             let resp = req
                 .send()
@@ -325,8 +330,7 @@ impl TmClient {
                 locale,
                 priority,
                 attach_customer,
-                None,
-                None,
+                RequestPayload::Empty,
             )
             .await?;
         serde_json::from_str(&text)
@@ -350,8 +354,7 @@ impl TmClient {
                 locale,
                 priority,
                 attach_customer,
-                Some(&val),
-                None,
+                RequestPayload::Json(&val),
             )
             .await?;
         serde_json::from_str(&text)
@@ -393,8 +396,7 @@ impl TmClient {
                 locale,
                 RequestPriority::High,
                 true,
-                None,
-                None,
+                RequestPayload::Empty,
             )
             .await
         {
@@ -492,8 +494,10 @@ impl TmClient {
                     locale,
                     RequestPriority::Normal,
                     false,
-                    None,
-                    Some((boundary.to_string(), body)),
+                    RequestPayload::Multipart {
+                        boundary: boundary.to_string(),
+                        body,
+                    },
                 )
                 .await
             {

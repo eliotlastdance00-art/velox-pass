@@ -673,7 +673,7 @@ pub fn md5_hex(input: &[u8]) -> String {
         0x10325476_u32,
     );
 
-    for chunk in msg.chunks_exact(64) {
+    for chunk in msg.as_chunks::<64>().0 {
         let mut m = [0_u32; 16];
         for (idx, word) in m.iter_mut().enumerate() {
             let off = idx * 4;
