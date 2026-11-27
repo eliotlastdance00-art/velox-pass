@@ -346,7 +346,11 @@ impl CheckoutHostBridge for FakeHost {
         Ok("123456".into())
     }
 
-    async fn attempt_auto_relogin(&self, _task_id: i64, _locale: Locale) -> Result<bool, DomainError> {
+    async fn attempt_auto_relogin(
+        &self,
+        _task_id: i64,
+        _locale: Locale,
+    ) -> Result<bool, DomainError> {
         self.relogin_calls.fetch_add(1, Ordering::SeqCst);
         if let Some(p) = &self.provider_to_refresh {
             *p.session_alive.lock().await = true;
@@ -409,7 +413,12 @@ async fn rail_autopay_with_3ds_otp_completes_end_to_end() {
     );
     let repo = Arc::new(InMemoryRepo::new());
     let clock = Arc::new(FakeClock::new(1_700_000_000_000));
-    let runner = SniperRunner::new(registry, repo.clone(), clock, Arc::new(AuthCoordinator::new()));
+    let runner = SniperRunner::new(
+        registry,
+        repo.clone(),
+        clock,
+        Arc::new(AuthCoordinator::new()),
+    );
 
     let cfg = SniperTaskConfig {
         mode: TransportMode::Rail,
@@ -531,7 +540,12 @@ async fn air_flight_sniper_and_session_auto_relogin_work_identically() {
     );
     let repo = Arc::new(InMemoryRepo::new());
     let clock = Arc::new(FakeClock::new(1_700_000_000_000));
-    let runner = SniperRunner::new(registry, repo.clone(), clock, Arc::new(AuthCoordinator::new()));
+    let runner = SniperRunner::new(
+        registry,
+        repo.clone(),
+        clock,
+        Arc::new(AuthCoordinator::new()),
+    );
 
     let cfg = SniperTaskConfig {
         mode: TransportMode::Air,
@@ -587,7 +601,10 @@ async fn air_flight_sniper_and_session_auto_relogin_work_identically() {
         other => panic!("expected Completed, got {other:?}"),
     }
     // Business flight T5-202 was filtered out by AirCriteria without probing.
-    assert_eq!(*air.probed_offers.lock().await, vec!["air-eco-101".to_string()]);
+    assert_eq!(
+        *air.probed_offers.lock().await,
+        vec!["air-eco-101".to_string()]
+    );
 }
 
 #[tokio::test]
@@ -603,7 +620,12 @@ async fn cancelling_task_marks_status_cancelled() {
     let registry = Arc::new(ProviderRegistry::new().register_provider(rail));
     let repo = Arc::new(InMemoryRepo::new());
     let clock = Arc::new(FakeClock::new(1_700_000_000_000));
-    let runner = SniperRunner::new(registry, repo.clone(), clock, Arc::new(AuthCoordinator::new()));
+    let runner = SniperRunner::new(
+        registry,
+        repo.clone(),
+        clock,
+        Arc::new(AuthCoordinator::new()),
+    );
 
     let cfg = SniperTaskConfig {
         mode: TransportMode::Rail,

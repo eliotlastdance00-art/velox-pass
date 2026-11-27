@@ -145,7 +145,8 @@ pub trait CheckoutHostBridge: Send + Sync {
         masked_phone: Option<&str>,
         timeout_sec: u64,
     ) -> Result<String, DomainError>;
-    async fn attempt_auto_relogin(&self, task_id: i64, locale: Locale) -> Result<bool, DomainError>;
+    async fn attempt_auto_relogin(&self, task_id: i64, locale: Locale)
+        -> Result<bool, DomainError>;
 }
 
 /// Observer sink for live UI/service updates.

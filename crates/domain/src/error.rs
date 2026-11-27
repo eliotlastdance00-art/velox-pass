@@ -39,10 +39,7 @@ pub enum DomainError {
     InvalidForm(String),
 
     #[error("Total price ({actual_dirham} tenne) exceeds configured max ({max_dirham} tenne)")]
-    PriceLimitExceeded {
-        actual_dirham: u64,
-        max_dirham: u64,
-    },
+    PriceLimitExceeded { actual_dirham: u64, max_dirham: u64 },
 
     #[error("Insufficient funds on card")]
     InsufficientFunds,

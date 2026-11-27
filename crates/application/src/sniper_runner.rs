@@ -289,16 +289,11 @@ impl SniperRunner {
                 sink.on_status_changed(task_id, TaskStatus::BookingLocked);
                 sink.on_booking_locked(task_id, &hold);
 
-                return self
-                    .finalize_payment(task_id, cfg, hold, host, sink)
-                    .await;
+                return self.finalize_payment(task_id, cfg, hold, host, sink).await;
             }
 
-            let sleep_ms = adaptive_poll_interval_ms(
-                &cfg.trigger,
-                release_ms,
-                self.clock.now_unix_ms(),
-            );
+            let sleep_ms =
+                adaptive_poll_interval_ms(&cfg.trigger, release_ms, self.clock.now_unix_ms());
             self.cancellable_sleep(sleep_ms, cancel).await?;
         }
     }
@@ -311,10 +306,18 @@ impl SniperRunner {
         host: &Arc<dyn CheckoutHostBridge>,
         sink: &Arc<dyn TaskEventSink>,
     ) -> Result<(), DomainError> {
-        let alive = provider.check_session_alive(cfg.locale).await.unwrap_or(false);
+        let alive = provider
+            .check_session_alive(cfg.locale)
+            .await
+            .unwrap_or(false);
         if alive {
-            self.emit_log(task_id, LogLevel::Info, "Session & connection pre-warmed", sink)
-                .await;
+            self.emit_log(
+                task_id,
+                LogLevel::Info,
+                "Session & connection pre-warmed",
+                sink,
+            )
+            .await;
             return Ok(());
         }
         if self
@@ -388,7 +391,9 @@ impl SniperRunner {
             PaymentPolicy::ReserveOnly { .. } | PaymentPolicy::NotifyOnly => {
                 return Ok(TaskOutcome::BookingLocked { hold });
             }
-            PaymentPolicy::AutoPay { card_profile_id, .. } => card_profile_id.clone(),
+            PaymentPolicy::AutoPay {
+                card_profile_id, ..
+            } => card_profile_id.clone(),
         };
 
         self.repo.mark_paying(task_id).await?;
@@ -443,9 +448,7 @@ impl SniperRunner {
                             action_url,
                         })
                     }
-                    PaymentOutcome::AcsOtpRequired { .. } => {
-                        Err(DomainError::WrongOtp)
-                    }
+                    PaymentOutcome::AcsOtpRequired { .. } => Err(DomainError::WrongOtp),
                 }
             }
         }

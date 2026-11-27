@@ -24,8 +24,13 @@ pub enum TriggerMode {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum PaymentPolicy {
     NotifyOnly,
-    ReserveOnly { bank: BankKind },
-    AutoPay { card_profile_id: String, bank: BankKind },
+    ReserveOnly {
+        bank: BankKind,
+    },
+    AutoPay {
+        card_profile_id: String,
+        bank: BankKind,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

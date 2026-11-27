@@ -83,7 +83,8 @@ pub fn validate_passenger(
 
     match p.identity_type {
         IdentityType::Passport => {
-            if mode == TransportMode::Rail && !PASSPORT_PREFIXES.contains(&p.identity_prefix.as_str())
+            if mode == TransportMode::Rail
+                && !PASSPORT_PREFIXES.contains(&p.identity_prefix.as_str())
             {
                 return Err(DomainError::InvalidForm("invalid passport series".into()));
             }
@@ -164,10 +165,7 @@ mod tests {
             normalize_turkmen_phone("+99369123456"),
             Err(DomainError::BadOperatorCode)
         );
-        assert_eq!(
-            normalize_turkmen_phone("12345"),
-            Err(DomainError::BadPhone)
-        );
+        assert_eq!(normalize_turkmen_phone("12345"), Err(DomainError::BadPhone));
     }
 
     #[test]
