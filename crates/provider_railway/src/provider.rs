@@ -1,9 +1,8 @@
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
 
 use async_trait::async_trait;
 use chrono::NaiveDate;
-use reqwest::header::{HeaderMap, HeaderValue, ACCEPT, CONTENT_TYPE, ORIGIN, REFERER};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex as AsyncMutex;
@@ -17,23 +16,24 @@ use velox_domain::model::transport::{
 };
 use velox_domain::policy::validation::{is_valid_otp, normalize_turkmen_phone};
 use velox_domain::ports::{AuthProvider, TransportProvider};
-use velox_infra_http::{parse_retry_after_header, HttpSessionPool, RequestPriority};
+use velox_infra_http::{HttpSessionPool, RequestPriority};
 
-use crate::action_resolver::{extract_chunk_paths, parse_action_response, ActionRegistry};
+use crate::client::RailwayClient;
 use crate::models::{
     railway_api_client_for_bank, BookingExtras, BookingRecord, CheckoutLeg, CheckoutPageData,
     CreateBookingRequest, RailwayContactWire, RailwayPassengerWire, SavedPassenger, TripOption,
 };
 use crate::rsc_parser::{
-    calculate_leg_total, is_login_redirect, parse_checkout_payload, parse_search_trips,
-    tmt_to_dirham,
+    calculate_leg_total, is_login_redirect, parse_search_trips, tmt_to_dirham,
 };
 use crate::schedule::parse_schedule_html;
 use crate::seat_allocator::{allocate_seats_for_leg, LegAllocation};
 use crate::stations::StationCatalog;
 
-pub const DEFAULT_RAILWAY_BASE_URL: &str = "https://railway.gov.tm";
+pub use crate::client::DEFAULT_RAILWAY_BASE_URL;
+
 const MAX_SEAT_TAKEN_RETRIES: usize = 3;
+const MAX_CHECKOUT_CACHE_ENTRIES: usize = 128;
 
 #[derive(Debug, Deserialize)]
 struct RawCreateBookingData {
@@ -54,9 +54,7 @@ pub struct RequestOtpResult {
 /// Clean Architecture adapter for `railway.gov.tm` implementing both
 /// `TransportProvider` (`TransportMode::Rail`) and `AuthProvider`.
 pub struct RailwayProvider {
-    base_url: String,
-    pool: Arc<HttpSessionPool>,
-    actions: Arc<RwLock<ActionRegistry>>,
+    client: RailwayClient,
     availability_fetch_lock: AsyncMutex<()>,
     checkout_cache: AsyncMutex<HashMap<String, CheckoutPageData>>,
 }
@@ -64,89 +62,10 @@ pub struct RailwayProvider {
 impl RailwayProvider {
     pub fn new(base_url: Option<&str>, pool: Arc<HttpSessionPool>) -> Self {
         Self {
-            base_url: base_url
-                .unwrap_or(DEFAULT_RAILWAY_BASE_URL)
-                .trim_end_matches('/')
-                .to_string(),
-            pool,
-            actions: Arc::new(RwLock::new(ActionRegistry::with_defaults())),
+            client: RailwayClient::new(base_url, pool),
             availability_fetch_lock: AsyncMutex::new(()),
             checkout_cache: AsyncMutex::new(HashMap::new()),
         }
-    }
-
-    fn locale_prefix(locale: Locale) -> &'static str {
-        match locale {
-            Locale::Tk => "",
-            Locale::Ru => "/ru",
-            Locale::En => "/en",
-        }
-    }
-
-    fn localized_url(&self, locale: Locale, path: &str) -> String {
-        let clean_path = if path.starts_with('/') {
-            path.to_string()
-        } else {
-            format!("/{path}")
-        };
-        format!(
-            "{}{}{}",
-            self.base_url,
-            Self::locale_prefix(locale),
-            clean_path
-        )
-    }
-
-    async fn refresh_actions_from_page(
-        &self,
-        locale: Locale,
-        page_path: &str,
-    ) -> Result<usize, DomainError> {
-        self.pool
-            .governor()
-            .acquire(RequestPriority::Normal)
-            .await?;
-        let url = self.localized_url(locale, page_path);
-        let resp = self
-            .pool
-            .http()
-            .get(&url)
-            .send()
-            .await
-            .map_err(|e| DomainError::Protocol(format!("page fetch failed: {e}")))?;
-        self.pool.update_clock_offset(resp.headers());
-        let retry_hdr = parse_retry_after_header(resp.headers());
-        if resp.status().as_u16() == 429 {
-            let wait_s = self.pool.governor().record_rate_limited(retry_hdr).await;
-            return Err(DomainError::RateLimited {
-                retry_after_sec: Some(wait_s),
-            });
-        }
-        let html = resp
-            .text()
-            .await
-            .map_err(|e| DomainError::Protocol(format!("page read failed: {e}")))?;
-        self.pool.governor().record_success().await;
-
-        let chunks = extract_chunk_paths(&html);
-        let mut updated_total = 0;
-
-        for chunk_path in chunks {
-            let chunk_url = format!("{}{}", self.base_url, chunk_path);
-            let Ok(chunk_resp) = self.pool.http().get(&chunk_url).send().await else {
-                continue;
-            };
-            let Ok(js) = chunk_resp.text().await else {
-                continue;
-            };
-            if !js.contains("createServerReference") {
-                continue;
-            }
-            if let Ok(mut reg) = self.actions.write() {
-                updated_total += reg.ingest_js_chunk(&js);
-            }
-        }
-        Ok(updated_total)
     }
 
     pub async fn call_server_action<P: Serialize + ?Sized, R: DeserializeOwned>(
@@ -156,116 +75,9 @@ impl RailwayProvider {
         action_name: &str,
         args: &P,
     ) -> Result<R, DomainError> {
-        let payload = serde_json::to_string(args)
-            .map_err(|e| DomainError::Protocol(format!("action args serialize failed: {e}")))?;
-        let priority = match action_name {
-            "createBooking" | "requestOtp" | "verifyOtp" => RequestPriority::High,
-            _ => RequestPriority::Normal,
-        };
-
-        for attempt in 0..2 {
-            self.pool.governor().acquire(priority).await?;
-            let action_id = {
-                let reg = self
-                    .actions
-                    .read()
-                    .map_err(|_| DomainError::Protocol("action registry lock poisoned".into()))?;
-                reg.get(action_name)?.to_string()
-            };
-
-            let url = self.localized_url(locale, page_path);
-            let mut headers = HeaderMap::new();
-            headers.insert(ACCEPT, HeaderValue::from_static("text/x-component"));
-            headers.insert(
-                CONTENT_TYPE,
-                HeaderValue::from_static("text/plain;charset=UTF-8"),
-            );
-            headers.insert(
-                ORIGIN,
-                HeaderValue::from_str(&self.base_url)
-                    .map_err(|e| DomainError::Protocol(e.to_string()))?,
-            );
-            headers.insert(
-                REFERER,
-                HeaderValue::from_str(&url).map_err(|e| DomainError::Protocol(e.to_string()))?,
-            );
-            headers.insert(
-                "Next-Action",
-                HeaderValue::from_str(&action_id)
-                    .map_err(|e| DomainError::Protocol(e.to_string()))?,
-            );
-
-            let resp = self
-                .pool
-                .http()
-                .post(&url)
-                .headers(headers)
-                .body(payload.clone())
-                .send()
-                .await
-                .map_err(|e| DomainError::Protocol(format!("action POST failed: {e}")))?;
-
-            self.pool.update_clock_offset(resp.headers());
-            let retry_hdr = parse_retry_after_header(resp.headers());
-
-            let not_found = resp
-                .headers()
-                .get("x-nextjs-action-not-found")
-                .and_then(|v| v.to_str().ok())
-                == Some("1");
-            if not_found && attempt == 0 {
-                let _ = self.refresh_actions_from_page(locale, page_path).await;
-                continue;
-            }
-            if not_found {
-                return Err(DomainError::Protocol(format!(
-                    "Next.js Server Action not found: {action_name}"
-                )));
-            }
-
-            let status = resp.status();
-            let text = resp
-                .text()
-                .await
-                .map_err(|e| DomainError::Protocol(format!("action read failed: {e}")))?;
-
-            if status.as_u16() == 429 {
-                let wait_s = self.pool.governor().record_rate_limited(retry_hdr).await;
-                return Err(DomainError::RateLimited {
-                    retry_after_sec: Some(wait_s),
-                });
-            }
-            if !status.is_success() {
-                return Err(DomainError::Protocol(format!(
-                    "action {action_name} returned HTTP {status}"
-                )));
-            }
-
-            match parse_action_response(&text) {
-                Ok(parsed) => {
-                    self.pool.governor().record_success().await;
-                    return Ok(parsed);
-                }
-                Err(DomainError::RateLimited { retry_after_sec }) => {
-                    let wait_s = self
-                        .pool
-                        .governor()
-                        .record_rate_limited(retry_after_sec.or(retry_hdr))
-                        .await;
-                    return Err(DomainError::RateLimited {
-                        retry_after_sec: Some(wait_s),
-                    });
-                }
-                Err(other) => {
-                    self.pool.governor().record_success().await;
-                    return Err(other);
-                }
-            }
-        }
-
-        Err(DomainError::Protocol(format!(
-            "Next.js Server Action not found: {action_name}"
-        )))
+        self.client
+            .call_server_action(locale, page_path, action_name, args)
+            .await
     }
 
     pub async fn fetch_checkout(
@@ -273,108 +85,18 @@ impl RailwayProvider {
         checkout_path: &str,
         locale: Locale,
     ) -> Result<CheckoutPageData, DomainError> {
-        self.pool
-            .governor()
-            .acquire(RequestPriority::Normal)
-            .await?;
-        let url = self.localized_url(locale, checkout_path);
-        let resp = self
-            .pool
-            .http()
-            .get(&url)
-            .send()
-            .await
-            .map_err(|e| DomainError::Protocol(format!("checkout fetch failed: {e}")))?;
-        self.pool.update_clock_offset(resp.headers());
-        let retry_hdr = parse_retry_after_header(resp.headers());
-
-        let status = resp.status();
-        let final_url = resp.url().to_string();
-        let body = resp
-            .text()
-            .await
-            .map_err(|e| DomainError::Protocol(format!("checkout read failed: {e}")))?;
-
-        if status.as_u16() == 429 {
-            let wait_s = self.pool.governor().record_rate_limited(retry_hdr).await;
-            return Err(DomainError::RateLimited {
-                retry_after_sec: Some(wait_s),
-            });
-        }
-        self.pool.governor().record_success().await;
-
-        parse_checkout_payload(&final_url, &body)
+        self.client.fetch_checkout(checkout_path, locale).await
     }
 
     pub async fn list_saved_passengers(
         &self,
         locale: Locale,
     ) -> Result<Vec<SavedPassenger>, DomainError> {
-        let empty: [serde_json::Value; 0] = [];
-        self.call_server_action(locale, "/me/passengers", "listPassengersAction", &empty)
-            .await
+        self.client.list_saved_passengers(locale).await
     }
 
     pub async fn download_ticket_pdf(&self, pdf_url: &str) -> Result<Vec<u8>, DomainError> {
-        let base = Url::parse(&self.base_url)
-            .map_err(|e| DomainError::Protocol(format!("invalid base url: {e}")))?;
-        let target = base
-            .join(pdf_url.trim())
-            .map_err(|e| DomainError::Protocol(format!("invalid pdf url: {e}")))?;
-        if target.scheme() != "https" {
-            return Err(DomainError::Protocol(
-                "refusing non-HTTPS ticket PDF URL".into(),
-            ));
-        }
-        let allowed_host = base.host_str().unwrap_or("railway.gov.tm");
-        let target_host = target.host_str().unwrap_or("");
-        if target_host != allowed_host && !target_host.ends_with(&format!(".{allowed_host}")) {
-            return Err(DomainError::Protocol("refusing untrusted PDF host".into()));
-        }
-
-        self.pool
-            .governor()
-            .acquire(RequestPriority::Normal)
-            .await?;
-        let resp = self
-            .pool
-            .http()
-            .get(target.as_str())
-            .send()
-            .await
-            .map_err(|e| DomainError::Protocol(format!("pdf download failed: {e}")))?;
-        self.pool.update_clock_offset(resp.headers());
-        let retry_hdr = parse_retry_after_header(resp.headers());
-
-        let final_url = resp.url().to_string();
-        if is_login_redirect(&final_url, "") {
-            return Err(DomainError::SessionExpired);
-        }
-        let status = resp.status();
-        if status.as_u16() == 429 {
-            let wait_s = self.pool.governor().record_rate_limited(retry_hdr).await;
-            return Err(DomainError::RateLimited {
-                retry_after_sec: Some(wait_s),
-            });
-        }
-        if !status.is_success() {
-            if status.as_u16() == 401 || status.as_u16() == 403 {
-                return Err(DomainError::SessionExpired);
-            }
-            return Err(DomainError::Protocol(format!(
-                "pdf download failed with HTTP {status}"
-            )));
-        }
-        self.pool.governor().record_success().await;
-
-        let bytes = resp
-            .bytes()
-            .await
-            .map_err(|e| DomainError::Protocol(format!("pdf read failed: {e}")))?;
-        if bytes.is_empty() || bytes.len() > 20 * 1024 * 1024 {
-            return Err(DomainError::Protocol("invalid ticket PDF size".into()));
-        }
-        Ok(bytes.to_vec())
+        self.client.download_ticket_pdf(pdf_url).await
     }
 }
 
@@ -501,34 +223,11 @@ impl TransportProvider for RailwayProvider {
     }
 
     async fn check_session_alive(&self, locale: Locale) -> Result<bool, DomainError> {
-        self.pool
-            .governor()
-            .acquire(RequestPriority::Normal)
+        let url = self.client.localized_url(locale, "/me");
+        let (final_url, body) = self
+            .client
+            .get_text(&url, RequestPriority::Normal, false)
             .await?;
-        let url = self.localized_url(locale, "/me");
-        let resp = self
-            .pool
-            .http()
-            .get(&url)
-            .send()
-            .await
-            .map_err(|e| DomainError::Protocol(format!("session check failed: {e}")))?;
-        self.pool.update_clock_offset(resp.headers());
-        let retry_hdr = parse_retry_after_header(resp.headers());
-        let status = resp.status();
-        let final_url = resp.url().to_string();
-        let body = resp
-            .text()
-            .await
-            .map_err(|e| DomainError::Protocol(format!("session read failed: {e}")))?;
-
-        if status.as_u16() == 429 {
-            let wait_s = self.pool.governor().record_rate_limited(retry_hdr).await;
-            return Err(DomainError::RateLimited {
-                retry_after_sec: Some(wait_s),
-            });
-        }
-        self.pool.governor().record_success().await;
         Ok(!is_login_redirect(&final_url, &body))
     }
 
@@ -537,33 +236,11 @@ impl TransportProvider for RailwayProvider {
         query: &RouteQuery,
         locale: Locale,
     ) -> Result<Vec<ScheduleEntry>, DomainError> {
-        self.pool
-            .governor()
-            .acquire(RequestPriority::Normal)
+        let url = self.client.localized_url(locale, "/schedule");
+        let (_, html) = self
+            .client
+            .get_text(&url, RequestPriority::Normal, false)
             .await?;
-        let url = self.localized_url(locale, "/schedule");
-        let resp = self
-            .pool
-            .http()
-            .get(&url)
-            .send()
-            .await
-            .map_err(|e| DomainError::Protocol(format!("schedule fetch failed: {e}")))?;
-        self.pool.update_clock_offset(resp.headers());
-        let retry_hdr = parse_retry_after_header(resp.headers());
-        let status = resp.status();
-        let html = resp
-            .text()
-            .await
-            .map_err(|e| DomainError::Protocol(format!("schedule read failed: {e}")))?;
-
-        if status.as_u16() == 429 {
-            let wait_s = self.pool.governor().record_rate_limited(retry_hdr).await;
-            return Err(DomainError::RateLimited {
-                retry_after_sec: Some(wait_s),
-            });
-        }
-        self.pool.governor().record_success().await;
 
         let src_id = query.origin.0.parse::<u64>().ok();
         let dst_id = query.destination.0.parse::<u64>().ok();
@@ -588,10 +265,6 @@ impl TransportProvider for RailwayProvider {
         locale: Locale,
     ) -> Result<Vec<TripOffer>, DomainError> {
         let _fetch_guard = self.availability_fetch_lock.lock().await;
-        self.pool
-            .governor()
-            .acquire(RequestPriority::Normal)
-            .await?;
 
         let source_id = query.origin.0.parse::<u64>().unwrap_or(0);
         let destination_id = query.destination.0.parse::<u64>().unwrap_or(0);
@@ -603,51 +276,25 @@ impl TransportProvider for RailwayProvider {
             path.push_str(&format!("&inbound_date={ret}"));
         }
 
-        let url = self.localized_url(locale, &path);
-        let resp = self
-            .pool
-            .http()
-            .get(&url)
-            .header("RSC", "1")
-            .header(ACCEPT, "text/x-component")
-            .send()
-            .await
-            .map_err(|e| DomainError::Protocol(format!("search request failed: {e}")))?;
-        self.pool.update_clock_offset(resp.headers());
-        let retry_hdr = parse_retry_after_header(resp.headers());
-        let final_url = resp.url().to_string();
-        let status = resp.status();
-        let body = resp
-            .text()
-            .await
-            .map_err(|e| DomainError::Protocol(format!("search read failed: {e}")))?;
-
-        if status.as_u16() == 429 {
-            let wait_s = self.pool.governor().record_rate_limited(retry_hdr).await;
-            return Err(DomainError::RateLimited {
-                retry_after_sec: Some(wait_s),
-            });
-        }
-
+        let url = self.client.localized_url(locale, &path);
+        let (final_url, body) = self
+            .client
+            .get_text(&url, RequestPriority::Normal, true)
+            .await?;
         let parsed = match parse_search_trips(&final_url, &body) {
-            Ok(v) => {
-                self.pool.governor().record_success().await;
-                v
-            }
+            Ok(v) => v,
             Err(DomainError::RateLimited { retry_after_sec }) => {
                 let wait_s = self
-                    .pool
+                    .client
+                    .pool()
                     .governor()
-                    .record_rate_limited(retry_after_sec.or(retry_hdr))
+                    .record_rate_limited(retry_after_sec)
                     .await;
                 return Err(DomainError::RateLimited {
                     retry_after_sec: Some(wait_s),
                 });
             }
-            Err(e) => {
-                self.pool.governor().record_success().await;
-                return Err(e);
-            }
+            Err(e) => return Err(e),
         };
 
         let catalog = StationCatalog::global();
@@ -717,10 +364,11 @@ impl TransportProvider for RailwayProvider {
             total_dirham += leg_price_dirham(inbound_leg, wagon_type_id).unwrap_or(0);
         }
 
-        self.checkout_cache
-            .lock()
-            .await
-            .insert(rail.checkout_path.clone(), checkout);
+        let mut cache = self.checkout_cache.lock().await;
+        if cache.len() >= MAX_CHECKOUT_CACHE_ENTRIES {
+            cache.clear();
+        }
+        cache.insert(rail.checkout_path.clone(), checkout);
         Ok(Some(total_dirham))
     }
 
@@ -925,7 +573,7 @@ impl AuthProvider for RailwayProvider {
         let _: () = self
             .call_server_action(locale, "/login", "verifyOtp", &[local8, otp.to_string()])
             .await?;
-        self.pool.export_cookies_json()
+        self.client.pool().export_cookies_json()
     }
 
     async fn logout(&self, locale: Locale) -> Result<(), DomainError> {

@@ -110,8 +110,13 @@ impl RateGovernor {
     pub async fn record_success(&self) {
         let mut st = self.state.lock().await;
         st.consecutive_429 = 0;
-        st.cooldown_until = None;
-        st.next_slot = Instant::now();
+        if st.cooldown_until.take().is_some() {
+            // Only clear an active 429 cooldown; never erase normal request spacing in `next_slot`.
+            let now = Instant::now();
+            if st.next_slot > now {
+                st.next_slot = now;
+            }
+        }
         self.cooldown_until_epoch_ms.store(0, Ordering::Relaxed);
     }
 
@@ -302,5 +307,15 @@ mod tests {
         gov.record_success().await;
         assert_eq!(gov.cooldown_remaining_sec(), 0);
         gov.acquire(RequestPriority::High).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn record_success_preserves_normal_request_spacing() {
+        let gov = RateGovernor::new();
+        gov.acquire(RequestPriority::Normal).await.unwrap();
+        gov.record_success().await;
+        let t0 = Instant::now();
+        gov.acquire(RequestPriority::Normal).await.unwrap();
+        assert!(t0.elapsed() >= Duration::from_millis(NORMAL_MIN_GAP_MS - 50));
     }
 }

@@ -13,53 +13,16 @@ use velox_domain::model::transport::Locale;
 use velox_domain::ports::{CaptchaChallenge, CaptchaKind, CaptchaPrompt, RejectCaptchaPrompt};
 use velox_infra_http::{parse_retry_after_header, HttpSessionPool, RequestPriority};
 
+use crate::config::AviationConfig;
 use crate::error_mapper::map_tm_http_error;
 use crate::models::{
-    md5_hex, ApiAuthLoginRequest, ApiTokenEnvelope, AvailableDatesForm, CustomerLoginRequest,
+    ApiAuthLoginRequest, ApiTokenEnvelope, AvailableDatesForm, CustomerLoginRequest,
     FlightSearchRequest, RawAirport, RawAvailableDate, RawAvailableDatesEnvelope, RawBank,
     RawCaptcha, RawCountry, RawFlightSearchData, RawFlightSearchEnvelope,
     RawOperationHistoryTicket, RawSummaryEnvelope, RawSummaryResult,
 };
 
-pub const DEFAULT_TM_BASE_URL: &str = "https://turkmenistanairlines.tm";
-const DEFAULT_API_LOGIN: &str = "android";
-const DEFAULT_API_SECRET: &str = "HayG](bk3%6,rEdA";
 const MAX_CAPTCHA_ATTEMPTS: usize = 2;
-
-#[derive(Debug, Clone)]
-pub struct AviationConfig {
-    pub base_url: String,
-    pub api_login: String,
-    pub api_secret: String,
-    pub android_os: String,
-    pub device_model: String,
-    pub app_version: String,
-    pub device_id: String,
-}
-
-impl Default for AviationConfig {
-    fn default() -> Self {
-        Self {
-            base_url: DEFAULT_TM_BASE_URL.to_string(),
-            api_login: DEFAULT_API_LOGIN.to_string(),
-            api_secret: DEFAULT_API_SECRET.to_string(),
-            android_os: "14".to_string(),
-            device_model: "Samsung/SM-S918B".to_string(),
-            app_version: "v2.2.17".to_string(),
-            device_id: "velox-pass-android".to_string(),
-        }
-    }
-}
-
-impl AviationConfig {
-    pub fn user_agent(&self) -> String {
-        let digest = md5_hex(self.device_id.as_bytes());
-        format!(
-            "Android/{};{};{};{}",
-            self.android_os, self.device_model, self.app_version, digest
-        )
-    }
-}
 
 #[derive(Debug, serde::Deserialize)]
 struct DataEnvelope<T> {
@@ -253,14 +216,18 @@ impl TmClient {
         attach_customer: bool,
         payload: RequestPayload<'_>,
     ) -> Result<String, DomainError> {
+        let cust_tok = if attach_customer {
+            let Some(tok) = self.customer_token() else {
+                return Err(DomainError::SessionExpired);
+            };
+            Some(tok)
+        } else {
+            None
+        };
+
         let mut api_tok = self.ensure_api_token(locale).await?;
         for attempt in 0..=1 {
             self.pool.governor().acquire(priority).await?;
-            let cust_tok = if attach_customer {
-                self.customer_token()
-            } else {
-                None
-            };
             let is_multipart = matches!(payload, RequestPayload::Multipart { .. });
             let mut headers =
                 self.base_headers(locale, Some(&api_tok), cust_tok.as_deref(), !is_multipart)?;
@@ -292,6 +259,7 @@ impl TmClient {
                 .map_err(|e| DomainError::Protocol(format!("TM response {path} failed: {e}")))?;
 
             if (200..300).contains(&status) {
+                self.pool.governor().record_success().await;
                 return Ok(text);
             }
 
@@ -304,8 +272,6 @@ impl TmClient {
 
             let mapped = map_tm_http_error(status, &text, retry_hdr);
             if mapped == DomainError::SessionExpired && attempt == 0 {
-                // First try refreshing app api_token; if customer token is actually expired on a
-                // customer-scoped endpoint, second attempt will propagate SessionExpired cleanly.
                 if let Ok(new_tok) = self.refresh_api_token(locale).await {
                     api_tok = new_tok;
                     continue;
@@ -606,9 +572,6 @@ impl TmClient {
         limit: u32,
         locale: Locale,
     ) -> Result<Vec<RawOperationHistoryTicket>, DomainError> {
-        if self.customer_token().is_none() {
-            return Err(DomainError::SessionExpired);
-        }
         let body = serde_json::json!({ "page": page, "limit": limit });
         let env: DataEnvelope<Vec<RawOperationHistoryTicket>> = self
             .post_json(

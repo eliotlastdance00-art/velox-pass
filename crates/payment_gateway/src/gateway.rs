@@ -1,11 +1,9 @@
-use std::sync::{Arc, LazyLock};
+use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use regex::Regex;
 use reqwest::header::CONTENT_TYPE;
 use serde::de::DeserializeOwned;
-use serde::Deserialize;
 use url::Url;
 use velox_domain::error::DomainError;
 use velox_domain::model::ticket::{
@@ -17,87 +15,13 @@ use velox_domain::ports::PaymentGateway;
 use velox_infra_http::{HttpSessionPool, RequestPriority};
 
 use crate::error_classifier::classify_bank_payment_error;
+use crate::session_models::{
+    json_value_as_code, trigger_threeds2_methods, PaymentSessionStatus, ProcessFormResponse,
+    ThreeDs2UrlsResponse, MAESTRO_BIN_RE,
+};
 use crate::three_ds::{
     acs_proxy_base, parse_acs_html, paygw_proxy_base, rewrite_acs_proxy_url, AcsParsedPage,
 };
-
-static MAESTRO_BIN_RE: LazyLock<Option<Regex>> =
-    LazyLock::new(|| Regex::new(r"^(50|5[6-8]|6[0-9])").ok());
-
-#[derive(Debug, Clone, Deserialize)]
-struct PaymentSessionStatus {
-    #[serde(default)]
-    amount: Option<String>,
-    #[serde(rename = "remainingSecs", default)]
-    remaining_secs: Option<i64>,
-    #[serde(rename = "orderStatus", default)]
-    order_status: Option<i64>,
-    #[serde(rename = "feeEnabled", default)]
-    fee_enabled: Option<bool>,
-    #[serde(rename = "errorCode", default)]
-    error_code: Option<serde_json::Value>,
-    #[serde(default)]
-    error: Option<String>,
-    #[serde(default)]
-    redirect: Option<String>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-struct ProcessFormResponse {
-    #[serde(rename = "errorCode", default)]
-    error_code: Option<serde_json::Value>,
-    #[serde(default)]
-    error: Option<String>,
-    #[serde(default)]
-    info: Option<String>,
-    #[serde(default)]
-    redirect: Option<String>,
-    #[serde(rename = "acsUrl", default)]
-    acs_url: Option<String>,
-    #[serde(rename = "cReq", default)]
-    c_req: Option<String>,
-    #[serde(rename = "paReq", default)]
-    pa_req: Option<String>,
-    #[serde(rename = "termUrl", default)]
-    term_url: Option<String>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-struct ThreeDs2UrlsResponse {
-    #[serde(default)]
-    completed: Option<serde_json::Value>,
-    #[serde(rename = "is3Ds2Eligible", default)]
-    is_3ds2_eligible: Option<serde_json::Value>,
-    #[serde(rename = "threeDSMethodURLServer", default)]
-    three_ds_method_url_server: Option<String>,
-    #[serde(rename = "threeDSMethodURL", default)]
-    three_ds_method_url: Option<String>,
-    #[serde(rename = "threeDSMethodDataPacked", default)]
-    three_ds_method_data_packed: Option<String>,
-}
-
-fn json_value_as_code(v: Option<&serde_json::Value>) -> Option<String> {
-    let val = v?;
-    match val {
-        serde_json::Value::String(s) => {
-            let trimmed = s.trim();
-            if trimmed.is_empty() || trimmed == "0" {
-                None
-            } else {
-                Some(trimmed.to_string())
-            }
-        }
-        serde_json::Value::Number(n) => {
-            let s = n.to_string();
-            if s == "0" {
-                None
-            } else {
-                Some(s)
-            }
-        }
-        _ => None,
-    }
-}
 
 /// Payment gateway adapter supporting Turkmen RBS banks (`AltynAsyr` and `SenagatBank`).
 pub struct TurkmenBankGateway {
@@ -220,32 +144,7 @@ impl TurkmenBankGateway {
                 .as_ref()
                 .is_some_and(|v| v == &serde_json::Value::Bool(true) || v.as_str() == Some("true"));
             if eligible {
-                let server_fut = async {
-                    if let Some(ref server_url) = res.three_ds_method_url_server {
-                        let _ = tokio::time::timeout(
-                            Duration::from_millis(2500),
-                            self.pool.http().post(server_url).send(),
-                        )
-                        .await;
-                    }
-                };
-                let method_fut = async {
-                    if let Some(ref method_url) = res.three_ds_method_url {
-                        if method_url != "null" {
-                            let packed = res.three_ds_method_data_packed.as_deref().unwrap_or("");
-                            let _ = tokio::time::timeout(
-                                Duration::from_millis(2500),
-                                self.pool
-                                    .http()
-                                    .post(method_url)
-                                    .form(&[("threeDSMethodData", packed)])
-                                    .send(),
-                            )
-                            .await;
-                        }
-                    }
-                };
-                tokio::join!(server_fut, method_fut);
+                trigger_threeds2_methods(&self.pool, &res).await;
             }
             return;
         }
@@ -502,7 +401,6 @@ impl PaymentGateway for TurkmenBankGateway {
                 Ok(PaymentOutcome::AcsOtpRequired { challenge })
             }
             AcsParsedPage::AutoSubmit(auto_form) => {
-                // Follow 1-hop post-OTP callback form (e.g. CRes/PaRes back to RBS finish.do).
                 let next_url = if auto_form.action.starts_with("http") {
                     auto_form.action.clone()
                 } else {

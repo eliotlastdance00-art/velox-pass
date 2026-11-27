@@ -77,6 +77,8 @@ pub struct AvailabilityQuery {
     pub return_date: Option<String>,
     pub adult_count: u8,
     pub child_count: u8,
+    #[serde(default)]
+    pub infant_count: u8,
 }
 
 /// Lightweight schedule / radar entry for UI exploration.

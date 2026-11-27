@@ -1,0 +1,323 @@
+use std::sync::{Arc, RwLock};
+
+use reqwest::header::{HeaderMap, HeaderValue, ACCEPT, CONTENT_TYPE, ORIGIN, REFERER};
+use serde::de::DeserializeOwned;
+use serde::Serialize;
+use url::Url;
+use velox_domain::error::DomainError;
+use velox_domain::model::transport::Locale;
+use velox_infra_http::{parse_retry_after_header, HttpSessionPool, RequestPriority};
+
+use crate::action_resolver::{extract_chunk_paths, parse_action_response, ActionRegistry};
+use crate::models::{CheckoutPageData, SavedPassenger};
+use crate::rsc_parser::{is_login_redirect, parse_checkout_payload};
+
+pub const DEFAULT_RAILWAY_BASE_URL: &str = "https://railway.gov.tm";
+
+/// Low-level HTTP / Next.js Server Action transport for `railway.gov.tm`.
+pub struct RailwayClient {
+    base_url: String,
+    pool: Arc<HttpSessionPool>,
+    actions: Arc<RwLock<ActionRegistry>>,
+}
+
+impl RailwayClient {
+    pub fn new(base_url: Option<&str>, pool: Arc<HttpSessionPool>) -> Self {
+        Self {
+            base_url: base_url
+                .unwrap_or(DEFAULT_RAILWAY_BASE_URL)
+                .trim_end_matches('/')
+                .to_string(),
+            pool,
+            actions: Arc::new(RwLock::new(ActionRegistry::with_defaults())),
+        }
+    }
+
+    pub fn pool(&self) -> &Arc<HttpSessionPool> {
+        &self.pool
+    }
+
+    pub fn locale_prefix(locale: Locale) -> &'static str {
+        match locale {
+            Locale::Tk => "",
+            Locale::Ru => "/ru",
+            Locale::En => "/en",
+        }
+    }
+
+    pub fn localized_url(&self, locale: Locale, path: &str) -> String {
+        let clean_path = if path.starts_with('/') {
+            path.to_string()
+        } else {
+            format!("/{path}")
+        };
+        format!(
+            "{}{}{}",
+            self.base_url,
+            Self::locale_prefix(locale),
+            clean_path
+        )
+    }
+
+    pub async fn get_text(
+        &self,
+        url: &str,
+        priority: RequestPriority,
+        rsc_headers: bool,
+    ) -> Result<(String, String), DomainError> {
+        self.pool.governor().acquire(priority).await?;
+        let mut req = self.pool.http().get(url);
+        if rsc_headers {
+            req = req.header("RSC", "1").header(ACCEPT, "text/x-component");
+        }
+        let resp = req
+            .send()
+            .await
+            .map_err(|e| DomainError::Protocol(format!("GET {url} failed: {e}")))?;
+        self.pool.update_clock_offset(resp.headers());
+        let retry_hdr = parse_retry_after_header(resp.headers());
+        let status = resp.status();
+        let final_url = resp.url().to_string();
+        let body = resp
+            .text()
+            .await
+            .map_err(|e| DomainError::Protocol(format!("read {url} failed: {e}")))?;
+
+        if status.as_u16() == 429 {
+            let wait_s = self.pool.governor().record_rate_limited(retry_hdr).await;
+            return Err(DomainError::RateLimited {
+                retry_after_sec: Some(wait_s),
+            });
+        }
+        self.pool.governor().record_success().await;
+        Ok((final_url, body))
+    }
+
+    async fn refresh_actions_from_page(
+        &self,
+        locale: Locale,
+        page_path: &str,
+    ) -> Result<usize, DomainError> {
+        let url = self.localized_url(locale, page_path);
+        let (_, html) = self.get_text(&url, RequestPriority::Normal, false).await?;
+        let chunks = extract_chunk_paths(&html);
+        let mut updated_total = 0;
+
+        for chunk_path in chunks {
+            let chunk_url = format!("{}{}", self.base_url, chunk_path);
+            let Ok(chunk_resp) = self.pool.http().get(&chunk_url).send().await else {
+                continue;
+            };
+            let Ok(js) = chunk_resp.text().await else {
+                continue;
+            };
+            if !js.contains("createServerReference") {
+                continue;
+            }
+            if let Ok(mut reg) = self.actions.write() {
+                updated_total += reg.ingest_js_chunk(&js);
+            }
+        }
+        Ok(updated_total)
+    }
+
+    pub async fn call_server_action<P: Serialize + ?Sized, R: DeserializeOwned>(
+        &self,
+        locale: Locale,
+        page_path: &str,
+        action_name: &str,
+        args: &P,
+    ) -> Result<R, DomainError> {
+        let payload = serde_json::to_string(args)
+            .map_err(|e| DomainError::Protocol(format!("action args serialize failed: {e}")))?;
+        let priority = match action_name {
+            "createBooking" | "requestOtp" | "verifyOtp" => RequestPriority::High,
+            _ => RequestPriority::Normal,
+        };
+
+        for attempt in 0..2 {
+            self.pool.governor().acquire(priority).await?;
+            let action_id = {
+                let reg = self
+                    .actions
+                    .read()
+                    .map_err(|_| DomainError::Protocol("action registry lock poisoned".into()))?;
+                reg.get(action_name)?.to_string()
+            };
+
+            let url = self.localized_url(locale, page_path);
+            let mut headers = HeaderMap::new();
+            headers.insert(ACCEPT, HeaderValue::from_static("text/x-component"));
+            headers.insert(
+                CONTENT_TYPE,
+                HeaderValue::from_static("text/plain;charset=UTF-8"),
+            );
+            headers.insert(
+                ORIGIN,
+                HeaderValue::from_str(&self.base_url)
+                    .map_err(|e| DomainError::Protocol(e.to_string()))?,
+            );
+            headers.insert(
+                REFERER,
+                HeaderValue::from_str(&url).map_err(|e| DomainError::Protocol(e.to_string()))?,
+            );
+            headers.insert(
+                "Next-Action",
+                HeaderValue::from_str(&action_id)
+                    .map_err(|e| DomainError::Protocol(e.to_string()))?,
+            );
+
+            let resp = self
+                .pool
+                .http()
+                .post(&url)
+                .headers(headers)
+                .body(payload.clone())
+                .send()
+                .await
+                .map_err(|e| DomainError::Protocol(format!("action POST failed: {e}")))?;
+
+            self.pool.update_clock_offset(resp.headers());
+            let retry_hdr = parse_retry_after_header(resp.headers());
+
+            let not_found = resp
+                .headers()
+                .get("x-nextjs-action-not-found")
+                .and_then(|v| v.to_str().ok())
+                == Some("1");
+            if not_found && attempt == 0 {
+                let _ = self.refresh_actions_from_page(locale, page_path).await;
+                continue;
+            }
+            if not_found {
+                return Err(DomainError::Protocol(format!(
+                    "Next.js Server Action not found: {action_name}"
+                )));
+            }
+
+            let status = resp.status();
+            let text = resp
+                .text()
+                .await
+                .map_err(|e| DomainError::Protocol(format!("action read failed: {e}")))?;
+
+            if status.as_u16() == 429 {
+                let wait_s = self.pool.governor().record_rate_limited(retry_hdr).await;
+                return Err(DomainError::RateLimited {
+                    retry_after_sec: Some(wait_s),
+                });
+            }
+            if !status.is_success() {
+                return Err(DomainError::Protocol(format!(
+                    "action {action_name} returned HTTP {status}"
+                )));
+            }
+
+            match parse_action_response(&text) {
+                Ok(parsed) => {
+                    self.pool.governor().record_success().await;
+                    return Ok(parsed);
+                }
+                Err(DomainError::RateLimited { retry_after_sec }) => {
+                    let wait_s = self
+                        .pool
+                        .governor()
+                        .record_rate_limited(retry_after_sec.or(retry_hdr))
+                        .await;
+                    return Err(DomainError::RateLimited {
+                        retry_after_sec: Some(wait_s),
+                    });
+                }
+                Err(other) => {
+                    self.pool.governor().record_success().await;
+                    return Err(other);
+                }
+            }
+        }
+
+        Err(DomainError::Protocol(format!(
+            "Next.js Server Action not found: {action_name}"
+        )))
+    }
+
+    pub async fn fetch_checkout(
+        &self,
+        checkout_path: &str,
+        locale: Locale,
+    ) -> Result<CheckoutPageData, DomainError> {
+        let url = self.localized_url(locale, checkout_path);
+        let (final_url, body) = self.get_text(&url, RequestPriority::Normal, false).await?;
+        parse_checkout_payload(&final_url, &body)
+    }
+
+    pub async fn list_saved_passengers(
+        &self,
+        locale: Locale,
+    ) -> Result<Vec<SavedPassenger>, DomainError> {
+        let empty: [serde_json::Value; 0] = [];
+        self.call_server_action(locale, "/me/passengers", "listPassengersAction", &empty)
+            .await
+    }
+
+    pub async fn download_ticket_pdf(&self, pdf_url: &str) -> Result<Vec<u8>, DomainError> {
+        let base = Url::parse(&self.base_url)
+            .map_err(|e| DomainError::Protocol(format!("invalid base url: {e}")))?;
+        let target = base
+            .join(pdf_url.trim())
+            .map_err(|e| DomainError::Protocol(format!("invalid pdf url: {e}")))?;
+        if target.scheme() != "https" {
+            return Err(DomainError::Protocol(
+                "refusing non-HTTPS ticket PDF URL".into(),
+            ));
+        }
+        let allowed_host = base.host_str().unwrap_or("railway.gov.tm");
+        let target_host = target.host_str().unwrap_or("");
+        if target_host != allowed_host && !target_host.ends_with(&format!(".{allowed_host}")) {
+            return Err(DomainError::Protocol("refusing untrusted PDF host".into()));
+        }
+
+        self.pool
+            .governor()
+            .acquire(RequestPriority::Normal)
+            .await?;
+        let resp = self
+            .pool
+            .http()
+            .get(target.as_str())
+            .send()
+            .await
+            .map_err(|e| DomainError::Protocol(format!("pdf download failed: {e}")))?;
+        self.pool.update_clock_offset(resp.headers());
+        let retry_hdr = parse_retry_after_header(resp.headers());
+
+        let final_url = resp.url().to_string();
+        if is_login_redirect(&final_url, "") {
+            return Err(DomainError::SessionExpired);
+        }
+        let status = resp.status();
+        if status.as_u16() == 429 {
+            let wait_s = self.pool.governor().record_rate_limited(retry_hdr).await;
+            return Err(DomainError::RateLimited {
+                retry_after_sec: Some(wait_s),
+            });
+        }
+        if !status.is_success() {
+            if status.as_u16() == 401 || status.as_u16() == 403 {
+                return Err(DomainError::SessionExpired);
+            }
+            return Err(DomainError::Protocol(format!(
+                "pdf download failed with HTTP {status}"
+            )));
+        }
+        self.pool.governor().record_success().await;
+
+        let bytes = resp
+            .bytes()
+            .await
+            .map_err(|e| DomainError::Protocol(format!("pdf read failed: {e}")))?;
+        if bytes.is_empty() || bytes.len() > 20 * 1024 * 1024 {
+            return Err(DomainError::Protocol("invalid ticket PDF size".into()));
+        }
+        Ok(bytes.to_vec())
+    }
+}

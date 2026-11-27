@@ -287,6 +287,14 @@ async fn domestic_search_captcha_hold_and_ticket_history_work_against_mock_tm() 
                         )
                         .await;
                     }
+                    ("GET", "/api/v1/customers/info") => {
+                        if req.headers.contains_key("x-customer-authorization") {
+                            write_http_response(&mut stream, 200, r#"{"data":{"id":1}}"#).await;
+                        } else {
+                            write_http_response(&mut stream, 403, r#"{"message":"Unauthorised"}"#)
+                                .await;
+                        }
+                    }
                     ("POST", "/api/v1/customers/booking/list") => {
                         write_http_response(
                             &mut stream,
@@ -311,6 +319,12 @@ async fn domestic_search_captcha_hold_and_ticket_history_work_against_mock_tm() 
         ..Default::default()
     };
     let provider = AviationProvider::new(cfg, pool, Some(prompt.clone()));
+
+    assert!(!provider
+        .check_booking_session_alive(Locale::Tk)
+        .await
+        .unwrap());
+    assert!(provider.check_session_alive(Locale::Tk).await.unwrap());
 
     // 1. Schedule radar via GetAirAvailabilityForMonth
     let schedules = provider
@@ -343,6 +357,7 @@ async fn domestic_search_captcha_hold_and_ticket_history_work_against_mock_tm() 
                 return_date: None,
                 adult_count: 1,
                 child_count: 1,
+                infant_count: 0,
             },
             Locale::Tk,
         )
@@ -376,6 +391,10 @@ async fn domestic_search_captcha_hold_and_ticket_history_work_against_mock_tm() 
         .await
         .unwrap();
     assert_eq!(cust_tok, "cust-tok-9");
+    assert!(provider
+        .check_booking_session_alive(Locale::Tk)
+        .await
+        .unwrap());
 
     let hold = provider
         .create_booking_hold(
@@ -463,6 +482,7 @@ async fn reject_captcha_prompt_fails_fast_with_captcha_required() {
                 return_date: None,
                 adult_count: 1,
                 child_count: 0,
+                infant_count: 0,
             },
             Locale::Tk,
         )
