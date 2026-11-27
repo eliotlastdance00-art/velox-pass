@@ -5,7 +5,9 @@ use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 use velox_domain::error::DomainError;
 use velox_domain::model::offer::TripOffer;
-use velox_domain::model::task::{LogLevel, PaymentPolicy, SniperTaskConfig, TaskOutcome, TaskStatus};
+use velox_domain::model::task::{
+    LogLevel, PaymentPolicy, SniperTaskConfig, TaskOutcome, TaskStatus,
+};
 use velox_domain::model::ticket::{BookingHold, HoldSummary};
 use velox_domain::model::transport::AvailabilityQuery;
 use velox_domain::ports::{CheckoutHostBridge, TaskEventSink, TransportProvider};
@@ -165,7 +167,9 @@ impl SniperRunner {
     ) -> Result<Option<TaskOutcome>, DomainError> {
         let active: Vec<(String, TripOffer)> = candidates
             .into_iter()
-            .filter(|(date, offer)| !non_matching_cache.contains_key(&format!("{date}:{}", offer.offer_id)))
+            .filter(|(date, offer)| {
+                !non_matching_cache.contains_key(&format!("{date}:{}", offer.offer_id))
+            })
             .collect();
 
         for batch in active.chunks(EVAL_BATCH_CONCURRENCY) {

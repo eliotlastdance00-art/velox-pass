@@ -273,9 +273,9 @@ impl PaymentGateway for TurkmenBankGateway {
             .await?;
 
         let res_code = json_value_as_code(res.error_code.as_ref());
-        if let Some(err) = res.error {
+        if let Some(ref err) = res.error {
             if !err.trim().is_empty() {
-                return Err(classify_bank_payment_error(res_code.as_deref(), &err));
+                return Err(classify_bank_payment_error(res_code.as_deref(), err));
             }
         }
         if let Some(code) = res_code {
@@ -284,9 +284,9 @@ impl PaymentGateway for TurkmenBankGateway {
                 res.info.as_deref().unwrap_or(""),
             ));
         }
-        if let Some(redirect) = res.redirect {
+        if let Some(ref redirect) = res.redirect {
             return Ok(PaymentOutcome::Redirected {
-                target_url: redirect,
+                target_url: redirect.clone(),
             });
         }
 

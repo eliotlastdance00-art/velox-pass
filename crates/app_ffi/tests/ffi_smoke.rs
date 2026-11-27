@@ -95,7 +95,10 @@ async fn resume_locked_payment_rejects_missing_and_pending_tasks() {
 
     struct DummyHost;
     impl FfiCheckoutHost for DummyHost {
-        fn load_card(&self, _id: String) -> Result<velox_app_ffi::FfiCardCredentials, velox_app_ffi::FfiError> {
+        fn load_card(
+            &self,
+            _id: String,
+        ) -> Result<velox_app_ffi::FfiCardCredentials, velox_app_ffi::FfiError> {
             Err(velox_app_ffi::FfiError::InvalidCard)
         }
         fn await_bank_otp(

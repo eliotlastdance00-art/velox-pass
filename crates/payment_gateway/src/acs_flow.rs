@@ -157,7 +157,9 @@ pub(crate) async fn post_acs_otp(
                 .form(&auto_form.inputs)
                 .send()
                 .await
-                .map_err(|e| DomainError::PaymentError(format!("ACS callback submit failed: {e}")))?;
+                .map_err(|e| {
+                    DomainError::PaymentError(format!("ACS callback submit failed: {e}"))
+                })?;
             let callback_url = resp2.url().to_string();
             let callback_body = resp2.text().await.unwrap_or_default();
             if matches!(
