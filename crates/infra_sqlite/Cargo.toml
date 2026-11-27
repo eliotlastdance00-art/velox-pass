@@ -1,0 +1,21 @@
+[package]
+name = "velox-infra-sqlite"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Deadlock-free SQLite TaskRepository & KV persistence for VeloxPass"
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+chrono.workspace = true
+parking_lot.workspace = true
+rusqlite.workspace = true
+serde_json.workspace = true
+velox-domain = { path = "../domain" }
+
+[dev-dependencies]
+tokio.workspace = true
