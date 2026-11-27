@@ -87,6 +87,7 @@ async fn engine_catalogs_validation_and_task_crud_work() {
     assert_eq!(engine.rate_limit_cooldown_sec(), 0);
 }
 
+#[allow(clippy::unwrap_used)]
 #[tokio::test]
 async fn resume_locked_payment_rejects_missing_and_pending_tasks() {
     use velox_app_ffi::{
