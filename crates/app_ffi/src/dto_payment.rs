@@ -1,0 +1,223 @@
+use velox_domain::model::ticket::{
+    AcsChallenge, BookingHold, CardCredentials, HoldSummary, PaymentOutcome, PaymentSessionInfo,
+    TicketPass,
+};
+
+use crate::dto_common::{FfiBankKind, FfiTransportMode};
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct FfiCardCredentials {
+    pub bank: FfiBankKind,
+    pub pan: String,
+    pub expiry_month: String,
+    pub expiry_year: String,
+    pub cardholder: String,
+    pub cvc: String,
+}
+
+impl From<FfiCardCredentials> for CardCredentials {
+    fn from(c: FfiCardCredentials) -> Self {
+        Self {
+            bank: c.bank.into(),
+            pan: c.pan,
+            expiry_month: c.expiry_month,
+            expiry_year: c.expiry_year,
+            cardholder: c.cardholder,
+            cvc: c.cvc,
+        }
+    }
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct FfiHoldSummary {
+    pub mode: FfiTransportMode,
+    pub service_number: String,
+    pub origin: String,
+    pub destination: String,
+    pub departure_at: String,
+    pub arrival_at: String,
+    pub unit_label: String,
+    pub total_dirham: u64,
+    pub pnr_or_booking_code: Option<String>,
+}
+
+impl From<HoldSummary> for FfiHoldSummary {
+    fn from(s: HoldSummary) -> Self {
+        Self {
+            mode: s.mode.into(),
+            service_number: s.service_number,
+            origin: s.origin,
+            destination: s.destination,
+            departure_at: s.departure_at,
+            arrival_at: s.arrival_at,
+            unit_label: s.unit_label,
+            total_dirham: s.total_dirham,
+            pnr_or_booking_code: s.pnr_or_booking_code,
+        }
+    }
+}
+
+impl From<FfiHoldSummary> for HoldSummary {
+    fn from(s: FfiHoldSummary) -> Self {
+        Self {
+            mode: s.mode.into(),
+            service_number: s.service_number,
+            origin: s.origin,
+            destination: s.destination,
+            departure_at: s.departure_at,
+            arrival_at: s.arrival_at,
+            unit_label: s.unit_label,
+            total_dirham: s.total_dirham,
+            pnr_or_booking_code: s.pnr_or_booking_code,
+        }
+    }
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct FfiBookingHold {
+    pub hold_id: String,
+    pub checkout_url: String,
+    pub bank: FfiBankKind,
+    pub md_order: Option<String>,
+    pub total_dirham: u64,
+    pub expires_at_unix: Option<i64>,
+    pub summary: FfiHoldSummary,
+}
+
+impl From<BookingHold> for FfiBookingHold {
+    fn from(h: BookingHold) -> Self {
+        Self {
+            hold_id: h.hold_id,
+            checkout_url: h.checkout_url,
+            bank: h.bank.into(),
+            md_order: h.md_order,
+            total_dirham: h.total_dirham,
+            expires_at_unix: h.expires_at_unix,
+            summary: h.summary.into(),
+        }
+    }
+}
+
+impl From<FfiBookingHold> for BookingHold {
+    fn from(h: FfiBookingHold) -> Self {
+        Self {
+            hold_id: h.hold_id,
+            checkout_url: h.checkout_url,
+            bank: h.bank.into(),
+            md_order: h.md_order,
+            total_dirham: h.total_dirham,
+            expires_at_unix: h.expires_at_unix,
+            summary: h.summary.into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct FfiPaymentSessionInfo {
+    pub remaining_secs: Option<i64>,
+    pub is_paid: bool,
+    pub amount_dirham: Option<u64>,
+}
+
+impl From<PaymentSessionInfo> for FfiPaymentSessionInfo {
+    fn from(s: PaymentSessionInfo) -> Self {
+        Self {
+            remaining_secs: s.remaining_secs,
+            is_paid: s.is_paid,
+            amount_dirham: s.amount_dirham,
+        }
+    }
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct FfiAcsHiddenField {
+    pub name: String,
+    pub value: String,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct FfiAcsChallenge {
+    pub bank: FfiBankKind,
+    pub action_url: String,
+    pub masked_phone: Option<String>,
+    pub hidden_fields: Vec<FfiAcsHiddenField>,
+    pub otp_field_name: String,
+    pub error_message: Option<String>,
+}
+
+impl From<AcsChallenge> for FfiAcsChallenge {
+    fn from(c: AcsChallenge) -> Self {
+        Self {
+            bank: c.bank.into(),
+            action_url: c.action_url,
+            masked_phone: c.masked_phone,
+            hidden_fields: c
+                .hidden_fields
+                .into_iter()
+                .map(|(name, value)| FfiAcsHiddenField { name, value })
+                .collect(),
+            otp_field_name: c.otp_field_name,
+            error_message: c.error_message,
+        }
+    }
+}
+
+#[derive(Debug, Clone, uniffi::Enum)]
+pub enum FfiPaymentOutcome {
+    Completed,
+    Redirected { target_url: String },
+    AcsOtpRequired { challenge: FfiAcsChallenge },
+    AcsFallbackRequired { action_url: String },
+}
+
+impl From<PaymentOutcome> for FfiPaymentOutcome {
+    fn from(o: PaymentOutcome) -> Self {
+        match o {
+            PaymentOutcome::Completed => Self::Completed,
+            PaymentOutcome::Redirected { target_url } => Self::Redirected { target_url },
+            PaymentOutcome::AcsOtpRequired { challenge } => Self::AcsOtpRequired {
+                challenge: challenge.into(),
+            },
+            PaymentOutcome::AcsFallbackRequired { action_url } => {
+                Self::AcsFallbackRequired { action_url }
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct FfiTicketPass {
+    pub ticket_id: String,
+    pub booking_reference: String,
+    pub mode: FfiTransportMode,
+    pub service_number: String,
+    pub origin: String,
+    pub destination: String,
+    pub departure_at: String,
+    pub arrival_at: String,
+    pub passenger_name: String,
+    pub unit_assignment: String,
+    pub total_dirham: u64,
+    pub qr_payload: String,
+    pub status_label: String,
+}
+
+impl From<TicketPass> for FfiTicketPass {
+    fn from(t: TicketPass) -> Self {
+        Self {
+            ticket_id: t.ticket_id,
+            booking_reference: t.booking_reference,
+            mode: t.mode.into(),
+            service_number: t.service_number,
+            origin: t.origin,
+            destination: t.destination,
+            departure_at: t.departure_at,
+            arrival_at: t.arrival_at,
+            passenger_name: t.passenger_name,
+            unit_assignment: t.unit_assignment,
+            total_dirham: t.total_dirham,
+            qr_payload: t.qr_payload,
+            status_label: t.status_label,
+        }
+    }
+}

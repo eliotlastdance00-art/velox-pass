@@ -1,0 +1,146 @@
+use std::sync::Arc;
+
+use chrono::Utc;
+use parking_lot::Mutex;
+use velox_infra_http::HttpSessionPool;
+use velox_infra_sqlite::SqliteTaskRepository;
+use velox_security::{
+    check_license_remote, derive_device_id, effective_license_now, verify_grant_json,
+    DeviceIdentity, LAST_SEEN_UNIX_KV_KEY, LICENSE_KV_KEY,
+};
+
+use crate::dto_common::{FfiLicenseState, FfiLicenseStatus};
+use crate::error::FfiError;
+
+pub struct LicenseGuard {
+    storage: Arc<SqliteTaskRepository>,
+    rail_pool: Arc<HttpSessionPool>,
+    identity: Mutex<Option<DeviceIdentity>>,
+}
+
+impl LicenseGuard {
+    pub fn new(storage: Arc<SqliteTaskRepository>, rail_pool: Arc<HttpSessionPool>) -> Self {
+        Self {
+            storage,
+            rail_pool,
+            identity: Mutex::new(None),
+        }
+    }
+
+    pub fn wall_clock_now_unix(&self) -> i64 {
+        let server_ms = Utc::now().timestamp_millis() + self.rail_pool.server_clock_offset_ms();
+        (server_ms / 1000).max(Utc::now().timestamp())
+    }
+
+    pub fn effective_now_unix(&self) -> i64 {
+        let wall_now = self.wall_clock_now_unix();
+        let stored_last_seen = self
+            .storage
+            .get_kv(LAST_SEEN_UNIX_KV_KEY)
+            .ok()
+            .flatten()
+            .and_then(|s| s.trim().parse::<i64>().ok());
+
+        let effective = effective_license_now(wall_now, stored_last_seen);
+        let prev = stored_last_seen.unwrap_or(0);
+        if wall_now >= prev.saturating_add(30) || prev == 0 {
+            let _ = self
+                .storage
+                .set_kv(LAST_SEEN_UNIX_KV_KEY, &wall_now.to_string());
+        }
+        effective
+    }
+
+    pub fn configure(
+        &self,
+        raw_android_id: String,
+        model: String,
+        android_sdk: String,
+        app_version: String,
+    ) -> FfiLicenseState {
+        let device_id = derive_device_id(&raw_android_id);
+        let ident = DeviceIdentity {
+            device_id,
+            model,
+            android_sdk,
+            app_version,
+        };
+        *self.identity.lock() = Some(ident);
+        self.state()
+    }
+
+    pub fn state(&self) -> FfiLicenseState {
+        let ident = self.identity.lock().clone();
+        let Some(ident) = ident else {
+            return FfiLicenseState {
+                device_id: String::new(),
+                status: FfiLicenseStatus::Unregistered,
+                expires_at: 0,
+                issued_at: 0,
+                detail: "Device identity not configured".to_string(),
+            };
+        };
+
+        let now_unix = self.effective_now_unix();
+        match self.storage.get_kv(LICENSE_KV_KEY) {
+            Ok(Some(raw_json)) => {
+                match verify_grant_json(&ident.device_id, &raw_json, None, now_unix) {
+                    Ok(state) => state.into(),
+                    Err(err) => FfiLicenseState {
+                        device_id: ident.device_id,
+                        status: FfiLicenseStatus::Unregistered,
+                        expires_at: 0,
+                        issued_at: 0,
+                        detail: err.to_string(),
+                    },
+                }
+            }
+            _ => FfiLicenseState {
+                device_id: ident.device_id,
+                status: FfiLicenseStatus::Unregistered,
+                expires_at: 0,
+                issued_at: 0,
+                detail: "No local license grant".to_string(),
+            },
+        }
+    }
+
+    pub async fn refresh_remote(&self, timeout_ms: u64) -> Result<FfiLicenseState, FfiError> {
+        let ident = self
+            .identity
+            .lock()
+            .clone()
+            .ok_or_else(|| FfiError::Protocol {
+                detail: "Device identity not configured".to_string(),
+            })?;
+        let wall_now = self.wall_clock_now_unix();
+        let (raw_json, state) = check_license_remote(&ident, timeout_ms, wall_now).await?;
+        self.storage.set_kv(LICENSE_KV_KEY, &raw_json)?;
+        let anchored = wall_now.max(state.issued_at);
+        let _ = self
+            .storage
+            .set_kv(LAST_SEEN_UNIX_KV_KEY, &anchored.to_string());
+        Ok(state.into())
+    }
+
+    pub fn ensure_licensed(&self) -> Result<(), FfiError> {
+        let has_identity = self.identity.lock().is_some();
+        #[cfg(test)]
+        if !has_identity {
+            return Ok(());
+        }
+        if !has_identity {
+            return Err(FfiError::Protocol {
+                detail: "Device license not initialized".to_string(),
+            });
+        }
+        let st = self.state();
+        if st.status == FfiLicenseStatus::Active {
+            Ok(())
+        } else {
+            Err(FfiError::Protocol {
+                detail: format!("Device license inactive ({:?})", st.status),
+            })
+        }
+    }
+}

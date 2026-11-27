@@ -1,0 +1,34 @@
+[package]
+name = "velox_app_ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Thin UniFFI facade exposing VeloxPass multi-transport engine to Android/Kotlin"
+
+[lib]
+name = "velox_app_ffi"
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+chrono.workspace = true
+parking_lot.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+uniffi.workspace = true
+
+velox-domain = { path = "../domain" }
+velox-application = { path = "../application" }
+velox-infra-http = { path = "../infra_http" }
+velox-infra-sqlite = { path = "../infra_sqlite" }
+velox-security = { path = "../security" }
+velox-payment-gateway = { path = "../payment_gateway" }
+velox-provider-railway = { path = "../provider_railway" }
+velox-provider-aviation = { path = "../provider_aviation" }

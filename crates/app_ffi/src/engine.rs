@@ -1,0 +1,257 @@
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::Arc;
+
+use parking_lot::Mutex;
+use tokio_util::sync::CancellationToken;
+use velox_application::auth_coordinator::AuthCoordinator;
+use velox_application::registry::ProviderRegistry;
+use velox_application::search_service::SearchService;
+use velox_application::sniper_runner::SniperRunner;
+use velox_domain::model::ticket::BankKind;
+use velox_domain::ports::{TaskRepository, TransportProvider};
+use velox_infra_http::{HttpSessionPool, SystemClock};
+use velox_infra_sqlite::SqliteTaskRepository;
+use velox_payment_gateway::TurkmenBankGateway;
+use velox_provider_aviation::{AviationConfig, AviationProvider};
+use velox_provider_railway::{RailwayProvider, DEFAULT_RAILWAY_BASE_URL};
+
+use crate::callbacks::FfiCaptchaSolver;
+use crate::dto_common::{
+    FfiAirport, FfiLicenseState, FfiLocale, FfiStation, FfiWagonLayout,
+};
+use crate::dto_tasks::FfiTaskLogEntry;
+use crate::engine_helpers::{
+    configure_license_sync, get_airports_sync, get_all_stations_sync, get_logs_sync,
+    get_wagon_layout_sync, normalize_phone_sync, search_stations_sync, validate_luhn_pan_sync,
+    DynamicPromptHolder,
+};
+use crate::error::FfiError;
+use crate::license_ops::LicenseGuard;
+
+pub const KV_RAIL_COOKIES: &str = "rail_cookies_json";
+pub const KV_AIR_CUSTOMER_TOKEN: &str = "air_customer_token";
+
+#[uniffi::export]
+pub fn normalize_phone(raw: String) -> Result<String, FfiError> {
+    normalize_phone_sync(raw)
+}
+
+#[uniffi::export]
+pub fn validate_luhn_pan(pan: String) -> bool {
+    validate_luhn_pan_sync(pan)
+}
+
+#[uniffi::export]
+pub fn search_stations(query: String, locale: FfiLocale) -> Vec<FfiStation> {
+    search_stations_sync(query, locale)
+}
+
+#[uniffi::export]
+pub fn get_all_stations() -> Vec<FfiStation> {
+    get_all_stations_sync()
+}
+
+#[uniffi::export]
+pub fn get_wagon_layout(layout_code: String) -> Option<FfiWagonLayout> {
+    get_wagon_layout_sync(layout_code)
+}
+
+#[uniffi::export]
+pub fn get_airports() -> Vec<FfiAirport> {
+    get_airports_sync()
+}
+
+#[derive(uniffi::Object)]
+pub struct VeloxEngine {
+    pub(crate) storage: Arc<SqliteTaskRepository>,
+    pub(crate) rail_pool: Arc<HttpSessionPool>,
+    pub(crate) railway: Arc<RailwayProvider>,
+    pub(crate) aviation: Arc<AviationProvider>,
+    pub(crate) registry: Arc<ProviderRegistry>,
+    pub(crate) search: SearchService,
+    pub(crate) runner: SniperRunner,
+    pub(crate) captcha_prompt: DynamicPromptHolder,
+    pub(crate) active_cancels: Mutex<HashMap<i64, CancellationToken>>,
+    pub(crate) license: LicenseGuard,
+}
+
+impl VeloxEngine {
+    fn build(
+        storage: SqliteTaskRepository,
+        railway_base_url: Option<&str>,
+        aviation_base_url: Option<&str>,
+    ) -> Result<Arc<Self>, FfiError> {
+        let storage = Arc::new(storage);
+        let rail_pool = Arc::new(HttpSessionPool::new()?);
+        let air_pool = Arc::new(HttpSessionPool::new()?);
+
+        if let Ok(Some(cookies)) = storage.get_kv(KV_RAIL_COOKIES) {
+            if !cookies.trim().is_empty() {
+                let _ = rail_pool.import_cookies_json(&cookies);
+            }
+        }
+
+        let captcha_prompt = DynamicPromptHolder::default();
+        let railway = Arc::new(RailwayProvider::new(
+            railway_base_url,
+            Arc::clone(&rail_pool),
+        ));
+
+        let mut air_cfg = AviationConfig::default();
+        if let Some(url) = aviation_base_url {
+            if !url.trim().is_empty() {
+                air_cfg.base_url = url.trim().to_string();
+            }
+        }
+        let aviation = Arc::new(AviationProvider::new(
+            air_cfg,
+            Arc::clone(&air_pool),
+            Some(captcha_prompt.as_port()),
+        ));
+
+        if let Ok(Some(token)) = storage.get_kv(KV_AIR_CUSTOMER_TOKEN) {
+            if !token.trim().is_empty() {
+                aviation.set_customer_token(Some(token));
+            }
+        }
+
+        let paygw_origin = railway_base_url.unwrap_or(DEFAULT_RAILWAY_BASE_URL);
+        let altyn = Arc::new(TurkmenBankGateway::new(
+            BankKind::AltynAsyr,
+            paygw_origin,
+            Arc::clone(&rail_pool),
+        ));
+        let senagat = Arc::new(TurkmenBankGateway::new(
+            BankKind::SenagatBank,
+            paygw_origin,
+            Arc::clone(&rail_pool),
+        ));
+
+        let registry = Arc::new(
+            ProviderRegistry::new()
+                .with_provider(Arc::clone(&railway) as Arc<dyn TransportProvider>)
+                .with_provider(Arc::clone(&aviation) as Arc<dyn TransportProvider>)
+                .with_gateway(altyn)
+                .with_gateway(senagat),
+        );
+
+        let clock = Arc::new(SystemClock::with_pool(Arc::clone(&rail_pool)));
+        let auth = Arc::new(AuthCoordinator::new());
+        let search = SearchService::new(Arc::clone(&registry));
+        let runner = SniperRunner::new(
+            Arc::clone(&registry),
+            Arc::clone(&storage) as Arc<dyn TaskRepository>,
+            clock,
+            auth,
+        );
+        let license = LicenseGuard::new(Arc::clone(&storage), Arc::clone(&rail_pool));
+
+        Ok(Arc::new(Self {
+            storage,
+            rail_pool,
+            railway,
+            aviation,
+            registry,
+            search,
+            runner,
+            captcha_prompt,
+            active_cancels: Mutex::new(HashMap::new()),
+            license,
+        }))
+    }
+}
+
+#[uniffi::export]
+impl VeloxEngine {
+    #[uniffi::constructor]
+    pub fn new(
+        db_path: String,
+        railway_base_url: Option<String>,
+        aviation_base_url: Option<String>,
+    ) -> Result<Arc<Self>, FfiError> {
+        let storage = SqliteTaskRepository::open(Path::new(&db_path))?;
+        Self::build(
+            storage,
+            railway_base_url.as_deref(),
+            aviation_base_url.as_deref(),
+        )
+    }
+
+    #[uniffi::constructor]
+    pub fn new_in_memory(
+        railway_base_url: Option<String>,
+        aviation_base_url: Option<String>,
+    ) -> Result<Arc<Self>, FfiError> {
+        let storage = SqliteTaskRepository::open_in_memory()?;
+        Self::build(
+            storage,
+            railway_base_url.as_deref(),
+            aviation_base_url.as_deref(),
+        )
+    }
+
+    pub fn set_captcha_solver(&self, solver: Option<Box<dyn FfiCaptchaSolver>>) {
+        self.captcha_prompt.set_solver(solver);
+    }
+
+    pub fn configure_device_license(
+        &self,
+        raw_android_id: String,
+        model: String,
+        android_sdk: String,
+        app_version: String,
+    ) -> FfiLicenseState {
+        configure_license_sync(&self.license, raw_android_id, model, android_sdk, app_version)
+    }
+
+    pub fn get_license_state(&self) -> FfiLicenseState {
+        self.license.state()
+    }
+
+    pub fn rate_limit_cooldown_sec(&self) -> u64 {
+        self.rail_pool.governor().cooldown_remaining_sec()
+    }
+
+    pub fn server_clock_offset_ms(&self) -> i64 {
+        self.rail_pool.server_clock_offset_ms()
+    }
+
+    pub fn get_kv(&self, key: String) -> Result<Option<String>, FfiError> {
+        self.storage.get_kv(&key).map_err(Into::into)
+    }
+
+    pub fn set_kv(&self, key: String, value: String) -> Result<(), FfiError> {
+        self.storage.set_kv(&key, &value).map_err(Into::into)
+    }
+
+    pub fn delete_kv(&self, key: String) -> Result<(), FfiError> {
+        self.storage.delete_kv(&key).map_err(Into::into)
+    }
+
+    pub fn retry_task(&self, task_id: i64) -> Result<bool, FfiError> {
+        self.storage.retry_task(task_id).map_err(Into::into)
+    }
+
+    pub fn delete_task(&self, task_id: i64) -> Result<bool, FfiError> {
+        self.storage.delete_task(task_id).map_err(Into::into)
+    }
+
+    pub fn get_task_logs(
+        &self,
+        task_id: i64,
+        limit: u32,
+    ) -> Result<Vec<FfiTaskLogEntry>, FfiError> {
+        get_logs_sync(&self.storage, task_id, limit)
+    }
+
+    pub fn signal_cancel_task(&self, task_id: i64) -> bool {
+        let guard = self.active_cancels.lock();
+        if let Some(tok) = guard.get(&task_id) {
+            tok.cancel();
+            true
+        } else {
+            false
+        }
+    }
+}
