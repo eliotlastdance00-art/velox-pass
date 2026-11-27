@@ -390,15 +390,17 @@ impl SniperRunner {
                 {
                     Ok(v) => Ok(v),
                     Err(DomainError::SessionExpired) => {
-                        if auth
+                        match auth
                             .ensure_authenticated(task_id, locale, &provider, &host)
-                            .await?
+                            .await
                         {
-                            provider
-                                .evaluate_offer(&offer, &criteria, &passengers, locale)
-                                .await
-                        } else {
-                            Err(DomainError::SessionExpired)
+                            Ok(true) => {
+                                provider
+                                    .evaluate_offer(&offer, &criteria, &passengers, locale)
+                                    .await
+                            }
+                            Ok(false) => Err(DomainError::SessionExpired),
+                            Err(e) => Err(e),
                         }
                     }
                     Err(e) => Err(e),

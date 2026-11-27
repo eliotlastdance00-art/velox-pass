@@ -10,10 +10,10 @@ description = "Transport-agnostic Use Cases & Sniper Orchestrator for VeloxPass"
 workspace = true
 
 [dependencies]
+chrono.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true
 velox-domain = { path = "../domain" }
 
 [dev-dependencies]
 async-trait.workspace = true
-chrono.workspace = true
