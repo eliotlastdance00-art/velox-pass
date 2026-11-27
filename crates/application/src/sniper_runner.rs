@@ -442,7 +442,7 @@ impl SniperRunner {
             let estimates = self
                 .evaluate_batch(task_id, cfg, provider, batch, host)
                 .await?;
-            for ((date, offer), estimated) in batch.iter().cloned().zip(estimates.into_iter()) {
+            for ((date, offer), estimated) in batch.iter().cloned().zip(estimates) {
                 let cache_key = format!("{date}:{}", offer.offer_id);
                 let Some(est_dirham) = estimated else {
                     non_matching_cache.insert(cache_key, now_ms + NON_MATCHING_COOLDOWN_MS);
