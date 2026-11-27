@@ -54,6 +54,12 @@ fun AppLanguage.toFfi(): FfiLocale = when (this) {
     AppLanguage.EN -> FfiLocale.EN
 }
 
+fun FfiLocale.toDomain(): AppLanguage = when (this) {
+    FfiLocale.TK -> AppLanguage.TK
+    FfiLocale.RU -> AppLanguage.RU
+    FfiLocale.EN -> AppLanguage.EN
+}
+
 fun TransportVertical.toFfi(): FfiTransportMode = when (this) {
     TransportVertical.RAIL -> FfiTransportMode.RAIL
     TransportVertical.AIR -> FfiTransportMode.AIR
