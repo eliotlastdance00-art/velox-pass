@@ -84,7 +84,7 @@ async fn engine_catalogs_validation_and_task_crud_work() {
         "0.2.0".into(),
     );
     assert!(lic.device_id.starts_with("VR-"));
-    assert_eq!(engine.rate_limit_cooldown_sec().await, 0);
+    assert_eq!(engine.rate_limit_cooldown_sec(), 0);
 }
 
 #[tokio::test]
@@ -99,7 +99,9 @@ async fn resume_locked_payment_rejects_missing_and_pending_tasks() {
             &self,
             _id: String,
         ) -> Result<velox_app_ffi::FfiCardCredentials, velox_app_ffi::FfiError> {
-            Err(velox_app_ffi::FfiError::InvalidCard)
+            Err(velox_app_ffi::FfiError::InvalidCard {
+                detail: "missing".into(),
+            })
         }
         fn await_bank_otp(
             &self,
@@ -108,7 +110,9 @@ async fn resume_locked_payment_rejects_missing_and_pending_tasks() {
             _masked_phone: Option<String>,
             _timeout_sec: u64,
         ) -> Result<String, velox_app_ffi::FfiError> {
-            Err(velox_app_ffi::FfiError::Cancelled)
+            Err(velox_app_ffi::FfiError::Cancelled {
+                detail: "cancelled".into(),
+            })
         }
         fn attempt_auto_relogin(
             &self,
