@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">VeloxPass</string>
+    <string name="nav_schedule">Рейсы</string>
+    <string name="nav_sniper">Снайпер</string>
+    <string name="nav_tickets">Билеты</string>
+    <string name="nav_vault">Сейф</string>
+    <string name="mode_rail">Поезд</string>
+    <string name="mode_air">Авиа</string>
+    <string name="tab_availability">Места и тарифы</string>
+    <string name="tab_timetable">Расписание</string>
+    <string name="label_origin">Откуда</string>
+    <string name="label_destination">Куда</string>
+    <string name="btn_search">Поиск</string>
+    <string name="btn_snipe">Авто-ловля</string>
+    <string name="pick_location">Выберите станцию / аэропорт</string>
+    <string name="search_placeholder">Введите город, станцию или IATA...</string>
+    <string name="btn_close">Закрыть</string>
+    <string name="empty_schedule">Выполните поиск, чтобы увидеть рейсы и места</string>
+    <string name="seats_left">свободно</string>
+    <string name="btn_new_task">Новая задача снайпера</string>
+    <string name="empty_tasks">Задач снайпера пока нет</string>
+    <string name="empty_tickets">Билеты не найдены</string>
+    <string name="btn_refresh">Обновить</string>
+    <string name="vault_accounts">Аккаунты</string>
+    <string name="vault_cards">Карты</string>
+    <string name="vault_passengers">Пассажиры</string>
+    <string name="session_active">ОНЛАЙН</string>
+    <string name="session_offline">ОФФЛАЙН</string>
+    <string name="phone_hint">Номер телефона</string>
+    <string name="request_otp">Запросить SMS-код</string>
+    <string name="otp_hint">6-значный SMS-код</string>
+    <string name="verify_otp">Подтвердить и войти</string>
+    <string name="password_hint">Пароль</string>
+    <string name="sign_in">Войти</string>
+    <string name="sign_out">Выйти</string>
+    <string name="captcha_title">Проверка безопасности (CAPTCHA)</string>
+    <string name="captcha_hint">Введите символы с картинки</string>
+    <string name="captcha_submit">Отправить</string>
+    <string name="captcha_cancel">Отмена</string>
+    <string name="license_gate_title">Требуется активация устройства</string>
+    <string name="copy_id">Копировать ID</string>
+</resources>

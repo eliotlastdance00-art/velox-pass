@@ -1,0 +1,45 @@
+package tm.veloxpass.feature.sniper
+
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import uniffi.velox_app_ffi.FfiBankKind
+import uniffi.velox_app_ffi.FfiBookingHold
+import uniffi.velox_app_ffi.FfiTaskStatus
+
+sealed interface SniperLiveEvent {
+    data class StatusChanged(val taskId: Long, val status: FfiTaskStatus) : SniperLiveEvent
+    data class LogAdded(val taskId: Long, val message: String) : SniperLiveEvent
+    data class BookingLocked(val taskId: Long, val hold: FfiBookingHold) : SniperLiveEvent
+    data class AcsFallback(val taskId: Long, val bank: FfiBankKind, val actionUrl: String) : SniperLiveEvent
+}
+
+object SniperEventBus {
+    private val _events = MutableSharedFlow<SniperLiveEvent>(extraBufferCapacity = 64)
+    val events: SharedFlow<SniperLiveEvent> = _events.asSharedFlow()
+
+    private val _runningTaskIds = MutableStateFlow<Set<Long>>(emptySet())
+    val runningTaskIds: StateFlow<Set<Long>> = _runningTaskIds.asStateFlow()
+
+    private val _awaitingOtpTaskId = MutableStateFlow<Long?>(null)
+    val awaitingOtpTaskId: StateFlow<Long?> = _awaitingOtpTaskId.asStateFlow()
+
+    fun setRunning(taskId: Long, running: Boolean) {
+        _runningTaskIds.value = if (running) {
+            _runningTaskIds.value + taskId
+        } else {
+            _runningTaskIds.value - taskId
+        }
+    }
+
+    fun setAwaitingOtp(taskId: Long?) {
+        _awaitingOtpTaskId.value = taskId
+    }
+
+    fun emit(event: SniperLiveEvent) {
+        _events.tryEmit(event)
+    }
+}

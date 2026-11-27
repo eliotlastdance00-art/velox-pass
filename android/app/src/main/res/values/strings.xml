@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">VeloxPass</string>
+    <string name="nav_schedule">Schedule</string>
+    <string name="nav_sniper">Sniper</string>
+    <string name="nav_tickets">Tickets</string>
+    <string name="nav_vault">Vault</string>
+    <string name="mode_rail">Rail</string>
+    <string name="mode_air">Air</string>
+    <string name="tab_availability">Seats &amp; Fares</string>
+    <string name="tab_timetable">Timetable</string>
+    <string name="label_origin">Origin</string>
+    <string name="label_destination">Destination</string>
+    <string name="btn_search">Search</string>
+    <string name="btn_snipe">Auto-Snipe</string>
+    <string name="pick_location">Select Station / Airport</string>
+    <string name="search_placeholder">Type city, station, or IATA...</string>
+    <string name="btn_close">Close</string>
+    <string name="empty_schedule">Run a search to view live departures and seats</string>
+    <string name="seats_left">seats left</string>
+    <string name="btn_new_task">New Sniper Task</string>
+    <string name="empty_tasks">No sniper tasks yet</string>
+    <string name="empty_tickets">No active tickets</string>
+    <string name="btn_refresh">Refresh</string>
+    <string name="vault_accounts">Accounts</string>
+    <string name="vault_cards">Cards</string>
+    <string name="vault_passengers">Passengers</string>
+    <string name="session_active">ONLINE</string>
+    <string name="session_offline">OFFLINE</string>
+    <string name="phone_hint">Phone number</string>
+    <string name="request_otp">Request SMS OTP</string>
+    <string name="otp_hint">6-digit SMS code</string>
+    <string name="verify_otp">Verify &amp; Sign In</string>
+    <string name="password_hint">Password</string>
+    <string name="sign_in">Sign In</string>
+    <string name="sign_out">Sign Out</string>
+    <string name="captcha_title">Aviation Security Check</string>
+    <string name="captcha_hint">Enter digits from image</string>
+    <string name="captcha_submit">Submit</string>
+    <string name="captcha_cancel">Cancel</string>
+    <string name="license_gate_title">Device Activation Required</string>
+    <string name="copy_id">Copy ID</string>
+</resources>
