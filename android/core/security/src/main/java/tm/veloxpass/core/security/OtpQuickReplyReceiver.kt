@@ -7,8 +7,9 @@ import androidx.core.app.RemoteInput
 
 class OtpQuickReplyReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
-        val taskId = intent?.getLongExtra(EXTRA_TASK_ID, -1L) ?: -1L
-        val results = RemoteInput.getResultsFromIntent(intent)
+        val safeIntent = intent ?: return
+        val taskId = safeIntent.getLongExtra(EXTRA_TASK_ID, -1L)
+        val results = RemoteInput.getResultsFromIntent(safeIntent)
         val raw = results?.getCharSequence(KEY_OTP_INPUT)?.toString()?.trim().orEmpty()
         val digits = raw.filter { it.isDigit() }
         if (digits.length in 4..8) {
