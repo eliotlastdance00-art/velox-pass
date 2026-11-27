@@ -1,0 +1,50 @@
+# VeloxPass — Step-by-Step Migration Roadmap (from `auto-bilet`)
+
+This roadmap guides the incremental, defect-free rebuild from `auto-bilet` into `velox-pass` while adding **Aviation (`turkmenistanairlines.tm`)** alongside **Railway (`railway.gov.tm`)**.
+
+---
+
+## Phase 0 — Workspace & CI Scaffolding
+- [ ] Initialize root `Cargo.toml` workspace with crates: `domain`, `application`, `provider_railway`, `provider_aviation`, `payment_gateway`, `infra_http`, `infra_sqlite`, `security`, `app_ffi`.
+- [ ] Configure strict workspace lints (`clippy::unwrap_used = "deny"`, `clippy::expect_used = "warn"`, `rustfmt`).
+- [ ] Set up GitHub Actions workflows:
+  - `Rust CI` (`cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test --workspace`)
+  - `Build Android APK` (multi-module Gradle + `cargo-ndk` + UniFFI bindgen)
+- [ ] Scaffold Android Gradle multi-module skeleton (`:app`, `:core:*`, `:feature:*`) with Hilt & Compose BOM.
+
+## Phase 1 — Pure `crates/domain` + `crates/application`
+- [ ] Define transport-agnostic models (`TransportMode`, `TripOffer`, `BookingCriteria`, `Passenger`, `BookingHold`, `TicketPass`, `SniperTask`).
+- [ ] Define pure Ports/Traits (`TransportProvider`, `AuthProvider`, `PaymentGateway`, `TaskRepository`, `Clock`, `OtpBridge`, `EventSink`).
+- [ ] Migrate pure validation (`validation.rs`: phone, DOB, passport, Luhn PAN) into `domain/policy/validation.rs`.
+- [ ] Build `application::sniper_runner` (trigger scheduling, `00:00` pre-warm/burst, multi-date rotation, `non_matching_trips` cache, `AuthCoordinator` single-flight relogin, checkout orchestration).
+- [ ] Write comprehensive unit tests in `application` using `FakeRailProvider` & `FakeAirProvider` (0 network calls, <500ms runtime).
+
+## Phase 2 — Infrastructure (`infra_http`, `infra_sqlite`, `security`, `payment_gateway`)
+- [ ] Port `infra_http` (HTTP/2 + TLS 1.2+, cookie jar, priority rate governor, connection pre-warm) from `auto-bilet/crates/railway_core/src/client.rs`.
+- [ ] Port `infra_sqlite` using `parking_lot::Mutex` + versioned migrations (`tasks`, `task_logs`, `kv_store`, adding `transport_mode` column cleanly).
+- [ ] Port `security` (Ed25519 grant verifier + `license_last_seen_unix` anti-rollback guard).
+- [ ] Port `payment_gateway` (`AltynAsyrGateway`, `SenagatGateway`, `3DS` parser) behind `PaymentGateway` trait.
+
+## Phase 3 — `crates/provider_railway` (Clean Port from `auto-bilet`)
+- [ ] Port `stations.rs` (`stations.json`, `wagon_layouts.json`), `rsc_parser.rs`, `action_resolver.rs`, `schedule.rs`, and `seat_allocator.rs`.
+- [ ] Wrap railway HTTP calls into `RailwayProvider` implementing `TransportProvider` + `AuthProvider`.
+- [ ] Verify parity against all existing `auto-bilet` unit tests & HTML/RSC fixtures.
+
+## Phase 4 — `crates/provider_aviation` (Turkmenistan Airlines / Howa Ýollary)
+- [ ] Inspect & document `turkmenistanairlines.tm` search, availability, booking hold, passport/PNR rules, and payment integration endpoints.
+- [ ] Build `Airports` registry (`ASB`, `KRW`, `MYP`, `TAZ`, `CRZ`, `LBZ`, international hubs).
+- [ ] Implement `AviationProvider` (`TransportProvider`) + `AirCriteria` (flight numbers, cabin class, direct-only, fare cap).
+- [ ] Add offline JSON/HTML parser tests and fake-backend sniper tests (`Air` booking + `Altyn Asyr` / `Senagat` checkout).
+
+## Phase 5 — Android Multi-Module UI (`:core:*` + `:feature:*`)
+- [ ] Build `:core:designsystem` (V-Pass dark cyber theme, Rail + Air icons, reusable badges/cards).
+- [ ] Build `:core:security` (`SecureVault`, Biometrics, SMS/Notification OTP capture).
+- [ ] Build `:core:data` (Repositories + `CancellationException`-safe suspend wrappers over `app_ffi`).
+- [ ] Build `:feature:schedule` (Rail / Air switcher + 5-day radar + Air fare search).
+- [ ] Build `:feature:sniper` (Modular 4-step Task Builder adapting step 2/3 cleanly to `Rail` or `Air` + TasksMonitor).
+- [ ] Build `:feature:tickets` (Unified `Next Trip` hero supporting Rail QR codes and Air PNR / Boarding Passes).
+- [ ] Build `:feature:checkout`, `:feature:auth`, `:feature:vault`.
+
+## Phase 6 — Cutover & Verification
+- [ ] End-to-end verification on real device (Rail dry-run + Air dry-run, `00:00` alarm wake-up, background service, SMS auto-OTP, 1-step checkout).
+- [ ] Migrate/update Cloudflare gate worker (`velox-gate` / D1 subscription plan from `#82`/`#83`) when ready to launch publicly.
