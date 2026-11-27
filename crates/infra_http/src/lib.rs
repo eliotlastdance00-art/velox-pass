@@ -252,14 +252,9 @@ impl HttpSessionPool {
 }
 
 /// Real system clock optionally synchronized to server HTTP `Date` headers.
+#[derive(Default)]
 pub struct SystemClock {
     pool: Option<Arc<HttpSessionPool>>,
-}
-
-impl Default for SystemClock {
-    fn default() -> Self {
-        Self { pool: None }
-    }
 }
 
 impl SystemClock {
