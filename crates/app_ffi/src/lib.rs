@@ -17,5 +17,8 @@ pub use dto_common::*;
 pub use dto_passenger::*;
 pub use dto_payment::*;
 pub use dto_tasks::*;
-pub use engine::VeloxEngine;
+pub use engine::{
+    get_airports, get_all_stations, get_wagon_layout, normalize_phone, search_stations,
+    validate_luhn_pan, VeloxEngine,
+};
 pub use error::FfiError;
