@@ -1,0 +1,1280 @@
+[
+  {
+    "id": 4,
+    "title": "Türkmenbaşy",
+    "title_tm": "Türkmenbaşy",
+    "title_ru": "Туркменбашы",
+    "title_en": "Turkmenbashy",
+    "latitude": 40.0236,
+    "longitude": 52.9597
+  },
+  {
+    "id": 5,
+    "title": "Guşa",
+    "title_tm": "Guşa",
+    "title_ru": "Гуша",
+    "title_en": "Gusha",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 6,
+    "title": "Belek",
+    "title_tm": "Belek",
+    "title_ru": "Белек",
+    "title_en": "Belek",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 7,
+    "title": "Jebel",
+    "title_tm": "Jebel",
+    "title_ru": "Джебель",
+    "title_en": "Jebel",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 8,
+    "title": "Balkanabat",
+    "title_tm": "Balkanabat",
+    "title_ru": "Балканабат",
+    "title_en": "Balkanabat",
+    "latitude": 39.5108,
+    "longitude": 54.3671
+  },
+  {
+    "id": 9,
+    "title": "Akjaguýma",
+    "title_tm": "Akjaguýma",
+    "title_ru": "Акжагюма",
+    "title_en": "Akjaguyma",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 10,
+    "title": "Bereket",
+    "title_tm": "Bereket",
+    "title_ru": "Берекет",
+    "title_en": "Bereket",
+    "latitude": 39.2436,
+    "longitude": 55.5147
+  },
+  {
+    "id": 11,
+    "title": "Uzynsuw",
+    "title_tm": "Uzynsuw",
+    "title_ru": "Узынсув",
+    "title_en": "Uzynsuw",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 12,
+    "title": "Gyzylarbat",
+    "title_tm": "Gyzylarbat",
+    "title_ru": "Кизиларбат",
+    "title_en": "Gyzylarbat",
+    "latitude": 38.9797,
+    "longitude": 56.2792
+  },
+  {
+    "id": 13,
+    "title": "Bamy",
+    "title_tm": "Bamy",
+    "title_ru": "Бамы",
+    "title_en": "Bamy",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 14,
+    "title": "Arçman",
+    "title_tm": "Arçman",
+    "title_ru": "Арчман",
+    "title_en": "Archman",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 15,
+    "title": "Bäherden",
+    "title_tm": "Bäherden",
+    "title_ru": "Бахерден",
+    "title_en": "Baherden",
+    "latitude": 38.4386,
+    "longitude": 57.4319
+  },
+  {
+    "id": 16,
+    "title": "Gökdepe",
+    "title_tm": "Gökdepe",
+    "title_ru": "Гёкдепе",
+    "title_en": "Gokdepe",
+    "latitude": 38.1614,
+    "longitude": 57.9556
+  },
+  {
+    "id": 17,
+    "title": "Aşgabat",
+    "title_tm": "Aşgabat",
+    "title_ru": "Ашхабад",
+    "title_en": "Ashgabat",
+    "latitude": 37.9601,
+    "longitude": 58.3261
+  },
+  {
+    "id": 18,
+    "title": "Änew",
+    "title_tm": "Änew",
+    "title_ru": "Аннау",
+    "title_en": "Anew",
+    "latitude": 37.8908,
+    "longitude": 58.5164
+  },
+  {
+    "id": 19,
+    "title": "Gäwers",
+    "title_tm": "Gäwers",
+    "title_ru": "Гяверс",
+    "title_en": "Gawers",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 20,
+    "title": "Ýaşlyk",
+    "title_tm": "Ýaşlyk",
+    "title_ru": "Яшлык",
+    "title_en": "Yashlyk",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 21,
+    "title": "Artyk",
+    "title_tm": "Artyk",
+    "title_ru": "Артык",
+    "title_en": "Artyk",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 22,
+    "title": "Gowşut",
+    "title_tm": "Gowşut",
+    "title_ru": "Говшут",
+    "title_en": "Gowshut",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 23,
+    "title": "Kaka",
+    "title_tm": "Kaka",
+    "title_ru": "Кака",
+    "title_en": "Kaka",
+    "latitude": 37.3486,
+    "longitude": 59.6119
+  },
+  {
+    "id": 24,
+    "title": "Duşak",
+    "title_tm": "Duşak",
+    "title_ru": "Душак",
+    "title_en": "Dushak",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 25,
+    "title": "Köneürgenç",
+    "title_tm": "Köneürgenç",
+    "title_ru": "Кюнеургенч",
+    "title_en": "Koneurgench",
+    "latitude": 42.3411,
+    "longitude": 59.1522
+  },
+  {
+    "id": 26,
+    "title": "Lawak",
+    "title_tm": "Lawak",
+    "title_ru": "Лавак",
+    "title_en": "Lawak",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 27,
+    "title": "Daşoguz",
+    "title_tm": "Daşoguz",
+    "title_ru": "Дашогуз",
+    "title_en": "Dashoguz",
+    "latitude": 41.8363,
+    "longitude": 59.9666
+  },
+  {
+    "id": 28,
+    "title": "Görogly",
+    "title_tm": "Görogly",
+    "title_ru": "Гёроглы",
+    "title_en": "Gorogly",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 29,
+    "title": "Tejen",
+    "title_tm": "Tejen",
+    "title_ru": "Теджен",
+    "title_en": "Tejen",
+    "latitude": 37.3794,
+    "longitude": 60.5122
+  },
+  {
+    "id": 30,
+    "title": "Altyn sährä",
+    "title_tm": "Altyn sährä",
+    "title_ru": "Алтын сяхра",
+    "title_en": "Altyn sahra",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 31,
+    "title": "Garybata",
+    "title_tm": "Garybata",
+    "title_ru": "Гарыбата",
+    "title_en": "Garybata",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 32,
+    "title": "Mary",
+    "title_tm": "Mary",
+    "title_ru": "Мары",
+    "title_en": "Mary",
+    "latitude": 37.5936,
+    "longitude": 61.8306
+  },
+  {
+    "id": 33,
+    "title": "Semenik",
+    "title_tm": "Semenik",
+    "title_ru": "Семеник",
+    "title_en": "Semenik",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 34,
+    "title": "Talhatanbaba",
+    "title_tm": "Talhatanbaba",
+    "title_ru": "Талхатанбаба",
+    "title_en": "Talhatanbaba",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 35,
+    "title": "Ýolöten",
+    "title_tm": "Ýolöten",
+    "title_ru": "Иолотань",
+    "title_en": "Yoloten",
+    "latitude": 37.3006,
+    "longitude": 62.3506
+  },
+  {
+    "id": 36,
+    "title": "Soltanbent",
+    "title_tm": "Soltanbent",
+    "title_ru": "Солтанбент",
+    "title_en": "Soltanbent",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 37,
+    "title": "Ymambaba",
+    "title_tm": "Ymambaba",
+    "title_ru": "Ымамбаба",
+    "title_en": "Ymambaba",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 38,
+    "title": "Sandykgaçy",
+    "title_tm": "Sandykgaçy",
+    "title_ru": "Сандыкгачы",
+    "title_en": "Sandykgachy",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 39,
+    "title": "Saryýazy",
+    "title_tm": "Saryýazy",
+    "title_ru": "Сарыязы",
+    "title_en": "Saryyazy",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 40,
+    "title": "Daşköpri",
+    "title_tm": "Daşköpri",
+    "title_ru": "Дашкопри",
+    "title_en": "Dashkopri",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 41,
+    "title": "Tagtabazar",
+    "title_tm": "Tagtabazar",
+    "title_ru": "Тагтабазар",
+    "title_en": "Tagtabazar",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 42,
+    "title": "Galaýmor",
+    "title_tm": "Galaýmor",
+    "title_ru": "Галаймор",
+    "title_en": "Galaymor",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 43,
+    "title": "Çemenibit",
+    "title_tm": "Çemenibit",
+    "title_ru": "Чеменибит",
+    "title_en": "Chemenibit",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 44,
+    "title": "Serhetabat",
+    "title_tm": "Serhetabat",
+    "title_ru": "Серхетабад",
+    "title_en": "Serhetabat",
+    "latitude": 35.2814,
+    "longitude": 62.3708
+  },
+  {
+    "id": 45,
+    "title": "Baýramaly",
+    "title_tm": "Baýramaly",
+    "title_ru": "Байрамалы",
+    "title_en": "Bayramaly",
+    "latitude": 37.6172,
+    "longitude": 62.1706
+  },
+  {
+    "id": 46,
+    "title": "Zähmet",
+    "title_tm": "Zähmet",
+    "title_ru": "Захмет",
+    "title_en": "Zahmet",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 47,
+    "title": "Üçaji",
+    "title_tm": "Üçaji",
+    "title_ru": "Учаджы",
+    "title_en": "Uchaji",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 48,
+    "title": "Repetek",
+    "title_tm": "Repetek",
+    "title_ru": "Репетек",
+    "title_en": "Repetek",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 49,
+    "title": "Türkmenabat",
+    "title_tm": "Türkmenabat",
+    "title_ru": "Туркменабад",
+    "title_en": "Turkmenabat",
+    "latitude": 39.0759,
+    "longitude": 63.5786
+  },
+  {
+    "id": 50,
+    "title": "Farap",
+    "title_tm": "Farap",
+    "title_ru": "Фараб",
+    "title_en": "Farap",
+    "latitude": 39.1878,
+    "longitude": 63.5981
+  },
+  {
+    "id": 51,
+    "title": "Boýnyuzyn",
+    "title_tm": "Boýnyuzyn",
+    "title_ru": "Бойныузын",
+    "title_en": "Boynyuzyn",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 52,
+    "title": "Dänew",
+    "title_tm": "Dänew",
+    "title_ru": "Дейнау",
+    "title_en": "Danew",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 53,
+    "title": "Galkynyş",
+    "title_tm": "Galkynyş",
+    "title_ru": "Галкыныш",
+    "title_en": "Galkynysh",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 54,
+    "title": "Seýdi",
+    "title_tm": "Seýdi",
+    "title_ru": "Сейди",
+    "title_en": "Seydi",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 55,
+    "title": "Gabakly",
+    "title_tm": "Gabakly",
+    "title_ru": "Габаклы",
+    "title_en": "Gabakly",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 57,
+    "title": "Gazojak",
+    "title_tm": "Gazojak",
+    "title_ru": "Газоджак",
+    "title_en": "Gazojak",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 58,
+    "title": "Zerger",
+    "title_tm": "Zerger",
+    "title_ru": "Зергер",
+    "title_en": "Zerger",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 59,
+    "title": "Saýat",
+    "title_tm": "Saýat",
+    "title_ru": "Саят",
+    "title_en": "Sayat",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 60,
+    "title": "Garabekewül",
+    "title_tm": "Garabekewül",
+    "title_ru": "Гарабекаул",
+    "title_en": "Garabekewul",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 61,
+    "title": "Pelwert",
+    "title_tm": "Pelwert",
+    "title_ru": "Пелверт",
+    "title_en": "Pelwert",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 62,
+    "title": "Halaç",
+    "title_tm": "Halaç",
+    "title_ru": "Халач",
+    "title_en": "Halach",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 63,
+    "title": "Atamyrat",
+    "title_tm": "Atamyrat",
+    "title_ru": "Атамырат",
+    "title_en": "Atamyrat",
+    "latitude": 37.8367,
+    "longitude": 65.2011
+  },
+  {
+    "id": 64,
+    "title": "Amyderýa",
+    "title_tm": "Amyderýa",
+    "title_ru": "Амударья",
+    "title_en": "Amyderya",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 65,
+    "title": "Mukry",
+    "title_tm": "Mukry",
+    "title_ru": "Мукры",
+    "title_en": "Mukry",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 66,
+    "title": "Köýtendag",
+    "title_tm": "Köýtendag",
+    "title_ru": "Койтендаг",
+    "title_en": "Koytendag",
+    "latitude": 37.3739,
+    "longitude": 66.2725
+  },
+  {
+    "id": 67,
+    "title": "Kelif",
+    "title_tm": "Kelif",
+    "title_ru": "Келиф",
+    "title_en": "Kelif",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 68,
+    "title": "Etrek",
+    "title_tm": "Etrek",
+    "title_ru": "Этрек",
+    "title_en": "Etrek",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 69,
+    "title": "Dörtguýy",
+    "title_tm": "Dörtguýy",
+    "title_ru": "Дортгуйы",
+    "title_en": "Dortguyy",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 70,
+    "title": "Kerki",
+    "title_tm": "Kerki",
+    "title_ru": "Керки",
+    "title_en": "Kerki",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 71,
+    "title": "Içoguz",
+    "title_tm": "Içoguz",
+    "title_ru": "Ичогуз",
+    "title_en": "Ichoguz",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 72,
+    "title": "Ruhnama",
+    "title_tm": "Ruhnama",
+    "title_ru": "Рухнама",
+    "title_en": "Ruhnama",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 73,
+    "title": "Andalyp",
+    "title_tm": "Andalyp",
+    "title_ru": "Андалып",
+    "title_en": "Andalyp",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 74,
+    "title": "Oguzabat",
+    "title_tm": "Oguzabat",
+    "title_ru": "Огузабат",
+    "title_en": "Oguzabat",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 75,
+    "title": "Şaumýan",
+    "title_tm": "Şaumýan",
+    "title_ru": "Шаумян",
+    "title_en": "Shaumyan",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 76,
+    "title": "Isgender",
+    "title_tm": "Isgender",
+    "title_ru": "Искендер",
+    "title_en": "Isgender",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 77,
+    "title": "Kelete",
+    "title_tm": "Kelete",
+    "title_ru": "Келете",
+    "title_en": "Kelete",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 78,
+    "title": "Goç",
+    "title_tm": "Goç",
+    "title_ru": "Гоч",
+    "title_en": "Goch",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 79,
+    "title": "Janahyr",
+    "title_tm": "Janahyr",
+    "title_ru": "Джанахыр",
+    "title_en": "Janahyr",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 80,
+    "title": "Arkaç",
+    "title_tm": "Arkaç",
+    "title_ru": "Аркач",
+    "title_en": "Arkach",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 81,
+    "title": "Aýdyň",
+    "title_tm": "Aýdyň",
+    "title_ru": "Айдын",
+    "title_en": "Aydyn",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 82,
+    "title": "Garatengir",
+    "title_tm": "Garatengir",
+    "title_ru": "Гаратенгир",
+    "title_en": "Garatengir",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 83,
+    "title": "Ýangaja",
+    "title_tm": "Ýangaja",
+    "title_ru": "Янгаджа",
+    "title_en": "Yangaja",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 84,
+    "title": "Kerwen",
+    "title_tm": "Kerwen",
+    "title_ru": "Кервен",
+    "title_en": "Kerwen",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 85,
+    "title": "Ýerbent",
+    "title_tm": "Ýerbent",
+    "title_ru": "Ербент",
+    "title_en": "Yerbent",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 86,
+    "title": "Düýeli",
+    "title_tm": "Düýeli",
+    "title_ru": "Дюели",
+    "title_en": "Duyeli",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 87,
+    "title": "Gurbangala",
+    "title_tm": "Gurbangala",
+    "title_ru": "Гурбангала",
+    "title_en": "Gurbangala",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 88,
+    "title": "Çigajy",
+    "title_tm": "Çigajy",
+    "title_ru": "Чигаджы",
+    "title_en": "Chigajy",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 89,
+    "title": "Peski",
+    "title_tm": "Peski",
+    "title_ru": "Пески",
+    "title_en": "Peski",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 90,
+    "title": "Garawulguýy",
+    "title_tm": "Garawulguýy",
+    "title_ru": "Гаравулгуйы",
+    "title_en": "Garawulguyy",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 91,
+    "title": "Balhana",
+    "title_tm": "Balhana",
+    "title_ru": "Балхана",
+    "title_en": "Balhana",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 92,
+    "title": "Halkabat",
+    "title_tm": "Halkabat",
+    "title_ru": "Халкабат",
+    "title_en": "Halkabat",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 93,
+    "title": "Kükürtli",
+    "title_tm": "Kükürtli",
+    "title_ru": "Кукуртли",
+    "title_en": "Kukurtli",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 94,
+    "title": "Darganata",
+    "title_tm": "Darganata",
+    "title_ru": "Дарганата",
+    "title_en": "Darganata",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 95,
+    "title": "Lebap",
+    "title_tm": "Lebap",
+    "title_ru": "Лебап",
+    "title_en": "Lebap",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 96,
+    "title": "Sazakin",
+    "title_tm": "Sazakin",
+    "title_ru": "Сазакин",
+    "title_en": "Sazakin",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 97,
+    "title": "Aksuw",
+    "title_tm": "Aksuw",
+    "title_ru": "Аксув",
+    "title_en": "Aksuw",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 98,
+    "title": "Babadurmaz",
+    "title_tm": "Babadurmaz",
+    "title_ru": "Бабадурмаз",
+    "title_en": "Babadurmaz",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 99,
+    "title": "Armansagat",
+    "title_tm": "Armansagat",
+    "title_ru": "Армансагат",
+    "title_en": "Armansagat",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 100,
+    "title": "Takyr",
+    "title_tm": "Takyr",
+    "title_ru": "Такыр",
+    "title_en": "Takyr",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 101,
+    "title": "Göksüýri",
+    "title_tm": "Göksüýri",
+    "title_ru": "Гёксюри",
+    "title_en": "Goksuyri",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 102,
+    "title": "Däneata",
+    "title_tm": "Däneata",
+    "title_ru": "Дянеата",
+    "title_en": "Daneata",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 103,
+    "title": "Döwletýar",
+    "title_tm": "Döwletýar",
+    "title_ru": "Довлетяр",
+    "title_en": "Dowletyar",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 104,
+    "title": "Bugdaýly",
+    "title_tm": "Bugdaýly",
+    "title_ru": "Бугдайлы",
+    "title_en": "Bugdayly",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 105,
+    "title": "Balguýy",
+    "title_tm": "Balguýy",
+    "title_ru": "Балгуйы",
+    "title_en": "Balguyy",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 106,
+    "title": "Madow",
+    "title_tm": "Madow",
+    "title_ru": "Мадов",
+    "title_en": "Madow",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 107,
+    "title": "Akjadepe",
+    "title_tm": "Akjadepe",
+    "title_ru": "Акжадепе",
+    "title_en": "Akjadepe",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 108,
+    "title": "Maýski",
+    "title_tm": "Maýski",
+    "title_ru": "Майский",
+    "title_en": "Mayski",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 109,
+    "title": "Sähra",
+    "title_tm": "Sähra",
+    "title_ru": "Сахра",
+    "title_en": "Sahra",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 110,
+    "title": "Altyn köl",
+    "title_tm": "Altyn köl",
+    "title_ru": "Алтын кёл",
+    "title_en": "Altyn kol",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 111,
+    "title": "Tahiýataş",
+    "title_tm": "Tahiýataş",
+    "title_ru": "Тахияташ",
+    "title_en": "Tahiyatash",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 112,
+    "title": "Akmaýanyň ýoly",
+    "title_tm": "Akmaýanyň ýoly",
+    "title_ru": "Акмаянын елы",
+    "title_en": "Akmayanyn yoly",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 113,
+    "title": "Şamülki",
+    "title_tm": "Şamülki",
+    "title_ru": "Шамулки",
+    "title_en": "Shamulki",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 114,
+    "title": "Şasenem",
+    "title_tm": "Şasenem",
+    "title_ru": "Шасенем",
+    "title_en": "Shasenem",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 115,
+    "title": "Altyn asyr",
+    "title_tm": "Altyn asyr",
+    "title_ru": "Алтын асыр",
+    "title_en": "Altyn asyr",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 116,
+    "title": "Sarahs",
+    "title_tm": "Sarahs",
+    "title_ru": "Сарахс",
+    "title_en": "Sarahs",
+    "latitude": 36.5397,
+    "longitude": 61.2214
+  },
+  {
+    "id": 117,
+    "title": "Ata",
+    "title_tm": "Ata",
+    "title_ru": "Ата",
+    "title_en": "Ata",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 118,
+    "title": "Oguzhan",
+    "title_tm": "Oguzhan",
+    "title_ru": "Огузхан",
+    "title_en": "Oguzhan",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 119,
+    "title": "Gulanly",
+    "title_tm": "Gulanly",
+    "title_ru": "Гуланлы",
+    "title_en": "Gulanly",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 120,
+    "title": "Ak ýol",
+    "title_tm": "Ak ýol",
+    "title_ru": "Ак ел",
+    "title_en": "Ak yol",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 121,
+    "title": "Arzuw",
+    "title_tm": "Arzuw",
+    "title_ru": "Арзув",
+    "title_en": "Arzuw",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 122,
+    "title": "Ýasga",
+    "title_tm": "Ýasga",
+    "title_ru": "Ясга",
+    "title_en": "Yasga",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 123,
+    "title": "Burgun",
+    "title_tm": "Burgun",
+    "title_ru": "Бургун",
+    "title_en": "Burgun",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 124,
+    "title": "Uzboý",
+    "title_tm": "Uzboý",
+    "title_ru": "Узбой",
+    "title_en": "Uzboy",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 125,
+    "title": "Gökdere",
+    "title_tm": "Gökdere",
+    "title_ru": "Гокдере",
+    "title_en": "Gokdere",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 126,
+    "title": "Gyzylgaýa",
+    "title_tm": "Gyzylgaýa",
+    "title_ru": "Гызылгая",
+    "title_en": "Gyzylgaya",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 127,
+    "title": "Awlamyş",
+    "title_tm": "Awlamyş",
+    "title_ru": "Авламыш",
+    "title_en": "Awlamysh",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 128,
+    "title": "Ärsarybaba",
+    "title_tm": "Ärsarybaba",
+    "title_ru": "Арсарыбаба",
+    "title_en": "Arsarybaba",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 129,
+    "title": "Berkararlyk",
+    "title_tm": "Berkararlyk",
+    "title_ru": "Беркарарлык",
+    "title_en": "Berkararlyk",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 130,
+    "title": "Hazar",
+    "title_tm": "Hazar",
+    "title_ru": "Хазар",
+    "title_en": "Hazar",
+    "latitude": 39.4392,
+    "longitude": 53.1211
+  },
+  {
+    "id": 131,
+    "title": "Kuwwat",
+    "title_tm": "Kuwwat",
+    "title_ru": "Кувват",
+    "title_en": "Kuwwat",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 132,
+    "title": "Parahat",
+    "title_tm": "Parahat",
+    "title_ru": "Парахат",
+    "title_en": "Parahat",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 133,
+    "title": "Polatly",
+    "title_tm": "Polatly",
+    "title_ru": "Полатлы",
+    "title_en": "Polatly",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 134,
+    "title": "Şanly",
+    "title_tm": "Şanly",
+    "title_ru": "Шанлы",
+    "title_en": "Shanly",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 135,
+    "title": "Serhetýaka",
+    "title_tm": "Serhetýaka",
+    "title_ru": "Серхетяка",
+    "title_en": "Serhetyaka",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 136,
+    "title": "Zarpçy",
+    "title_tm": "Zarpçy",
+    "title_ru": "Зарпчы",
+    "title_en": "Zarpchy",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 137,
+    "title": "Maslahat",
+    "title_tm": "Maslahat",
+    "title_ru": "Маслахат",
+    "title_en": "Maslahat",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 138,
+    "title": "Kerkiçi",
+    "title_tm": "Kerkiçi",
+    "title_ru": "Керкичи",
+    "title_en": "Kerkichi",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 139,
+    "title": "Daşrabat",
+    "title_tm": "Daşrabat",
+    "title_ru": "Дашрабат",
+    "title_en": "Dashrabat",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 140,
+    "title": "Akýaýla",
+    "title_tm": "Akýaýla",
+    "title_ru": "Акяйла",
+    "title_en": "Akyayla",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 141,
+    "title": "Ymamnazar",
+    "title_tm": "Ymamnazar",
+    "title_ru": "Имамназар",
+    "title_en": "Ymamnazar",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 142,
+    "title": "Tellimerjen",
+    "title_tm": "Tellimerjen",
+    "title_ru": "Талимерджен",
+    "title_en": "Tellimerjen",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 143,
+    "title": "Burguçy",
+    "title_tm": "Burguçy",
+    "title_ru": "Бургучы",
+    "title_en": "Burguchy",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 144,
+    "title": "Azatlyk",
+    "title_tm": "Azatlyk",
+    "title_ru": "Азатлык",
+    "title_en": "Azatlyk",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 145,
+    "title": "RZD. 156",
+    "title_tm": "RZD. 156",
+    "title_ru": "РЗД. 156",
+    "title_en": "RZD. 156",
+    "latitude": null,
+    "longitude": null
+  },
+  {
+    "id": 146,
+    "title": "Owadandepe",
+    "title_tm": "Owadandepe",
+    "title_ru": "Овадандепе",
+    "title_en": "Owadandepe",
+    "latitude": null,
+    "longitude": null
+  }
+]
