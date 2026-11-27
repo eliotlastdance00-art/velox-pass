@@ -3,6 +3,10 @@ resolver = "2"
 members = [
     "crates/domain",
     "crates/application",
+    "crates/infra_http",
+    "crates/infra_sqlite",
+    "crates/security",
+    "crates/payment_gateway",
 ]
 
 [workspace.package]
@@ -23,9 +27,21 @@ unimplemented = "deny"
 
 [workspace.dependencies]
 async-trait = "0.1"
+base64 = "0.22"
 chrono = { version = "0.4", features = ["serde"] }
+ed25519-dalek = "2.1"
+hex = "0.4"
+parking_lot = "0.12"
+rand = "0.8"
+regex = "1.11"
+reqwest = { version = "0.12", default-features = false, features = ["json", "cookies", "rustls-tls", "http2", "gzip", "brotli"] }
+reqwest_cookie_store = "0.8"
+rusqlite = { version = "0.32", features = ["bundled"] }
+scraper = "0.22"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+sha2 = "0.10"
 thiserror = "2.0"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"] }
 tokio-util = "0.7"
+url = "2.5"

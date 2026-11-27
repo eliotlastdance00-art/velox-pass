@@ -20,10 +20,10 @@ This roadmap guides the incremental, defect-free rebuild from `auto-bilet` into 
 - [x] Write comprehensive unit & scenario tests in `domain` + `application` using `FakeProvider` (Rail & Air) & `FakeClock` (8/8 passing, 0 network calls).
 
 ## Phase 2 — Infrastructure (`infra_http`, `infra_sqlite`, `security`, `payment_gateway`)
-- [ ] Port `infra_http` (HTTP/2 + TLS 1.2+, cookie jar, priority rate governor, connection pre-warm) from `auto-bilet/crates/railway_core/src/client.rs`.
-- [ ] Port `infra_sqlite` using `parking_lot::Mutex` + versioned migrations (`tasks`, `task_logs`, `kv_store`, adding `transport_mode` column cleanly).
-- [ ] Port `security` (Ed25519 grant verifier + `license_last_seen_unix` anti-rollback guard).
-- [ ] Port `payment_gateway` (`AltynAsyrGateway`, `SenagatGateway`, `3DS` parser) behind `PaymentGateway` trait.
+- [x] Port `infra_http` (HTTP/2 + TLS 1.2+, cookie jar, priority rate governor, connection pre-warm) from `auto-bilet/crates/railway_core/src/client.rs`.
+- [x] Port `infra_sqlite` using `parking_lot::Mutex` + versioned migrations (`tasks`, `task_logs`, `app_kv`, adding `transport_mode` column cleanly).
+- [x] Port `security` (Ed25519 grant verifier + `license_last_seen_unix` anti-rollback guard).
+- [x] Port `payment_gateway` (`TurkmenBankGateway` for `AltynAsyr` + `SenagatBank`, `3DS2` + ACS parser, error classifier) behind `PaymentGateway` trait.
 
 ## Phase 3 — `crates/provider_railway` (Clean Port from `auto-bilet`)
 - [ ] Port `stations.rs` (`stations.json`, `wagon_layouts.json`), `rsc_parser.rs`, `action_resolver.rs`, `schedule.rs`, and `seat_allocator.rs`.
