@@ -43,9 +43,7 @@ impl From<FfiTriggerMode> for TriggerMode {
 impl From<TriggerMode> for FfiTriggerMode {
     fn from(v: TriggerMode) -> Self {
         match v {
-            TriggerMode::Immediate { poll_interval_sec } => {
-                Self::Immediate { poll_interval_sec }
-            }
+            TriggerMode::Immediate { poll_interval_sec } => Self::Immediate { poll_interval_sec },
             TriggerMode::ScheduledAt {
                 run_at_rfc3339,
                 poll_interval_sec,

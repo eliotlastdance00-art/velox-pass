@@ -5,9 +5,7 @@ use parking_lot::RwLock;
 use velox_domain::error::DomainError;
 use velox_domain::model::ticket::{BankKind, CardCredentials};
 use velox_domain::model::transport::Locale;
-use velox_domain::ports::{
-    CaptchaChallenge, CaptchaPrompt, CheckoutHostBridge, TaskEventSink,
-};
+use velox_domain::ports::{CaptchaChallenge, CaptchaPrompt, CheckoutHostBridge, TaskEventSink};
 
 use crate::dto_common::{FfiBankKind, FfiCaptchaChallenge, FfiLocale};
 use crate::dto_payment::{FfiBookingHold, FfiCardCredentials};
@@ -64,13 +62,8 @@ impl TaskEventSink for ListenerBridge {
         self.inner.on_status_changed(task_id, status.into());
     }
 
-    fn on_booking_locked(
-        &self,
-        task_id: i64,
-        hold: &velox_domain::model::ticket::BookingHold,
-    ) {
-        self.inner
-            .on_booking_locked(task_id, hold.clone().into());
+    fn on_booking_locked(&self, task_id: i64, hold: &velox_domain::model::ticket::BookingHold) {
+        self.inner.on_booking_locked(task_id, hold.clone().into());
     }
 
     fn on_acs_fallback(&self, task_id: i64, bank: BankKind, action_url: &str) {
@@ -188,11 +181,13 @@ impl CaptchaPrompt for DynamicCaptchaPrompt {
         challenge: &CaptchaChallenge,
         locale: Locale,
     ) -> Result<String, DomainError> {
-        let solver = self.solver.read().clone().ok_or_else(|| {
-            DomainError::CaptchaRequired {
+        let solver = self
+            .solver
+            .read()
+            .clone()
+            .ok_or_else(|| DomainError::CaptchaRequired {
                 kind: challenge.kind.as_str().to_string(),
-            }
-        })?;
+            })?;
         let dto = FfiCaptchaChallenge::from(challenge);
         tokio::task::spawn_blocking(move || solver.solve_captcha(dto, locale.into()))
             .await

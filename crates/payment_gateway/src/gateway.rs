@@ -52,7 +52,10 @@ impl TurkmenBankGateway {
         }
         if let Ok(parsed) = Url::parse(checkout_url) {
             if let Some(host) = parsed.host_str() {
-                return (format!("{}://{}/payment/rest", parsed.scheme(), host), false);
+                return (
+                    format!("{}://{}/payment/rest", parsed.scheme(), host),
+                    false,
+                );
             }
         }
         (

@@ -5,7 +5,9 @@ use velox_domain::model::transport::{AvailabilityQuery, Locale, LocationId, Rout
 use velox_domain::ports::{AuthProvider, CheckoutHostBridge, TaskEventSink, TaskRepository};
 use velox_provider_aviation::AirportCatalog;
 
-use crate::callbacks::{CheckoutHostAdapter, FfiCheckoutHost, FfiTaskEventListener, ListenerBridge};
+use crate::callbacks::{
+    CheckoutHostAdapter, FfiCheckoutHost, FfiTaskEventListener, ListenerBridge,
+};
 use crate::dto_common::{
     FfiAirport, FfiBankKind, FfiLicenseState, FfiLocale, FfiScheduleEntry, FfiTransportMode,
     FfiTripOffer,
@@ -106,11 +108,7 @@ impl VeloxEngine {
         Ok(())
     }
 
-    pub async fn logout(
-        &self,
-        mode: FfiTransportMode,
-        locale: FfiLocale,
-    ) -> Result<(), FfiError> {
+    pub async fn logout(&self, mode: FfiTransportMode, locale: FfiLocale) -> Result<(), FfiError> {
         let loc: Locale = locale.into();
         match mode {
             FfiTransportMode::Rail => {
@@ -226,7 +224,10 @@ impl VeloxEngine {
 
     pub async fn cancel_task(&self, task_id: i64) -> Result<(), FfiError> {
         self.signal_cancel_task(task_id);
-        self.storage.mark_cancelled(task_id).await.map_err(Into::into)
+        self.storage
+            .mark_cancelled(task_id)
+            .await
+            .map_err(Into::into)
     }
 
     pub async fn run_task(
@@ -244,7 +245,10 @@ impl VeloxEngine {
             Arc::new(CheckoutHostAdapter::new(Arc::from(host)));
         let sink: Arc<dyn TaskEventSink> = Arc::new(ListenerBridge::new(Arc::from(listener)));
 
-        let result = self.runner.run_task(task_id, host_adapter, sink, token).await;
+        let result = self
+            .runner
+            .run_task(task_id, host_adapter, sink, token)
+            .await;
         self.active_cancels.lock().remove(&task_id);
         result.map(Into::into).map_err(Into::into)
     }

@@ -17,9 +17,7 @@ use velox_provider_aviation::{AviationConfig, AviationProvider};
 use velox_provider_railway::{RailwayProvider, DEFAULT_RAILWAY_BASE_URL};
 
 use crate::callbacks::FfiCaptchaSolver;
-use crate::dto_common::{
-    FfiAirport, FfiLicenseState, FfiLocale, FfiStation, FfiWagonLayout,
-};
+use crate::dto_common::{FfiAirport, FfiLicenseState, FfiLocale, FfiStation, FfiWagonLayout};
 use crate::dto_tasks::FfiTaskLogEntry;
 use crate::engine_helpers::{
     configure_license_sync, get_airports_sync, get_all_stations_sync, get_logs_sync,
@@ -202,7 +200,13 @@ impl VeloxEngine {
         android_sdk: String,
         app_version: String,
     ) -> FfiLicenseState {
-        configure_license_sync(&self.license, raw_android_id, model, android_sdk, app_version)
+        configure_license_sync(
+            &self.license,
+            raw_android_id,
+            model,
+            android_sdk,
+            app_version,
+        )
     }
 
     pub fn get_license_state(&self) -> FfiLicenseState {

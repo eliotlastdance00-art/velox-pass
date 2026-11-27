@@ -58,7 +58,10 @@ async fn engine_catalogs_validation_and_task_crud_work() {
         dry_run: true,
     };
 
-    let created = engine.create_task("Test Rail 606".into(), cfg).await.unwrap();
+    let created = engine
+        .create_task("Test Rail 606".into(), cfg)
+        .await
+        .unwrap();
     assert_eq!(created.status, FfiTaskStatus::Pending);
     assert_eq!(engine.list_tasks().await.unwrap().len(), 1);
 

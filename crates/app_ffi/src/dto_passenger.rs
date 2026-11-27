@@ -1,6 +1,4 @@
-use velox_domain::model::offer::{
-    AirCriteria, BerthPreference, BookingCriteria, RailCriteria,
-};
+use velox_domain::model::offer::{AirCriteria, BerthPreference, BookingCriteria, RailCriteria};
 use velox_domain::model::passenger::{ContactInfo, Gender, IdentityType, PassengerInput, Tariff};
 
 use crate::dto_common::{FfiAirCabinClass, FfiBankKind};
