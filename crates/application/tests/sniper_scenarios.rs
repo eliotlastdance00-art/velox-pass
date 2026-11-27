@@ -778,3 +778,393 @@ async fn evaluate_offer_triggers_relogin_and_rate_limit_sleeps_retry_after() {
     assert_eq!(host.relogin_calls.load(Ordering::SeqCst), 1);
     assert!(clock.now_unix_ms() >= start_ms + 30_000);
 }
+
+#[tokio::test]
+async fn rail_empty_departure_time_is_not_dropped_by_time_window() {
+    let rail = Arc::new(FakeProvider {
+        mode: TransportMode::Rail,
+        session_alive: Mutex::new(true),
+        offers: Mutex::new(vec![TripOffer {
+            offer_id: "rail-606".into(),
+            mode: TransportMode::Rail,
+            service_number: "606".into(),
+            travel_date: "2026-12-01".into(),
+            departure_time: String::new(),
+            arrival_time: String::new(),
+            origin_label: "Aşgabat".into(),
+            destination_label: "Türkmenbaşy".into(),
+            min_price_dirham: 4500,
+            available_count: 5,
+            details: OfferDetails::Rail(RailOfferDetails {
+                checkout_path: "/booking/checkout?id=606".into(),
+                wagon_classes: vec!["Kupe".into()],
+            }),
+        }]),
+        expire_once_on_search: Mutex::new(false),
+        expire_once_on_evaluate: Mutex::new(false),
+        rate_limit_once_sec: Mutex::new(None),
+        probed_offers: Mutex::new(Vec::new()),
+    });
+
+    let registry = Arc::new(
+        ProviderRegistry::new()
+            .register_provider(rail)
+            .register_gateway(Arc::new(FakeGateway {
+                require_3ds_otp: false,
+            })),
+    );
+    let repo = Arc::new(InMemoryRepo::new());
+    let clock = Arc::new(FakeClock::new(1_700_000_000_000));
+    let runner = SniperRunner::new(
+        registry,
+        repo.clone(),
+        clock,
+        Arc::new(AuthCoordinator::new()),
+    );
+
+    let cfg = SniperTaskConfig {
+        mode: TransportMode::Rail,
+        origin: LocationId::new("1"),
+        destination: LocationId::new("2"),
+        travel_dates: vec!["2026-12-01".into()],
+        return_date: None,
+        passengers: vec![sample_passenger()],
+        contact: sample_contact(),
+        criteria: BookingCriteria::Rail(RailCriteria::default()),
+        departure_time_min: Some("17:00".into()),
+        departure_time_max: Some("22:00".into()),
+        max_total_dirham: None,
+        trigger: TriggerMode::Immediate {
+            poll_interval_sec: 1,
+        },
+        payment_policy: PaymentPolicy::ReserveOnly {
+            bank: BankKind::AltynAsyr,
+        },
+        locale: Locale::Tk,
+        dry_run: false,
+    };
+
+    let task = repo.create_task("Rail Empty Dep", &cfg).await.unwrap();
+    let host = Arc::new(FakeHost {
+        relogin_calls: AtomicUsize::new(0),
+        provider_to_refresh: None,
+    });
+    let outcome = runner
+        .run_task(
+            task.id,
+            host,
+            Arc::new(NoopEventSink),
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+    assert!(matches!(outcome, TaskOutcome::BookingLocked { .. }));
+}
+
+#[tokio::test]
+async fn resume_locked_payment_skips_charge_if_get_session_info_reports_paid() {
+    struct AlreadyPaidGateway {
+        submit_calls: AtomicUsize,
+    }
+    #[async_trait]
+    impl PaymentGateway for AlreadyPaidGateway {
+        fn bank(&self) -> BankKind {
+            BankKind::AltynAsyr
+        }
+        async fn submit_card_payment(
+            &self,
+            _hold: &BookingHold,
+            _card: &CardCredentials,
+            _locale: Locale,
+        ) -> Result<PaymentOutcome, DomainError> {
+            self.submit_calls.fetch_add(1, Ordering::SeqCst);
+            Ok(PaymentOutcome::Completed)
+        }
+        async fn submit_acs_otp(
+            &self,
+            _action_url: &str,
+            _hidden_fields: &[(String, String)],
+            _otp_field_name: &str,
+            _otp_code: &str,
+        ) -> Result<PaymentOutcome, DomainError> {
+            Ok(PaymentOutcome::Completed)
+        }
+        async fn get_session_info(
+            &self,
+            _md_order: &str,
+            _locale: Locale,
+        ) -> Result<PaymentSessionInfo, DomainError> {
+            Ok(PaymentSessionInfo {
+                remaining_secs: Some(100),
+                is_paid: true,
+                amount_dirham: Some(4500),
+            })
+        }
+    }
+
+    let gw = Arc::new(AlreadyPaidGateway {
+        submit_calls: AtomicUsize::new(0),
+    });
+    let registry = Arc::new(ProviderRegistry::new().register_gateway(gw.clone()));
+    let repo = Arc::new(InMemoryRepo::new());
+    let clock = Arc::new(FakeClock::new(1_700_000_000_000));
+    let runner = SniperRunner::new(
+        registry,
+        repo.clone(),
+        clock,
+        Arc::new(AuthCoordinator::new()),
+    );
+
+    let cfg = SniperTaskConfig {
+        mode: TransportMode::Rail,
+        origin: LocationId::new("1"),
+        destination: LocationId::new("2"),
+        travel_dates: vec!["2026-12-01".into()],
+        return_date: None,
+        passengers: vec![sample_passenger()],
+        contact: sample_contact(),
+        criteria: BookingCriteria::Rail(RailCriteria::default()),
+        departure_time_min: None,
+        departure_time_max: None,
+        max_total_dirham: None,
+        trigger: TriggerMode::Immediate {
+            poll_interval_sec: 1,
+        },
+        payment_policy: PaymentPolicy::AutoPay {
+            card_profile_id: "card-1".into(),
+            bank: BankKind::AltynAsyr,
+        },
+        locale: Locale::Tk,
+        dry_run: false,
+    };
+
+    let task = repo.create_task("Reconcile Paid", &cfg).await.unwrap();
+    repo.claim_for_execution(task.id).await.unwrap();
+    repo.mark_booking_locked(
+        task.id,
+        &BookingHold {
+            hold_id: "H1".into(),
+            checkout_url: "https://mpi.gov.tm/pay?mdOrder=md-already-paid".into(),
+            bank: BankKind::AltynAsyr,
+            md_order: Some("md-already-paid".into()),
+            total_dirham: 4500,
+            expires_at_unix: None,
+            summary: HoldSummary {
+                mode: TransportMode::Rail,
+                service_number: "606".into(),
+                origin: "Aşgabat".into(),
+                destination: "Türkmenbaşy".into(),
+                departure_at: "2026-12-01 18:40".into(),
+                arrival_at: "08:00".into(),
+                unit_label: "Wagon 1".into(),
+                total_dirham: 4500,
+                pnr_or_booking_code: None,
+            },
+        },
+    )
+    .await
+    .unwrap();
+
+    let host = Arc::new(FakeHost {
+        relogin_calls: AtomicUsize::new(0),
+        provider_to_refresh: None,
+    });
+    let outcome = runner
+        .resume_locked_payment(task.id, host, Arc::new(NoopEventSink))
+        .await
+        .unwrap();
+
+    assert!(matches!(outcome, TaskOutcome::Completed { .. }));
+    assert_eq!(gw.submit_calls.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn air_guest_polling_still_triggers_customer_relogin_on_booking() {
+    struct GuestAirProvider {
+        booking_authed: Mutex<bool>,
+    }
+    #[async_trait]
+    impl TransportProvider for GuestAirProvider {
+        fn mode(&self) -> TransportMode {
+            TransportMode::Air
+        }
+        async fn check_session_alive(&self, _locale: Locale) -> Result<bool, DomainError> {
+            Ok(true) // Guest api_token is always alive during polling
+        }
+        async fn check_booking_session_alive(&self, _locale: Locale) -> Result<bool, DomainError> {
+            Ok(*self.booking_authed.lock().await)
+        }
+        async fn search_schedules(
+            &self,
+            _query: &RouteQuery,
+            _locale: Locale,
+        ) -> Result<Vec<ScheduleEntry>, DomainError> {
+            Ok(Vec::new())
+        }
+        async fn search_availability(
+            &self,
+            query: &AvailabilityQuery,
+            _locale: Locale,
+        ) -> Result<Vec<TripOffer>, DomainError> {
+            assert_eq!(query.infant_count, 1);
+            assert_eq!(query.adult_count, 1);
+            Ok(vec![TripOffer {
+                offer_id: "101".into(),
+                mode: TransportMode::Air,
+                service_number: "T5-101".into(),
+                travel_date: "2026-12-05".into(),
+                departure_time: "09:00".into(),
+                arrival_time: "10:00".into(),
+                origin_label: "ASB".into(),
+                destination_label: "KRW".into(),
+                min_price_dirham: 25_000,
+                available_count: 4,
+                details: OfferDetails::Air(AirOfferDetails {
+                    flight_id: "101".into(),
+                    airline_code: "T5".into(),
+                    direct_flight: true,
+                    cabins: vec![AirCabinOption {
+                        fare_id: "ECO".into(),
+                        cabin: AirCabinClass::Economy,
+                        price_dirham: 25_000,
+                        seats_left: 4,
+                        baggage_kg: 20,
+                        refundable: true,
+                    }],
+                }),
+            }])
+        }
+        async fn evaluate_offer(
+            &self,
+            offer: &TripOffer,
+            _criteria: &BookingCriteria,
+            _passengers: &[PassengerInput],
+            _locale: Locale,
+        ) -> Result<Option<u64>, DomainError> {
+            Ok(Some(offer.min_price_dirham))
+        }
+        async fn create_booking_hold(
+            &self,
+            offer: &TripOffer,
+            _criteria: &BookingCriteria,
+            _passengers: &[PassengerInput],
+            _contact: &ContactInfo,
+            _locale: Locale,
+        ) -> Result<BookingHold, DomainError> {
+            if !*self.booking_authed.lock().await {
+                return Err(DomainError::SessionExpired);
+            }
+            Ok(BookingHold {
+                hold_id: "AIR-1".into(),
+                checkout_url: "https://mpi.gov.tm/pay?mdOrder=air-1".into(),
+                bank: BankKind::AltynAsyr,
+                md_order: Some("air-1".into()),
+                total_dirham: offer.min_price_dirham,
+                expires_at_unix: None,
+                summary: HoldSummary {
+                    mode: TransportMode::Air,
+                    service_number: offer.service_number.clone(),
+                    origin: "ASB".into(),
+                    destination: "KRW".into(),
+                    departure_at: "2026-12-05 09:00".into(),
+                    arrival_at: "10:00".into(),
+                    unit_label: "Economy".into(),
+                    total_dirham: offer.min_price_dirham,
+                    pnr_or_booking_code: None,
+                },
+            })
+        }
+        async fn cancel_booking(
+            &self,
+            _hold: &BookingHold,
+            _locale: Locale,
+        ) -> Result<(), DomainError> {
+            Ok(())
+        }
+        async fn list_tickets(&self, _locale: Locale) -> Result<Vec<TicketPass>, DomainError> {
+            Ok(Vec::new())
+        }
+    }
+
+    struct BookingHost {
+        air: Arc<GuestAirProvider>,
+        relogins: AtomicUsize,
+    }
+    #[async_trait]
+    impl CheckoutHostBridge for BookingHost {
+        async fn load_card(&self, _id: &str) -> Result<CardCredentials, DomainError> {
+            unreachable!()
+        }
+        async fn await_bank_otp(
+            &self,
+            _id: i64,
+            _b: BankKind,
+            _p: Option<&str>,
+            _t: u64,
+        ) -> Result<String, DomainError> {
+            unreachable!()
+        }
+        async fn attempt_auto_relogin(&self, _id: i64, _l: Locale) -> Result<bool, DomainError> {
+            self.relogins.fetch_add(1, Ordering::SeqCst);
+            *self.air.booking_authed.lock().await = true;
+            Ok(true)
+        }
+    }
+
+    let air = Arc::new(GuestAirProvider {
+        booking_authed: Mutex::new(false),
+    });
+    let registry = Arc::new(ProviderRegistry::new().register_provider(air.clone()));
+    let repo = Arc::new(InMemoryRepo::new());
+    let clock = Arc::new(FakeClock::new(1_700_000_000_000));
+    let runner = SniperRunner::new(
+        registry,
+        repo.clone(),
+        clock,
+        Arc::new(AuthCoordinator::new()),
+    );
+
+    let mut infant = sample_passenger();
+    infant.dob = "2024-01-01".into();
+    infant.tariff = Tariff::Child;
+
+    let cfg = SniperTaskConfig {
+        mode: TransportMode::Air,
+        origin: LocationId::new("ASB"),
+        destination: LocationId::new("KRW"),
+        travel_dates: vec!["2026-12-05".into()],
+        return_date: None,
+        passengers: vec![sample_passenger(), infant],
+        contact: sample_contact(),
+        criteria: BookingCriteria::Air(AirCriteria::default()),
+        departure_time_min: None,
+        departure_time_max: None,
+        max_total_dirham: None,
+        trigger: TriggerMode::Immediate {
+            poll_interval_sec: 1,
+        },
+        payment_policy: PaymentPolicy::ReserveOnly {
+            bank: BankKind::AltynAsyr,
+        },
+        locale: Locale::Tk,
+        dry_run: false,
+    };
+
+    let task = repo.create_task("Air Guest->Auth", &cfg).await.unwrap();
+    let host = Arc::new(BookingHost {
+        air,
+        relogins: AtomicUsize::new(0),
+    });
+    let outcome = runner
+        .run_task(
+            task.id,
+            host.clone(),
+            Arc::new(NoopEventSink),
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(host.relogins.load(Ordering::SeqCst), 1);
+    assert!(matches!(outcome, TaskOutcome::BookingLocked { .. }));
+}

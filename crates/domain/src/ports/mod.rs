@@ -20,6 +20,12 @@ pub trait TransportProvider: Send + Sync {
     /// Lightweight keep-alive & session validation without mutating booking state.
     async fn check_session_alive(&self, locale: Locale) -> Result<bool, DomainError>;
 
+    /// Validate whether a customer-authenticated session required to commit bookings is active.
+    /// Defaults to `check_session_alive`; providers supporting guest search override this.
+    async fn check_booking_session_alive(&self, locale: Locale) -> Result<bool, DomainError> {
+        self.check_session_alive(locale).await
+    }
+
     /// Fetch schedule / 5-day radar entries.
     async fn search_schedules(
         &self,

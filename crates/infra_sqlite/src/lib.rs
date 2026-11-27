@@ -1,3 +1,6 @@
+pub mod kv;
+pub mod schema;
+
 use std::path::Path;
 use std::sync::Arc;
 
@@ -5,63 +8,12 @@ use async_trait::async_trait;
 use chrono::Utc;
 use parking_lot::Mutex;
 use rusqlite::{params, Connection, OptionalExtension};
-use serde::{Deserialize, Serialize};
 use velox_domain::error::DomainError;
 use velox_domain::model::task::{LogLevel, SniperTask, SniperTaskConfig, TaskStatus};
 use velox_domain::model::ticket::BookingHold;
 use velox_domain::ports::TaskRepository;
 
-const SCHEMA_VERSION: i64 = 1;
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TaskLogEntry {
-    pub id: i64,
-    pub task_id: i64,
-    pub ts: i64,
-    pub level: LogLevel,
-    pub message: String,
-}
-
-fn status_to_str(status: TaskStatus) -> &'static str {
-    match status {
-        TaskStatus::Pending => "pending",
-        TaskStatus::Running => "running",
-        TaskStatus::BookingLocked => "booking_locked",
-        TaskStatus::Paying => "paying",
-        TaskStatus::Completed => "completed",
-        TaskStatus::Failed => "failed",
-        TaskStatus::Cancelled => "cancelled",
-    }
-}
-
-fn parse_status(raw: &str) -> TaskStatus {
-    match raw {
-        "pending" => TaskStatus::Pending,
-        "running" => TaskStatus::Running,
-        "booking_locked" => TaskStatus::BookingLocked,
-        "paying" => TaskStatus::Paying,
-        "completed" => TaskStatus::Completed,
-        "failed" => TaskStatus::Failed,
-        "cancelled" => TaskStatus::Cancelled,
-        _ => TaskStatus::Failed,
-    }
-}
-
-fn log_level_to_str(level: LogLevel) -> &'static str {
-    match level {
-        LogLevel::Info => "INFO",
-        LogLevel::Warn => "WARN",
-        LogLevel::Error => "ERROR",
-    }
-}
-
-fn parse_log_level(raw: &str) -> LogLevel {
-    match raw {
-        "WARN" => LogLevel::Warn,
-        "ERROR" => LogLevel::Error,
-        _ => LogLevel::Info,
-    }
-}
+pub use kv::TaskLogEntry;
 
 /// Persistent SQLite repository backed by `parking_lot::Mutex` (never poisons)
 /// and non-blocking `tokio::task::spawn_blocking` execution on async paths.
@@ -77,8 +29,11 @@ impl SqliteTaskRepository {
         let repo = Self {
             conn: Arc::new(Mutex::new(conn)),
         };
-        repo.init_schema()?;
-        repo.recover_stale_tasks()?;
+        {
+            let guard = repo.conn.lock();
+            schema::init_schema(&guard)?;
+            schema::recover_stale_tasks(&guard)?;
+        }
         Ok(repo)
     }
 
@@ -88,7 +43,10 @@ impl SqliteTaskRepository {
         let repo = Self {
             conn: Arc::new(Mutex::new(conn)),
         };
-        repo.init_schema()?;
+        {
+            let guard = repo.conn.lock();
+            schema::init_schema(&guard)?;
+        }
         Ok(repo)
     }
 
@@ -106,52 +64,6 @@ impl SqliteTaskRepository {
         .map_err(|e| DomainError::Internal(format!("sqlite worker join failed: {e}")))?
     }
 
-    fn init_schema(&self) -> Result<(), DomainError> {
-        let now = Utc::now().timestamp();
-        let conn = self.conn.lock();
-        conn.execute_batch(
-            r#"
-            PRAGMA journal_mode = WAL;
-            PRAGMA foreign_keys = ON;
-            CREATE TABLE IF NOT EXISTS schema_migrations (
-                version INTEGER PRIMARY KEY,
-                applied_at_ts INTEGER NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS tasks (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT NOT NULL,
-                transport_mode TEXT NOT NULL,
-                status TEXT NOT NULL,
-                config_json TEXT NOT NULL,
-                booking_hold_json TEXT,
-                last_error TEXT,
-                created_at_ts INTEGER NOT NULL,
-                updated_at_ts INTEGER NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS task_logs (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
-                ts INTEGER NOT NULL,
-                level TEXT NOT NULL,
-                message TEXT NOT NULL
-            );
-            CREATE INDEX IF NOT EXISTS idx_task_logs_task_id ON task_logs(task_id, id DESC);
-            CREATE TABLE IF NOT EXISTS app_kv (
-                key TEXT PRIMARY KEY,
-                value TEXT NOT NULL,
-                updated_at_ts INTEGER NOT NULL
-            );
-            "#,
-        )
-        .map_err(|e| DomainError::Protocol(format!("sqlite schema init failed: {e}")))?;
-        conn.execute(
-            "INSERT OR IGNORE INTO schema_migrations (version, applied_at_ts) VALUES (?1, ?2)",
-            params![SCHEMA_VERSION, now],
-        )
-        .map_err(|e| DomainError::Protocol(format!("sqlite migration insert failed: {e}")))?;
-        Ok(())
-    }
-
     pub fn schema_version(&self) -> Result<i64, DomainError> {
         let conn = self.conn.lock();
         let version: Option<i64> = conn
@@ -163,30 +75,8 @@ impl SqliteTaskRepository {
     }
 
     pub fn recover_stale_tasks(&self) -> Result<(), DomainError> {
-        let now = Utc::now().timestamp();
         let conn = self.conn.lock();
-        conn.execute(
-            "UPDATE tasks SET status = ?1, last_error = NULL, updated_at_ts = ?2
-             WHERE status = ?3 AND booking_hold_json IS NULL",
-            params![
-                status_to_str(TaskStatus::Pending),
-                now,
-                status_to_str(TaskStatus::Running),
-            ],
-        )
-        .map_err(|e| DomainError::Protocol(format!("recover_stale_tasks pending failed: {e}")))?;
-        conn.execute(
-            "UPDATE tasks SET status = ?1, updated_at_ts = ?2
-             WHERE status IN (?3, ?4) AND booking_hold_json IS NOT NULL",
-            params![
-                status_to_str(TaskStatus::BookingLocked),
-                now,
-                status_to_str(TaskStatus::Running),
-                status_to_str(TaskStatus::Paying),
-            ],
-        )
-        .map_err(|e| DomainError::Protocol(format!("recover_stale_tasks locked failed: {e}")))?;
-        Ok(())
+        schema::recover_stale_tasks(&conn)
     }
 
     pub fn retry_task(&self, task_id: i64) -> Result<bool, DomainError> {
@@ -201,12 +91,12 @@ impl SqliteTaskRepository {
                      updated_at_ts = ?2
                  WHERE id = ?3 AND status IN (?4, ?5, ?6)",
                 params![
-                    status_to_str(TaskStatus::Pending),
+                    schema::status_to_str(TaskStatus::Pending),
                     now,
                     task_id,
-                    status_to_str(TaskStatus::Failed),
-                    status_to_str(TaskStatus::Cancelled),
-                    status_to_str(TaskStatus::BookingLocked),
+                    schema::status_to_str(TaskStatus::Failed),
+                    schema::status_to_str(TaskStatus::Cancelled),
+                    schema::status_to_str(TaskStatus::BookingLocked),
                 ],
             )
             .map_err(|e| DomainError::Protocol(format!("retry_task failed: {e}")))?;
@@ -220,8 +110,8 @@ impl SqliteTaskRepository {
                 "DELETE FROM tasks WHERE id = ?1 AND status NOT IN (?2, ?3)",
                 params![
                     task_id,
-                    status_to_str(TaskStatus::Running),
-                    status_to_str(TaskStatus::Paying),
+                    schema::status_to_str(TaskStatus::Running),
+                    schema::status_to_str(TaskStatus::Paying),
                 ],
             )
             .map_err(|e| DomainError::Protocol(format!("delete_task failed: {e}")))?;
@@ -230,60 +120,22 @@ impl SqliteTaskRepository {
 
     pub fn get_logs(&self, task_id: i64, limit: usize) -> Result<Vec<TaskLogEntry>, DomainError> {
         let conn = self.conn.lock();
-        let mut stmt = conn
-            .prepare(
-                "SELECT id, task_id, ts, level, message
-                 FROM task_logs WHERE task_id = ?1 ORDER BY id DESC LIMIT ?2",
-            )
-            .map_err(|e| DomainError::Protocol(format!("get_logs prepare failed: {e}")))?;
-
-        let rows = stmt
-            .query_map(params![task_id, limit as i64], |row| {
-                Ok(TaskLogEntry {
-                    id: row.get(0)?,
-                    task_id: row.get(1)?,
-                    ts: row.get(2)?,
-                    level: parse_log_level(&row.get::<_, String>(3)?),
-                    message: row.get(4)?,
-                })
-            })
-            .map_err(|e| DomainError::Protocol(format!("get_logs query failed: {e}")))?;
-
-        let mut out = Vec::new();
-        for row in rows {
-            out.push(row.map_err(|e| DomainError::Protocol(format!("get_logs row failed: {e}")))?);
-        }
-        Ok(out)
+        kv::query_logs(&conn, task_id, limit)
     }
 
     pub fn get_kv(&self, key: &str) -> Result<Option<String>, DomainError> {
         let conn = self.conn.lock();
-        let mut stmt = conn
-            .prepare("SELECT value FROM app_kv WHERE key = ?1")
-            .map_err(|e| DomainError::Protocol(format!("get_kv prepare failed: {e}")))?;
-        stmt.query_row(params![key], |row| row.get::<_, String>(0))
-            .optional()
-            .map_err(|e| DomainError::Protocol(format!("get_kv query failed: {e}")))
+        kv::query_kv(&conn, key)
     }
 
     pub fn set_kv(&self, key: &str, value: &str) -> Result<(), DomainError> {
-        let now = Utc::now().timestamp();
         let conn = self.conn.lock();
-        conn.execute(
-            "INSERT INTO app_kv (key, value, updated_at_ts)
-             VALUES (?1, ?2, ?3)
-             ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at_ts = excluded.updated_at_ts",
-            params![key, value, now],
-        )
-        .map_err(|e| DomainError::Protocol(format!("set_kv failed: {e}")))?;
-        Ok(())
+        kv::upsert_kv(&conn, key, value)
     }
 
     pub fn delete_kv(&self, key: &str) -> Result<(), DomainError> {
         let conn = self.conn.lock();
-        conn.execute("DELETE FROM app_kv WHERE key = ?1", params![key])
-            .map_err(|e| DomainError::Protocol(format!("delete_kv failed: {e}")))?;
-        Ok(())
+        kv::remove_kv(&conn, key)
     }
 
     fn decode_task_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<SniperTask> {
@@ -309,7 +161,7 @@ impl SqliteTaskRepository {
         Ok(SniperTask {
             id: row.get(0)?,
             name: row.get(1)?,
-            status: parse_status(&status_str),
+            status: schema::parse_status(&status_str),
             config,
             booking_hold,
             last_error: row.get(5)?,
@@ -338,7 +190,7 @@ impl TaskRepository for SqliteTaskRepository {
                 params![
                     name_owned,
                     cfg_owned.mode.as_str(),
-                    status_to_str(TaskStatus::Pending),
+                    schema::status_to_str(TaskStatus::Pending),
                     cfg_json,
                     now,
                     now
@@ -405,10 +257,10 @@ impl TaskRepository for SqliteTaskRepository {
                     "UPDATE tasks SET status = ?1, updated_at_ts = ?2
                      WHERE id = ?3 AND status = ?4",
                     params![
-                        status_to_str(TaskStatus::Running),
+                        schema::status_to_str(TaskStatus::Running),
                         now,
                         task_id,
-                        status_to_str(TaskStatus::Pending),
+                        schema::status_to_str(TaskStatus::Pending),
                     ],
                 )
                 .map_err(|e| DomainError::Protocol(format!("claim_for_execution failed: {e}")))?;
@@ -432,11 +284,11 @@ impl TaskRepository for SqliteTaskRepository {
                  SET status = ?1, booking_hold_json = ?2, last_error = NULL, updated_at_ts = ?3
                  WHERE id = ?4 AND status = ?5",
                 params![
-                    status_to_str(TaskStatus::BookingLocked),
+                    schema::status_to_str(TaskStatus::BookingLocked),
                     hold_json,
                     now,
                     task_id,
-                    status_to_str(TaskStatus::Running),
+                    schema::status_to_str(TaskStatus::Running),
                 ],
             )
             .map_err(|e| DomainError::Protocol(format!("mark_booking_locked failed: {e}")))?;
@@ -452,10 +304,10 @@ impl TaskRepository for SqliteTaskRepository {
                 .execute(
                     "UPDATE tasks SET status = ?1, updated_at_ts = ?2 WHERE id = ?3 AND status = ?4",
                     params![
-                        status_to_str(TaskStatus::Paying),
+                        schema::status_to_str(TaskStatus::Paying),
                         now,
                         task_id,
-                        status_to_str(TaskStatus::BookingLocked),
+                        schema::status_to_str(TaskStatus::BookingLocked),
                     ],
                 )
                 .map_err(|e| DomainError::Protocol(format!("mark_paying failed: {e}")))?;
@@ -469,7 +321,7 @@ impl TaskRepository for SqliteTaskRepository {
             let now = Utc::now().timestamp();
             conn.execute(
                 "UPDATE tasks SET status = ?1, last_error = NULL, updated_at_ts = ?2 WHERE id = ?3",
-                params![status_to_str(TaskStatus::Completed), now, task_id],
+                params![schema::status_to_str(TaskStatus::Completed), now, task_id],
             )
             .map_err(|e| DomainError::Protocol(format!("mark_completed failed: {e}")))?;
             Ok(())
@@ -484,7 +336,7 @@ impl TaskRepository for SqliteTaskRepository {
             conn.execute(
                 "UPDATE tasks SET status = ?1, last_error = ?2, updated_at_ts = ?3 WHERE id = ?4",
                 params![
-                    status_to_str(TaskStatus::Failed),
+                    schema::status_to_str(TaskStatus::Failed),
                     reason_owned,
                     now,
                     task_id
@@ -503,11 +355,11 @@ impl TaskRepository for SqliteTaskRepository {
                 "UPDATE tasks SET status = ?1, updated_at_ts = ?2
                  WHERE id = ?3 AND status IN (?4, ?5)",
                 params![
-                    status_to_str(TaskStatus::Cancelled),
+                    schema::status_to_str(TaskStatus::Cancelled),
                     now,
                     task_id,
-                    status_to_str(TaskStatus::Pending),
-                    status_to_str(TaskStatus::Running),
+                    schema::status_to_str(TaskStatus::Pending),
+                    schema::status_to_str(TaskStatus::Running),
                 ],
             )
             .map_err(|e| DomainError::Protocol(format!("mark_cancelled failed: {e}")))?;
@@ -527,7 +379,7 @@ impl TaskRepository for SqliteTaskRepository {
             let now = Utc::now().timestamp();
             conn.execute(
                 "INSERT INTO task_logs (task_id, ts, level, message) VALUES (?1, ?2, ?3, ?4)",
-                params![task_id, now, log_level_to_str(level), msg_owned],
+                params![task_id, now, kv::log_level_to_str(level), msg_owned],
             )
             .map_err(|e| DomainError::Protocol(format!("append_log failed: {e}")))?;
             Ok(())
@@ -582,11 +434,9 @@ mod tests {
             .create_task("Rail #606", &sample_cfg(TransportMode::Rail))
             .await
             .unwrap();
-        // Only the first claim succeeds; concurrent second claim on Running must fail.
         assert!(repo.claim_for_execution(task.id).await.unwrap());
         assert!(!repo.claim_for_execution(task.id).await.unwrap());
 
-        // Crash recovery resets Running without hold back to Pending.
         repo.recover_stale_tasks().unwrap();
         assert_eq!(
             repo.get_task(task.id).await.unwrap().unwrap().status,

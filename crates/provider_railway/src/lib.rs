@@ -1,4 +1,5 @@
 pub mod action_resolver;
+pub mod client;
 pub mod error_mapper;
 pub mod models;
 pub mod provider;

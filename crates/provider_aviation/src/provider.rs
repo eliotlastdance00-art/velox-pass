@@ -6,9 +6,7 @@ use chrono::{Datelike, NaiveDate};
 use tokio::sync::Mutex as AsyncMutex;
 use url::Url;
 use velox_domain::error::DomainError;
-use velox_domain::model::offer::{
-    AirCabinOption, AirCriteria, AirOfferDetails, BookingCriteria, OfferDetails, TripOffer,
-};
+use velox_domain::model::offer::{AirCabinClass, BookingCriteria, OfferDetails, TripOffer};
 use velox_domain::model::passenger::{ContactInfo, PassengerInput};
 use velox_domain::model::ticket::{BankKind, BookingHold, HoldSummary, TicketPass};
 use velox_domain::model::transport::{
@@ -20,13 +18,21 @@ use velox_domain::ports::{AuthProvider, CaptchaPrompt, TransportProvider};
 use velox_infra_http::HttpSessionPool;
 
 use crate::airports::AirportCatalog;
-use crate::models::{
+use crate::booking_mapper::{
     build_create_booking_json, iso_to_mm_dd_yyyy, resolve_payment_type_code,
-    split_passenger_tariffs, tmt_f64_to_dirham, to_cabin_option, wire_date_to_iso,
-    AvailableDatesForm, FlightSearchRequest, RawBank, RawTicketItem, SplitPassengers,
-    TM_RESIDENT_FLAG, TM_TRIP_ONE_WAY, TM_TRIP_ROUND_TRIP, TM_TYPE_FLIGHT_DOMESTIC,
+    split_passenger_tariffs, wire_date_to_iso,
 };
-use crate::tm_client::{AviationConfig, TmClient};
+use crate::config::AviationConfig;
+use crate::models::{
+    AvailableDatesForm, FlightSearchRequest, RawBank, RawTicketItem, TM_RESIDENT_FLAG,
+    TM_TRIP_ONE_WAY, TM_TRIP_ROUND_TRIP, TM_TYPE_FLIGHT_DOMESTIC,
+};
+use crate::offer_mapper::{
+    calculate_total_dirham, history_row_to_ticket_pass, select_matching_cabin, ticket_item_to_offer,
+};
+use crate::tm_client::TmClient;
+
+const MAX_OFFER_CACHE_ENTRIES: usize = 256;
 
 #[derive(Debug, Clone)]
 struct CachedAirOffer {
@@ -128,155 +134,6 @@ impl AviationProvider {
         let banks = guard.as_deref().unwrap_or(&[]);
         resolve_payment_type_code(bank, banks)
     }
-
-    fn ticket_item_to_offer(
-        item: &RawTicketItem,
-        fallback_date_iso: &str,
-        origin_code: &str,
-        destination_code: &str,
-    ) -> Option<TripOffer> {
-        let first_seg = item.connected_flight.first()?;
-        let last_seg = item.connected_flight.last()?;
-        let direct_flight = item.connected_flight.len() == 1;
-
-        let service_number = first_seg
-            .flight_seg_details
-            .as_ref()
-            .and_then(|d| {
-                d.flight_number
-                    .as_deref()
-                    .or(d.flight_code.as_deref())
-                    .map(|s| s.trim().to_string())
-            })
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| format!("T5-{}", item.search_id));
-
-        let travel_date = wire_date_to_iso(&first_seg.dep_date_formatted)
-            .unwrap_or_else(|| fallback_date_iso.to_string());
-
-        let cabins: Vec<AirCabinOption> = first_seg
-            .booking_class_list
-            .iter()
-            .map(to_cabin_option)
-            .collect();
-
-        let available_count = cabins
-            .iter()
-            .map(|c| c.seats_left)
-            .max()
-            .unwrap_or_else(|| first_seg.seat.unwrap_or(0).max(0) as usize);
-
-        let min_price_dirham = cabins
-            .iter()
-            .filter(|c| c.seats_left > 0 && c.price_dirham > 0)
-            .map(|c| c.price_dirham)
-            .min()
-            .unwrap_or(0);
-
-        let origin_label = first_seg
-            .flight_depart_port
-            .as_ref()
-            .map(|p| p.portcode.trim().to_uppercase())
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| origin_code.to_string());
-
-        let destination_label = last_seg
-            .flight_arr_port
-            .as_ref()
-            .map(|p| p.portcode.trim().to_uppercase())
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| destination_code.to_string());
-
-        Some(TripOffer {
-            offer_id: item.search_id.to_string(),
-            mode: TransportMode::Air,
-            service_number,
-            travel_date,
-            departure_time: first_seg.dep_time_formatted.trim().to_string(),
-            arrival_time: last_seg.arriv_time_formatted.trim().to_string(),
-            origin_label,
-            destination_label,
-            min_price_dirham,
-            available_count,
-            details: OfferDetails::Air(AirOfferDetails {
-                flight_id: item.search_id.to_string(),
-                airline_code: "T5".to_string(),
-                direct_flight,
-                cabins,
-            }),
-        })
-    }
-
-    fn select_matching_cabin<'a>(
-        item: &'a RawTicketItem,
-        ac: &AirCriteria,
-        seated_count: usize,
-    ) -> Option<&'a crate::models::RawBookingClass> {
-        let seg = item.connected_flight.first()?;
-        let ordered_priorities: Vec<velox_domain::model::offer::AirCabinClass> =
-            if ac.cabin_priority.is_empty() {
-                vec![
-                    velox_domain::model::offer::AirCabinClass::Economy,
-                    velox_domain::model::offer::AirCabinClass::Comfort,
-                    velox_domain::model::offer::AirCabinClass::Business,
-                ]
-            } else {
-                ac.cabin_priority.clone()
-            };
-
-        for wanted in ordered_priorities {
-            let mut candidates: Vec<&crate::models::RawBookingClass> = seg
-                .booking_class_list
-                .iter()
-                .filter(|bc| {
-                    let opt = to_cabin_option(bc);
-                    opt.cabin == wanted
-                        && opt.seats_left >= seated_count.max(1)
-                        && (!ac.require_baggage || opt.baggage_kg > 0)
-                        && (!ac.refundable_only || opt.refundable)
-                })
-                .collect();
-            candidates.sort_by_key(|bc| to_cabin_option(bc).price_dirham);
-            if let Some(best) = candidates.into_iter().next() {
-                return Some(best);
-            }
-        }
-        None
-    }
-
-    fn calculate_total_dirham(
-        bc: &crate::models::RawBookingClass,
-        split: &SplitPassengers<'_>,
-    ) -> u64 {
-        let base_unit = to_cabin_option(bc).price_dirham;
-        let Some(pi) = &bc.pricing_info else {
-            return base_unit * (split.seated_count() as u64);
-        };
-        let adlt_unit = pi
-            .adlt
-            .as_ref()
-            .and_then(|a| a.val)
-            .map(tmt_f64_to_dirham)
-            .filter(|&v| v > 0)
-            .unwrap_or(base_unit);
-        let chld_unit = pi
-            .chld
-            .as_ref()
-            .and_then(|c| c.val)
-            .map(tmt_f64_to_dirham)
-            .filter(|&v| v > 0)
-            .unwrap_or(adlt_unit);
-        let inft_unit = pi
-            .inft
-            .as_ref()
-            .and_then(|i| i.val)
-            .map(tmt_f64_to_dirham)
-            .unwrap_or(0);
-
-        adlt_unit * (split.adults.len() as u64)
-            + chld_unit * (split.children.len() as u64)
-            + inft_unit * (split.infants.len() as u64)
-    }
 }
 
 #[async_trait]
@@ -285,12 +142,16 @@ impl TransportProvider for AviationProvider {
         TransportMode::Air
     }
 
+    /// Validates guest/app search session (`api_token`), keeping phone credentials untouched.
     async fn check_session_alive(&self, locale: Locale) -> Result<bool, DomainError> {
         self.client.ensure_api_token(locale).await?;
-        if self.client.customer_token().is_some() {
-            return self.client.check_customer_info(locale).await;
-        }
         Ok(true)
+    }
+
+    /// Validates customer-authenticated booking session (`X-Customer-Authorization`).
+    async fn check_booking_session_alive(&self, locale: Locale) -> Result<bool, DomainError> {
+        self.client.ensure_api_token(locale).await?;
+        self.client.check_customer_info(locale).await
     }
 
     async fn search_schedules(
@@ -395,7 +256,7 @@ impl TransportProvider for AviationProvider {
             arrival_date,
             adult: query.adult_count.max(1).to_string(),
             child: query.child_count.to_string(),
-            infant: "0".to_string(),
+            infant: query.infant_count.to_string(),
             type_flight: TM_TYPE_FLIGHT_DOMESTIC.to_string(),
             key: String::new(),
             captcha_api: String::new(),
@@ -410,9 +271,12 @@ impl TransportProvider for AviationProvider {
 
         let mut offers = Vec::new();
         let mut cache = self.offer_cache.lock().await;
+        if cache.len() >= MAX_OFFER_CACHE_ENTRIES {
+            cache.clear();
+        }
         for item in items {
             if let Some(offer) =
-                Self::ticket_item_to_offer(&item, &query.travel_date, &origin_code, &dest_code)
+                ticket_item_to_offer(&item, &query.travel_date, &origin_code, &dest_code)
             {
                 cache.insert(
                     offer.offer_id.clone(),
@@ -450,18 +314,17 @@ impl TransportProvider for AviationProvider {
 
         let cached = self.offer_cache.lock().await.get(&offer.offer_id).cloned();
         if let Some(entry) = cached {
-            let Some(bc) = Self::select_matching_cabin(&entry.item, ac, seated) else {
+            let Some(bc) = select_matching_cabin(&entry.item, ac, seated) else {
                 return Ok(None);
             };
-            return Ok(Some(Self::calculate_total_dirham(bc, &split)));
+            return Ok(Some(calculate_total_dirham(bc, &split)));
         }
 
-        // Fallback when evaluating an offer without cache entry.
         let ordered_priorities = if ac.cabin_priority.is_empty() {
             vec![
-                velox_domain::model::offer::AirCabinClass::Economy,
-                velox_domain::model::offer::AirCabinClass::Comfort,
-                velox_domain::model::offer::AirCabinClass::Business,
+                AirCabinClass::Economy,
+                AirCabinClass::Comfort,
+                AirCabinClass::Business,
             ]
         } else {
             ac.cabin_priority.clone()
@@ -516,9 +379,9 @@ impl TransportProvider for AviationProvider {
         let split = split_passenger_tariffs(passengers, today)?;
         let seated = split.seated_count();
 
-        let bc = Self::select_matching_cabin(&cached.item, ac, seated)
-            .ok_or(DomainError::InventoryTaken)?;
-        let total_dirham = Self::calculate_total_dirham(bc, &split);
+        let bc =
+            select_matching_cabin(&cached.item, ac, seated).ok_or(DomainError::InventoryTaken)?;
+        let total_dirham = calculate_total_dirham(bc, &split);
 
         let bank = ac.preferred_bank.unwrap_or(BankKind::AltynAsyr);
         let payment_type = self.resolve_payment_type(bank, locale).await;
@@ -582,55 +445,12 @@ impl TransportProvider for AviationProvider {
         _hold: &BookingHold,
         _locale: Locale,
     ) -> Result<(), DomainError> {
-        // Unpaid `.tm` flight holds release automatically after bank checkout expiration.
         Ok(())
     }
 
     async fn list_tickets(&self, locale: Locale) -> Result<Vec<TicketPass>, DomainError> {
         let rows = self.client.fetch_booking_list(1, 20, locale).await?;
-        let tickets = rows
-            .into_iter()
-            .map(|r| {
-                let total_tmt = r
-                    .booking_total
-                    .as_f64()
-                    .or_else(|| r.booking_total.as_str().and_then(|s| s.parse::<f64>().ok()))
-                    .unwrap_or(0.0);
-                let ref_code = if !r.pnr_number.trim().is_empty() {
-                    r.pnr_number.clone()
-                } else {
-                    r.booking_code.clone()
-                };
-                TicketPass {
-                    ticket_id: if !r.booking_code.trim().is_empty() {
-                        r.booking_code.clone()
-                    } else {
-                        ref_code.clone()
-                    },
-                    booking_reference: ref_code.clone(),
-                    mode: TransportMode::Air,
-                    service_number: r.departure_ticket_type,
-                    origin: r.departure_airport,
-                    destination: r.arrival_airport,
-                    departure_at: format!("{} {}", r.departure_date, r.departure_time)
-                        .trim()
-                        .to_string(),
-                    arrival_at: format!("{} {}", r.arrival_date, r.arrival_time)
-                        .trim()
-                        .to_string(),
-                    passenger_name: String::new(),
-                    unit_assignment: if r.trip.is_empty() {
-                        "ow".into()
-                    } else {
-                        r.trip
-                    },
-                    total_dirham: tmt_f64_to_dirham(total_tmt),
-                    qr_payload: ref_code,
-                    status_label: format!("{} / {}", r.booking_status, r.payment_status),
-                }
-            })
-            .collect();
-        Ok(tickets)
+        Ok(rows.into_iter().map(history_row_to_ticket_pass).collect())
     }
 }
 
@@ -638,8 +458,6 @@ impl TransportProvider for AviationProvider {
 impl AuthProvider for AviationProvider {
     async fn request_otp(&self, phone_digits: &str, _locale: Locale) -> Result<(), DomainError> {
         let _ = normalize_turkmen_phone(phone_digits)?;
-        // `.tm` customer login uses phone + password directly; OTP is only used during
-        // account registration/password reset. Validate phone format eagerly here.
         Ok(())
     }
 
