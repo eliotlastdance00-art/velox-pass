@@ -64,15 +64,6 @@ impl TurkmenBankGateway {
         )
     }
 
-    async fn post_paygw_form<T: DeserializeOwned>(
-        &self,
-        endpoint: &str,
-        params: &[(&str, &str)],
-    ) -> Result<T, DomainError> {
-        let rest_base = format!("{}{}", self.proxy_origin, paygw_proxy_base(self.bank));
-        self.post_paygw_form_at(&rest_base, endpoint, params).await
-    }
-
     async fn post_paygw_form_at<T: DeserializeOwned>(
         &self,
         rest_base: &str,
