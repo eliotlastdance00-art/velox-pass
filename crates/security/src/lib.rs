@@ -291,8 +291,14 @@ mod tests {
         let id2 = derive_device_id("abc123");
         assert_eq!(id1, id2);
         assert!(id1.starts_with("VR-"));
-        assert_eq!(effective_license_now(1_600_000_000, Some(1_800_000_000)), 1_800_000_000);
-        assert_eq!(effective_license_now(1_900_000_000, Some(1_800_000_000)), 1_900_000_000);
+        assert_eq!(
+            effective_license_now(1_600_000_000, Some(1_800_000_000)),
+            1_800_000_000
+        );
+        assert_eq!(
+            effective_license_now(1_900_000_000, Some(1_800_000_000)),
+            1_900_000_000
+        );
     }
 
     #[test]
@@ -307,7 +313,14 @@ mod tests {
         assert_eq!(ok.status, LicenseStatusKind::Active);
 
         let tampered = raw.replace("2000000000", "2999999999");
-        assert!(verify_grant_json_with_key(&pub_hex, dev, &tampered, Some("nonce123"), 1_800_000_000).is_err());
+        assert!(verify_grant_json_with_key(
+            &pub_hex,
+            dev,
+            &tampered,
+            Some("nonce123"),
+            1_800_000_000
+        )
+        .is_err());
 
         let expired = verify_grant_json_with_key(&pub_hex, dev, &raw, None, 2_100_000_000)
             .expect("parses as expired");

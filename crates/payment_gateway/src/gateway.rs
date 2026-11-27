@@ -105,7 +105,11 @@ pub struct TurkmenBankGateway {
 }
 
 impl TurkmenBankGateway {
-    pub fn new(bank: BankKind, proxy_origin: impl Into<String>, pool: Arc<HttpSessionPool>) -> Self {
+    pub fn new(
+        bank: BankKind,
+        proxy_origin: impl Into<String>,
+        pool: Arc<HttpSessionPool>,
+    ) -> Self {
         Self {
             bank,
             proxy_origin: proxy_origin.into().trim_end_matches('/').to_string(),
@@ -119,12 +123,20 @@ impl TurkmenBankGateway {
         params: &[(&str, &str)],
     ) -> Result<T, DomainError> {
         self.pool.governor().acquire(RequestPriority::High).await?;
-        let url = format!("{}{}/{}", self.proxy_origin, paygw_proxy_base(self.bank), endpoint);
+        let url = format!(
+            "{}{}/{}",
+            self.proxy_origin,
+            paygw_proxy_base(self.bank),
+            endpoint
+        );
         let resp = self
             .pool
             .http()
             .post(&url)
-            .header(CONTENT_TYPE, "application/x-www-form-urlencoded; charset=UTF-8")
+            .header(
+                CONTENT_TYPE,
+                "application/x-www-form-urlencoded; charset=UTF-8",
+            )
             .form(params)
             .send()
             .await
@@ -275,9 +287,7 @@ impl PaymentGateway for TurkmenBankGateway {
             return Err(DomainError::PaymentExpired);
         }
 
-        let is_maestro = MAESTRO_BIN_RE
-            .as_ref()
-            .is_some_and(|re| re.is_match(&pan));
+        let is_maestro = MAESTRO_BIN_RE.as_ref().is_some_and(|re| re.is_match(&pan));
         let maestro_fut = async {
             if self.bank == BankKind::AltynAsyr && is_maestro {
                 let _: serde_json::Value = self

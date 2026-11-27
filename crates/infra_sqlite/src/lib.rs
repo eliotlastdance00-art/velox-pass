@@ -216,9 +216,7 @@ impl SqliteTaskRepository {
 
         let mut out = Vec::new();
         for row in rows {
-            out.push(
-                row.map_err(|e| DomainError::Protocol(format!("get_logs row failed: {e}")))?,
-            );
+            out.push(row.map_err(|e| DomainError::Protocol(format!("get_logs row failed: {e}")))?);
         }
         Ok(out)
     }
