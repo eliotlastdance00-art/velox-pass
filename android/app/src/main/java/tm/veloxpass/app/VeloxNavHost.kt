@@ -2,7 +2,9 @@ package tm.veloxpass.app
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.HorizontalDivider
@@ -16,6 +18,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -27,13 +32,17 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import tm.veloxpass.core.designsystem.CyberIcons
 import tm.veloxpass.core.designsystem.CyberPalette
+import tm.veloxpass.core.designsystem.HudLabels
 import tm.veloxpass.core.designsystem.LocalGhostCloak
+import tm.veloxpass.core.designsystem.SecureScreenEffect
+import tm.veloxpass.core.designsystem.StealthCommandHudDrawer
 import tm.veloxpass.core.designsystem.VeloxBrandHeader
 import tm.veloxpass.core.model.LicenseStatusKind
 import tm.veloxpass.feature.auth.AuthAccountCard
 import tm.veloxpass.feature.auth.AuthStrings
 import tm.veloxpass.feature.auth.CaptchaPromptDialog
 import tm.veloxpass.feature.auth.LicenseGateScreen
+import tm.veloxpass.feature.auth.StartupFailureScreen
 import tm.veloxpass.feature.checkout.CheckoutScreen
 import tm.veloxpass.feature.schedule.ScheduleScreen
 import tm.veloxpass.feature.schedule.ScheduleStrings
@@ -56,10 +65,16 @@ fun VeloxRootScreen(vm: MainViewModel) {
     val railAlive by vm.railAlive.collectAsStateWithLifecycle()
     val airAlive by vm.airAlive.collectAsStateWithLifecycle()
     val license by vm.licenseState.collectAsStateWithLifecycle()
-    val cooldown by vm.rateCooldownSec.collectAsStateWithLifecycle()
+    val startupError by vm.startupError.collectAsStateWithLifecycle()
+    val licenseChecking by vm.licenseChecking.collectAsStateWithLifecycle()
+    val licenseError by vm.licenseError.collectAsStateWithLifecycle()
+    val hudTelemetry by vm.hudTelemetry.collectAsStateWithLifecycle()
+    val panicBusy by vm.panicBusy.collectAsStateWithLifecycle()
     val captchaPrompt by vm.activeCaptcha.collectAsStateWithLifecycle()
     val prefill by vm.pendingPrefill.collectAsStateWithLifecycle()
     val activeHold by vm.activeHold.collectAsStateWithLifecycle()
+
+    var hudOpen by remember { mutableStateOf(false) }
 
     val navController = rememberNavController()
     val backStack by navController.currentBackStackEntryAsState()
@@ -101,13 +116,31 @@ fun VeloxRootScreen(vm: MainViewModel) {
         seatsLeftLabel = stringResource(R.string.seats_left),
     )
 
+    val hudLabels = HudLabels()
+
     CompositionLocalProvider(LocalGhostCloak provides ghostCloak) {
+        SecureScreenEffect()
+
+        val errText = startupError
+        if (errText != null) {
+            StartupFailureScreen(
+                errorDetail = errText,
+                retryLabel = stringResource(R.string.btn_refresh),
+                onRetry = vm::refreshStartup,
+            )
+            return@CompositionLocalProvider
+        }
+
         if (license.status != LicenseStatusKind.ACTIVE) {
             LicenseGateScreen(
                 license = license,
+                checking = licenseChecking,
+                errorMessage = licenseError,
+                currentLanguage = language,
                 title = stringResource(R.string.license_gate_title),
                 copyIdLabel = stringResource(R.string.copy_id),
                 refreshLabel = stringResource(R.string.btn_refresh),
+                onLanguageChange = vm::setLanguage,
                 onRefresh = vm::refreshStartup,
             )
             return@CompositionLocalProvider
@@ -134,11 +167,23 @@ fun VeloxRootScreen(vm: MainViewModel) {
                     VeloxBrandHeader(
                         railAlive = railAlive,
                         airAlive = airAlive,
-                        rateCooldownSec = cooldown,
+                        telemetry = hudTelemetry,
+                        hudOpen = hudOpen,
+                        hudLabels = hudLabels,
                         currentLanguage = language,
                         ghostCloak = ghostCloak,
+                        onToggleHud = { hudOpen = !hudOpen },
                         onLanguageChange = vm::setLanguage,
-                        onToggleGhostCloak = vm::toggleGhostCloak,
+                    )
+                    StealthCommandHudDrawer(
+                        visible = hudOpen,
+                        telemetry = hudTelemetry,
+                        ghostCloak = ghostCloak,
+                        panicBusy = panicBusy,
+                        labels = hudLabels,
+                        onPanicStop = vm::panicStopAll,
+                        onToggleGhost = vm::toggleGhostCloak,
+                        onTestSiren = vm::testSiren,
                     )
                     HorizontalDivider(color = CyberPalette.Hairline)
                 }
@@ -176,7 +221,9 @@ fun VeloxRootScreen(vm: MainViewModel) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding),
+                    .padding(innerPadding)
+                    .consumeWindowInsets(innerPadding)
+                    .imePadding(),
             ) {
                 NavHost(
                     navController = navController,
@@ -204,6 +251,10 @@ fun VeloxRootScreen(vm: MainViewModel) {
                                 vm.setActiveHold(hold)
                                 navController.navigate("checkout")
                             },
+                            onCloneTask = { p ->
+                                vm.setPendingPrefill(p)
+                                navController.navigate("task_builder")
+                            },
                         )
                     }
                     composable(TopRoute.TICKETS.route) {
@@ -212,6 +263,10 @@ fun VeloxRootScreen(vm: MainViewModel) {
                             airLabel = airLabel,
                             emptyMessage = stringResource(R.string.empty_tickets),
                             refreshLabel = stringResource(R.string.btn_refresh),
+                            onBookReturn = { p ->
+                                vm.setPendingPrefill(p)
+                                navController.navigate("task_builder")
+                            },
                         )
                     }
                     composable(TopRoute.VAULT.route) {

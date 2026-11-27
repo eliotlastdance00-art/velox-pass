@@ -200,6 +200,7 @@ pub struct FfiTicketPass {
     pub total_dirham: u64,
     pub qr_payload: String,
     pub status_label: String,
+    pub pdf_url: Option<String>,
 }
 
 impl From<TicketPass> for FfiTicketPass {
@@ -218,6 +219,7 @@ impl From<TicketPass> for FfiTicketPass {
             total_dirham: t.total_dirham,
             qr_payload: t.qr_payload,
             status_label: t.status_label,
+            pdf_url: t.pdf_url,
         }
     }
 }

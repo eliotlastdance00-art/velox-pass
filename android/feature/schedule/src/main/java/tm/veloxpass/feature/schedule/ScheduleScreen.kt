@@ -16,8 +16,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -25,10 +30,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -42,7 +53,9 @@ import tm.veloxpass.core.designsystem.LocationPickerDialog
 import tm.veloxpass.core.designsystem.TransportModeSwitcher
 import tm.veloxpass.core.model.SchedulePrefill
 import tm.veloxpass.core.model.TransportVertical
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneOffset
 
 data class ScheduleStrings(
     val railLabel: String,
@@ -60,6 +73,7 @@ data class ScheduleStrings(
     val seatsLeftLabel: String,
 )
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ScheduleScreen(
     strings: ScheduleStrings,
@@ -67,6 +81,7 @@ fun ScheduleScreen(
     viewModel: ScheduleViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var showDatePicker by remember { mutableStateOf(false) }
 
     state.pickerTarget?.let {
         LocationPickerDialog(
@@ -79,18 +94,60 @@ fun ScheduleScreen(
         )
     }
 
+    if (showDatePicker) {
+        val initialMs = runCatching {
+            LocalDate.parse(state.travelDateIso).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        }.getOrNull()
+        val pickerState = rememberDatePickerState(initialSelectedDateMillis = initialMs)
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pickerState.selectedDateMillis?.let { ms ->
+                            val picked = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()
+                            viewModel.updateDate(picked.toString())
+                        }
+                        showDatePicker = false
+                    },
+                ) {
+                    Text("OK", color = CyberPalette.Cyan)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text(strings.closeLabel, color = CyberPalette.TextSecondary)
+                }
+            },
+        ) {
+            DatePicker(state = pickerState)
+        }
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            TransportModeSwitcher(
-                selected = state.mode,
-                railLabel = strings.railLabel,
-                airLabel = strings.airLabel,
-                onSelect = viewModel::selectMode,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TransportModeSwitcher(
+                    selected = state.mode,
+                    railLabel = strings.railLabel,
+                    airLabel = strings.airLabel,
+                    onSelect = viewModel::selectMode,
+                    modifier = Modifier.weight(1f),
+                )
+                SitePingBadge(
+                    latencyMs = state.siteLatencyMs,
+                    checking = state.sitePingChecking,
+                    onClick = viewModel::pingSite,
+                )
+            }
         }
 
         item {
@@ -119,7 +176,42 @@ fun ScheduleScreen(
                     )
                 }
 
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = CyberPalette.ElevatedSurface,
+                        border = BorderStroke(1.dp, CyberPalette.Cyan.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { showDatePicker = true },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = state.travelDateIso,
+                                color = CyberPalette.TextPrimary,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Icon(
+                                Icons.Outlined.CalendarMonth,
+                                contentDescription = null,
+                                tint = CyberPalette.Cyan,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+
                 QuickDateStrip(
+                    today = viewModel.todayAshgabat(),
                     selectedDate = state.travelDateIso,
                     mode = state.mode,
                     onSelectDate = viewModel::updateDate,
@@ -166,6 +258,21 @@ fun ScheduleScreen(
             }
         }
 
+        if (state.mode == TransportVertical.RAIL && state.tab == ScheduleTabKind.AVAILABILITY) {
+            item {
+                FiveDaySeatRadarStrip(
+                    days = state.radarDays,
+                    selectedDate = state.travelDateIso,
+                    scanning = state.radarScanning,
+                    onScan = viewModel::scanFiveDayRadar,
+                    onSelectDate = { d ->
+                        viewModel.updateDate(d)
+                        viewModel.search()
+                    },
+                )
+            }
+        }
+
         if (state.recentRoutes.isNotEmpty()) {
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -196,7 +303,46 @@ fun ScheduleScreen(
             item { ErrorBanner(msg) }
         }
 
-        if (state.tab == ScheduleTabKind.AVAILABILITY) {
+        if (state.tab == ScheduleTabKind.AVAILABILITY && state.mode == TransportVertical.RAIL) {
+            if (!state.loading && state.railLiveTrips.isEmpty()) {
+                item {
+                    if (state.hasSearched) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            EmptyResultsCard(strings.emptyResults)
+                            Button(
+                                onClick = { onCreateSniperFromSchedule(viewModel.buildPrefill()) },
+                                colors = ButtonDefaults.buttonColors(containerColor = CyberPalette.Amber),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = "No trains yet · ${strings.snipeBtn}",
+                                    color = CyberPalette.Obsidian,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+                    } else {
+                        EmptyResultsCard(strings.emptyResults)
+                    }
+                }
+            } else {
+                items(state.railLiveTrips, key = { it.tripId }) { trip ->
+                    RailLiveTripCard(
+                        trip = trip,
+                        seatsLeftLabel = strings.seatsLeftLabel,
+                        snipeLabel = strings.snipeBtn,
+                        onSnipe = {
+                            onCreateSniperFromSchedule(
+                                viewModel.buildPrefill(
+                                    serviceNumber = trip.trainRunNumber,
+                                    departureTime = trip.departureTime,
+                                ),
+                            )
+                        },
+                    )
+                }
+            }
+        } else if (state.tab == ScheduleTabKind.AVAILABILITY) {
             if (!state.loading && state.offers.isEmpty()) {
                 item { EmptyResultsCard(strings.emptyResults) }
             } else {
@@ -239,89 +385,3 @@ fun ScheduleScreen(
     }
 }
 
-@Composable
-private fun LocationChipButton(
-    title: String,
-    value: String,
-    code: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier = modifier.clickable(onClick = onClick),
-        shape = RoundedCornerShape(10.dp),
-        color = CyberPalette.ElevatedSurface,
-        border = BorderStroke(1.dp, CyberPalette.Hairline),
-    ) {
-        Column(modifier = Modifier.padding(10.dp)) {
-            Text(title, color = CyberPalette.TextSecondary, style = MaterialTheme.typography.labelSmall)
-            Text(
-                text = value.ifBlank { code },
-                color = CyberPalette.TextPrimary,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-@Composable
-private fun QuickDateStrip(
-    selectedDate: String,
-    mode: TransportVertical,
-    onSelectDate: (String) -> Unit,
-) {
-    val today = LocalDate.now()
-    val lead = if (mode == TransportVertical.RAIL) 14L else 30L
-    val presets = listOf(
-        today.plusDays(1) to "+1d",
-        today.plusDays(3) to "+3d",
-        today.plusDays(7) to "+7d",
-        today.plusDays(lead) to "+${lead}d",
-    )
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(presets) { (date, tag) ->
-            val iso = date.toString()
-            val selected = iso == selectedDate
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = if (selected) CyberPalette.Cyan.copy(alpha = 0.16f) else CyberPalette.ElevatedSurface,
-                border = BorderStroke(1.dp, if (selected) CyberPalette.Cyan else CyberPalette.Hairline),
-                modifier = Modifier.clickable { onSelectDate(iso) },
-            ) {
-                Text(
-                    text = "$iso ($tag)",
-                    color = if (selected) CyberPalette.Cyan else CyberPalette.TextSecondary,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun TabPill(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier = modifier.clickable(onClick = onClick),
-        shape = RoundedCornerShape(8.dp),
-        color = if (selected) CyberPalette.Cyan.copy(alpha = 0.15f) else CyberPalette.ElevatedSurface,
-        border = BorderStroke(1.dp, if (selected) CyberPalette.Cyan else CyberPalette.Hairline),
-    ) {
-        Text(
-            text = label,
-            color = if (selected) CyberPalette.Cyan else CyberPalette.TextSecondary,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(vertical = 8.dp, horizontal = 10.dp),
-        )
-    }
-}

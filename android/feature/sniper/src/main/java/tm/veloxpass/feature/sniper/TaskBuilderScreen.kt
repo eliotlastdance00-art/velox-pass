@@ -60,6 +60,14 @@ fun TaskBuilderScreen(
         )
     }
 
+    if (state.showWagonMap) {
+        WagonSeatMapDialog(
+            closeLabel = closeLabel,
+            loadLayout = viewModel::loadWagonLayout,
+            onDismiss = { viewModel.setShowWagonMap(false) },
+        )
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()

@@ -191,5 +191,6 @@ pub fn history_row_to_ticket_pass(r: RawOperationHistoryTicket) -> TicketPass {
         total_dirham: tmt_f64_to_dirham(total_tmt),
         qr_payload: ref_code,
         status_label: format!("{} / {}", r.booking_status, r.payment_status),
+        pdf_url: None,
     }
 }

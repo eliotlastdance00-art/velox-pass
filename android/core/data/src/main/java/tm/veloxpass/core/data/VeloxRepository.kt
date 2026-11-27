@@ -16,8 +16,10 @@ import tm.veloxpass.core.model.AppLanguage
 import tm.veloxpass.core.model.BookingHoldDomain
 import tm.veloxpass.core.model.CreateSniperTaskRequest
 import tm.veloxpass.core.model.LicenseUiState
+import tm.veloxpass.core.model.PassengerDraft
 import tm.veloxpass.core.model.PaymentOutcomeDomain
 import tm.veloxpass.core.model.PaymentSessionInfoDomain
+import tm.veloxpass.core.model.RailLiveTripAvailabilityDomain
 import tm.veloxpass.core.model.SavedCardProfile
 import tm.veloxpass.core.model.ScheduleEntryDomain
 import tm.veloxpass.core.model.SniperTaskDomain
@@ -27,10 +29,12 @@ import tm.veloxpass.core.model.TicketPassDomain
 import tm.veloxpass.core.model.TransportVertical
 import tm.veloxpass.core.model.TripOfferDomain
 import tm.veloxpass.core.model.VaultBankKind
+import tm.veloxpass.core.model.WagonLayoutDomain
 import tm.veloxpass.core.security.SecureVault
 import uniffi.velox_app_ffi.VeloxEngine
 import uniffi.velox_app_ffi.getAirports
 import uniffi.velox_app_ffi.getAllStations
+import uniffi.velox_app_ffi.getWagonLayout
 import uniffi.velox_app_ffi.normalizePhone
 import uniffi.velox_app_ffi.validateLuhnPan
 import java.io.File
@@ -43,16 +47,27 @@ class VeloxRepository @Inject constructor(
     private val vault: SecureVault,
     val captchaBridge: DynamicCaptchaBridge,
 ) {
-    private val engine: VeloxEngine by lazy {
-        val dbFile = File(context.filesDir, "velox_engine.db")
-        VeloxEngine(
-            dbPath = dbFile.absolutePath,
-            railwayBaseUrl = null,
-            aviationBaseUrl = null,
-        ).also { eng ->
-            eng.setCaptchaSolver(captchaBridge)
-            val state = configureLicense(eng)
-            _licenseState.value = state
+    private val engineLock = Any()
+
+    @Volatile
+    private var engineRef: VeloxEngine? = null
+
+    private fun requireEngine(): VeloxEngine {
+        engineRef?.let { return it }
+        synchronized(engineLock) {
+            engineRef?.let { return it }
+            val dbFile = File(context.filesDir, "velox_engine.db")
+            val created = VeloxEngine(
+                dbPath = dbFile.absolutePath,
+                railwayBaseUrl = null,
+                aviationBaseUrl = null,
+            ).also { eng ->
+                eng.setCaptchaSolver(captchaBridge)
+                val state = configureLicense(eng)
+                _licenseState.value = state
+            }
+            engineRef = created
+            return created
         }
     }
 
@@ -71,12 +86,21 @@ class VeloxRepository @Inject constructor(
     private val _licenseState = MutableStateFlow(LicenseUiState())
     val licenseState: StateFlow<LicenseUiState> = _licenseState.asStateFlow()
 
-    suspend fun initEngineAsync(): LicenseUiState = withContext(Dispatchers.IO) {
-        _language.value = vault.getLanguage()
-        _ghostCloak.value = vault.isGhostCloakEnabled()
-        val state = engine.getLicenseState().toUi()
-        _licenseState.value = state
-        state
+    private val _startupError = MutableStateFlow<String?>(null)
+    val startupError: StateFlow<String?> = _startupError.asStateFlow()
+
+    suspend fun initEngineAsync(): Result<LicenseUiState> = withContext(Dispatchers.IO) {
+        runCatching {
+            _language.value = vault.getLanguage()
+            _ghostCloak.value = vault.isGhostCloakEnabled()
+            val eng = requireEngine()
+            val state = eng.getLicenseState().toUi()
+            _licenseState.value = state
+            _startupError.value = null
+            state
+        }.onFailure { err ->
+            _startupError.value = err.message ?: err.javaClass.simpleName
+        }
     }
 
     fun setLanguage(lang: AppLanguage) {
@@ -107,25 +131,49 @@ class VeloxRepository @Inject constructor(
 
     suspend fun refreshLicenseRemote(): Result<LicenseUiState> = runFfiCatching {
         withContext(Dispatchers.IO) {
-            val updated = engine.checkLicenseRemote(8_000uL).toUi()
+            val eng = requireEngine()
+            val updated = runCatching {
+                eng.checkLicenseRemote(8_000uL).toUi()
+            }.getOrElse {
+                // Fallback through Android's HttpURLConnection so VPN/proxy tunnels work reliably.
+                val req = eng.prepareLicenseCheckRequest()
+                val raw = LicenseHttpFallback.postJson(req.url, req.bodyJson)
+                eng.completeLicenseCheck(req.nonce, raw).toUi()
+            }
             _licenseState.value = updated
             updated
         }
     }
 
-    fun rateLimitCooldownSec(): Long = engine.rateLimitCooldownSec().toLong()
+    fun rateLimitCooldownSec(): Long = engineRef?.rateLimitCooldownSec()?.toLong() ?: 0L
+
+    fun estimatedServerNowMs(): Long = engineRef?.estimatedServerNowMs() ?: System.currentTimeMillis()
+
+    fun hasRailAuthCookies(): Boolean = engineRef?.hasRailAuthCookies() == true
 
     fun normalizePhoneNumber(raw: String): Result<String> = runCatching { normalizePhone(raw) }
 
     fun isValidLuhn(pan: String): Boolean = validateLuhnPan(pan)
 
-    fun allStations(): List<StationItem> = getAllStations().map { it.toDomain() }
+    fun allStations(): List<StationItem> = runCatching {
+        getAllStations().map { it.toDomain() }
+    }.getOrDefault(emptyList())
 
-    fun allAirports(): List<AirportItem> = getAirports().map { it.toDomain() }
+    fun allAirports(): List<AirportItem> = runCatching {
+        getAirports().map { it.toDomain() }
+    }.getOrDefault(emptyList())
+
+    fun getWagonLayoutByCode(code: String): WagonLayoutDomain? = runCatching {
+        getWagonLayout(code)?.toDomain()
+    }.getOrNull()
+
+    suspend fun pingRailSiteLatencyMs(): Long? = withContext(Dispatchers.IO) {
+        LicenseHttpFallback.pingSiteLatencyMs("https://railway.gov.tm/")
+    }
 
     suspend fun checkSession(mode: TransportVertical): Boolean {
         val alive = runFfiCatching {
-            engine.checkSessionAlive(mode.toFfi(), _language.value.toFfi())
+            requireEngine().checkSessionAlive(mode.toFfi(), _language.value.toFfi())
         }.getOrDefault(false)
         if (mode == TransportVertical.RAIL) _railAlive.value = alive else _airAlive.value = alive
         return alive
@@ -137,7 +185,7 @@ class VeloxRepository @Inject constructor(
     }
 
     suspend fun requestOtp(mode: TransportVertical, phoneDigits: String): Result<Unit> = runFfiCatching {
-        engine.requestOtp(mode.toFfi(), phoneDigits, _language.value.toFfi())
+        requireEngine().requestOtp(mode.toFfi(), phoneDigits, _language.value.toFfi())
     }
 
     suspend fun verifyLogin(
@@ -145,7 +193,7 @@ class VeloxRepository @Inject constructor(
         phoneDigits: String,
         secretOrOtp: String,
     ): Result<Unit> = runFfiCatching {
-        engine.verifyLogin(mode.toFfi(), phoneDigits, secretOrOtp, _language.value.toFfi())
+        requireEngine().verifyLogin(mode.toFfi(), phoneDigits, secretOrOtp, _language.value.toFfi())
         if (mode == TransportVertical.RAIL) {
             vault.setRailPhone(phoneDigits)
             _railAlive.value = true
@@ -157,7 +205,7 @@ class VeloxRepository @Inject constructor(
     }
 
     suspend fun logout(mode: TransportVertical): Result<Unit> = runFfiCatching {
-        engine.logout(mode.toFfi(), _language.value.toFfi())
+        requireEngine().logout(mode.toFfi(), _language.value.toFfi())
         if (mode == TransportVertical.RAIL) _railAlive.value = false else _airAlive.value = false
     }
 
@@ -168,7 +216,7 @@ class VeloxRepository @Inject constructor(
         departureDate: String,
         returnDate: String? = null,
     ): Result<List<ScheduleEntryDomain>> = runFfiCatching {
-        engine.searchSchedules(
+        requireEngine().searchSchedules(
             mode = mode.toFfi(),
             origin = origin,
             destination = destination,
@@ -176,6 +224,28 @@ class VeloxRepository @Inject constructor(
             returnDate = returnDate,
             locale = _language.value.toFfi(),
         ).map { it.toDomain() }
+    }
+
+    suspend fun checkRailLiveAvailability(
+        sourceId: Long,
+        destinationId: Long,
+        date: String,
+    ): Result<List<RailLiveTripAvailabilityDomain>> = runFfiCatching {
+        requireEngine().checkRailLiveAvailability(
+            sourceId = sourceId.toULong(),
+            destinationId = destinationId.toULong(),
+            date = date,
+            locale = _language.value.toFfi(),
+        ).map { it.toDomain() }
+    }
+
+    suspend fun listRailSavedPassengers(): Result<List<PassengerDraft>> = runFfiCatching {
+        requireEngine().listRailSavedPassengers(_language.value.toFfi())
+            .map { it.toPassengerDraft() }
+    }
+
+    suspend fun downloadRailTicketPdf(pdfUrl: String): Result<ByteArray> = runFfiCatching {
+        requireEngine().downloadRailTicketPdf(pdfUrl, _language.value.toFfi())
     }
 
     suspend fun searchAvailability(
@@ -187,7 +257,7 @@ class VeloxRepository @Inject constructor(
         childCount: Int = 0,
         infantCount: Int = 0,
     ): Result<List<TripOfferDomain>> = runFfiCatching {
-        engine.searchAvailability(
+        requireEngine().searchAvailability(
             mode = mode.toFfi(),
             origin = origin,
             destination = destination,
@@ -202,15 +272,15 @@ class VeloxRepository @Inject constructor(
 
     suspend fun createTask(request: CreateSniperTaskRequest): Result<SniperTaskDomain> = runFfiCatching {
         val cfg = request.toFfiConfig(_language.value)
-        engine.createTask(request.name, cfg).toDomain()
+        requireEngine().createTask(request.name, cfg).toDomain()
     }
 
     suspend fun listTasks(): Result<List<SniperTaskDomain>> = runFfiCatching {
-        engine.listTasks().map { it.toDomain() }
+        requireEngine().listTasks().map { it.toDomain() }
     }
 
     suspend fun getTask(taskId: Long): Result<SniperTaskDomain?> = runFfiCatching {
-        engine.getTask(taskId)?.toDomain()
+        requireEngine().getTask(taskId)?.toDomain()
     }
 
     suspend fun runTask(
@@ -218,7 +288,7 @@ class VeloxRepository @Inject constructor(
         host: TaskRunnerHostBridge,
         sink: TaskRunnerEventSink,
     ): Result<Unit> = runFfiCatching {
-        engine.runTask(taskId, host.toFfi(), sink.toFfi())
+        requireEngine().runTask(taskId, host.toFfi(), sink.toFfi())
     }
 
     suspend fun resumeLockedPayment(
@@ -226,40 +296,46 @@ class VeloxRepository @Inject constructor(
         host: TaskRunnerHostBridge,
         sink: TaskRunnerEventSink,
     ): Result<Unit> = runFfiCatching {
-        engine.resumeLockedPayment(taskId, host.toFfi(), sink.toFfi())
+        requireEngine().resumeLockedPayment(taskId, host.toFfi(), sink.toFfi())
     }
 
-    fun signalCancelTask(taskId: Long): Boolean = engine.signalCancelTask(taskId)
+    fun signalCancelTask(taskId: Long): Boolean = engineRef?.signalCancelTask(taskId) ?: false
 
     suspend fun cancelTask(taskId: Long): Result<Unit> = runFfiCatching {
-        engine.cancelTask(taskId)
+        requireEngine().cancelTask(taskId)
     }
 
     suspend fun retryTask(taskId: Long): Boolean = withContext(Dispatchers.IO) {
-        engine.retryTask(taskId)
+        engineRef?.retryTask(taskId) ?: false
     }
 
     suspend fun deleteTask(taskId: Long): Boolean = withContext(Dispatchers.IO) {
-        engine.deleteTask(taskId)
+        engineRef?.deleteTask(taskId) ?: false
     }
 
     suspend fun getTaskLogs(taskId: Long, limit: Int = 100): List<TaskLogDomain> = withContext(Dispatchers.IO) {
-        engine.getTaskLogs(taskId, limit.toUInt()).map { it.toDomain() }
+        runCatching {
+            requireEngine().getTaskLogs(taskId, limit.toUInt()).map { it.toDomain() }
+        }.getOrDefault(emptyList())
+    }
+
+    suspend fun appendTaskLog(taskId: Long, message: String) {
+        runCatching { requireEngine().appendTaskLog(taskId, message) }
     }
 
     suspend fun listTickets(mode: TransportVertical): Result<List<TicketPassDomain>> = runFfiCatching {
-        engine.listTickets(mode.toFfi(), _language.value.toFfi()).map { it.toDomain() }
+        requireEngine().listTickets(mode.toFfi(), _language.value.toFfi()).map { it.toDomain() }
     }
 
     suspend fun cancelHold(mode: TransportVertical, hold: BookingHoldDomain): Result<Unit> = runFfiCatching {
-        engine.cancelBookingHold(mode.toFfi(), hold.toFfi(), _language.value.toFfi())
+        requireEngine().cancelBookingHold(mode.toFfi(), hold.toFfi(), _language.value.toFfi())
     }
 
     suspend fun submitCardPayment(
         hold: BookingHoldDomain,
         card: SavedCardProfile,
     ): Result<PaymentOutcomeDomain> = runFfiCatching {
-        engine.submitCardPayment(hold.toFfi(), card.toFfiCredentials(), _language.value.toFfi()).toDomain()
+        requireEngine().submitCardPayment(hold.toFfi(), card.toFfiCredentials(), _language.value.toFfi()).toDomain()
     }
 
     suspend fun submitAcsOtp(
@@ -269,7 +345,7 @@ class VeloxRepository @Inject constructor(
         otpFieldName: String,
         otpCode: String,
     ): Result<PaymentOutcomeDomain> = runFfiCatching {
-        engine.submitAcsOtp(
+        requireEngine().submitAcsOtp(
             bank = bank.toFfi(),
             actionUrl = actionUrl,
             hiddenFields = hiddenFields.map { it.toFfi() },
@@ -282,6 +358,6 @@ class VeloxRepository @Inject constructor(
         bank: VaultBankKind,
         mdOrder: String,
     ): Result<PaymentSessionInfoDomain> = runFfiCatching {
-        engine.getPaymentSessionInfo(bank.toFfi(), mdOrder, _language.value.toFfi()).toDomain()
+        requireEngine().getPaymentSessionInfo(bank.toFfi(), mdOrder, _language.value.toFfi()).toDomain()
     }
 }

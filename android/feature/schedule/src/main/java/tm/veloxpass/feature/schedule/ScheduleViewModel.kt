@@ -3,6 +3,7 @@ package tm.veloxpass.feature.schedule
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -12,6 +13,7 @@ import tm.veloxpass.core.data.VeloxRepository
 import tm.veloxpass.core.data.classifyFfiError
 import tm.veloxpass.core.designsystem.LocationChoice
 import tm.veloxpass.core.model.AirportItem
+import tm.veloxpass.core.model.RailLiveTripAvailabilityDomain
 import tm.veloxpass.core.model.RecentRouteRecord
 import tm.veloxpass.core.model.ScheduleEntryDomain
 import tm.veloxpass.core.model.SchedulePrefill
@@ -20,12 +22,21 @@ import tm.veloxpass.core.model.TransportVertical
 import tm.veloxpass.core.model.TripOfferDomain
 import tm.veloxpass.core.security.SecureVault
 import java.time.LocalDate
+import java.time.ZoneId
 import javax.inject.Inject
 
 enum class ScheduleTabKind {
     AVAILABILITY,
     TIMETABLE,
 }
+
+data class SeatRadarDay(
+    val dateIso: String,
+    val loading: Boolean = false,
+    val totalSeats: Int? = null,
+    val minPriceTmt: Double? = null,
+    val failed: Boolean = false,
+)
 
 data class ScheduleUiState(
     val mode: TransportVertical = TransportVertical.RAIL,
@@ -34,10 +45,16 @@ data class ScheduleUiState(
     val originLabel: String = "",
     val destinationId: String = "",
     val destinationLabel: String = "",
-    val travelDateIso: String = LocalDate.now().plusDays(1).toString(),
+    val travelDateIso: String = LocalDate.now(ZoneId.of("Asia/Ashgabat")).plusDays(1).toString(),
     val recentRoutes: List<RecentRouteRecord> = emptyList(),
     val schedules: List<ScheduleEntryDomain> = emptyList(),
     val offers: List<TripOfferDomain> = emptyList(),
+    val railLiveTrips: List<RailLiveTripAvailabilityDomain> = emptyList(),
+    val radarDays: List<SeatRadarDay> = emptyList(),
+    val radarScanning: Boolean = false,
+    val siteLatencyMs: Long? = null,
+    val sitePingChecking: Boolean = false,
+    val hasSearched: Boolean = false,
     val loading: Boolean = false,
     val errorMessage: String? = null,
     val pickerTarget: PickerTarget? = null,
@@ -54,11 +71,33 @@ class ScheduleViewModel @Inject constructor(
     private val vault: SecureVault,
 ) : ViewModel() {
 
+    private val ashgabatZone = ZoneId.of("Asia/Ashgabat")
     private val stations: List<StationItem> by lazy { repo.allStations() }
     private val airports: List<AirportItem> by lazy { repo.allAirports() }
+    private var radarJob: Job? = null
 
     private val _uiState = MutableStateFlow(createInitialState())
     val uiState: StateFlow<ScheduleUiState> = _uiState.asStateFlow()
+
+    init {
+        pingSite()
+    }
+
+    private fun defaultRailRoute(): Quad {
+        val ash = stations.firstOrNull { it.id == 17L }
+            ?: stations.firstOrNull { it.titleEn.contains("Ashgabat", ignoreCase = true) }
+        val tmb = stations.firstOrNull { it.id == 4L }
+            ?: stations.firstOrNull { it.titleEn.contains("Turkmenbashy", ignoreCase = true) }
+        val lang = repo.language.value
+        return Quad(
+            ash?.id?.toString() ?: "17",
+            ash?.localizedTitle(lang) ?: "Aşgabat",
+            tmb?.id?.toString() ?: "4",
+            tmb?.localizedTitle(lang) ?: "Türkmenbaşy",
+        )
+    }
+
+    private data class Quad(val a: String, val b: String, val c: String, val d: String)
 
     private fun createInitialState(): ScheduleUiState {
         val recent = vault.getRecentRoutes()
@@ -73,21 +112,29 @@ class ScheduleViewModel @Inject constructor(
                 recentRoutes = recent,
             )
         } else {
-            val ash = stations.firstOrNull { it.id == 1L }
-            val turk = stations.firstOrNull { it.titleEn.contains("Turkmenabat", ignoreCase = true) }
+            val (oId, oLbl, dId, dLbl) = defaultRailRoute()
             ScheduleUiState(
                 mode = TransportVertical.RAIL,
-                originId = ash?.id?.toString() ?: "1",
-                originLabel = ash?.localizedTitle(repo.language.value) ?: "Aşgabat",
-                destinationId = turk?.id?.toString() ?: "2",
-                destinationLabel = turk?.localizedTitle(repo.language.value) ?: "Türkmenabat",
+                originId = oId,
+                originLabel = oLbl,
+                destinationId = dId,
+                destinationLabel = dLbl,
                 recentRoutes = recent,
             )
         }
     }
 
+    fun pingSite() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(sitePingChecking = true) }
+            val ms = repo.pingRailSiteLatencyMs()
+            _uiState.update { it.copy(siteLatencyMs = ms, sitePingChecking = false) }
+        }
+    }
+
     fun selectMode(mode: TransportVertical) {
         if (_uiState.value.mode == mode) return
+        radarJob?.cancel()
         val recent = vault.getRecentRoutes()
         val saved = recent.firstOrNull { it.mode == mode }
         if (saved != null) {
@@ -100,6 +147,10 @@ class ScheduleViewModel @Inject constructor(
                     destinationLabel = saved.destinationLabel,
                     schedules = emptyList(),
                     offers = emptyList(),
+                    railLiveTrips = emptyList(),
+                    radarDays = emptyList(),
+                    radarScanning = false,
+                    hasSearched = false,
                     errorMessage = null,
                 )
             }
@@ -115,21 +166,28 @@ class ScheduleViewModel @Inject constructor(
                     destinationLabel = krw?.localizedLabel(repo.language.value) ?: "Türkmenbaşy (KRW)",
                     schedules = emptyList(),
                     offers = emptyList(),
+                    railLiveTrips = emptyList(),
+                    radarDays = emptyList(),
+                    radarScanning = false,
+                    hasSearched = false,
                     errorMessage = null,
                 )
             }
         } else {
-            val ash = stations.firstOrNull { it.id == 1L }
-            val turk = stations.firstOrNull { it.titleEn.contains("Turkmenabat", ignoreCase = true) }
+            val (oId, oLbl, dId, dLbl) = defaultRailRoute()
             _uiState.update {
                 it.copy(
                     mode = mode,
-                    originId = ash?.id?.toString() ?: "1",
-                    originLabel = ash?.localizedTitle(repo.language.value) ?: "Aşgabat",
-                    destinationId = turk?.id?.toString() ?: "2",
-                    destinationLabel = turk?.localizedTitle(repo.language.value) ?: "Türkmenabat",
+                    originId = oId,
+                    originLabel = oLbl,
+                    destinationId = dId,
+                    destinationLabel = dLbl,
                     schedules = emptyList(),
                     offers = emptyList(),
+                    railLiveTrips = emptyList(),
+                    radarDays = emptyList(),
+                    radarScanning = false,
+                    hasSearched = false,
                     errorMessage = null,
                 )
             }
@@ -151,6 +209,7 @@ class ScheduleViewModel @Inject constructor(
                 originLabel = it.destinationLabel,
                 destinationId = it.originId,
                 destinationLabel = it.originLabel,
+                radarDays = emptyList(),
                 errorMessage = null,
             )
         }
@@ -171,11 +230,13 @@ class ScheduleViewModel @Inject constructor(
                 PickerTarget.ORIGIN -> it.copy(
                     originId = choice.id,
                     originLabel = choice.title,
+                    radarDays = emptyList(),
                     pickerTarget = null,
                 )
                 PickerTarget.DESTINATION -> it.copy(
                     destinationId = choice.id,
                     destinationLabel = choice.title,
+                    radarDays = emptyList(),
                     pickerTarget = null,
                 )
             }
@@ -190,6 +251,7 @@ class ScheduleViewModel @Inject constructor(
                 originLabel = route.originLabel,
                 destinationId = route.destinationId,
                 destinationLabel = route.destinationLabel,
+                radarDays = emptyList(),
                 errorMessage = null,
             )
         }
@@ -201,6 +263,55 @@ class ScheduleViewModel @Inject constructor(
             stations.map { LocationChoice(it.id.toString(), it.localizedTitle(lang), it.titleEn) }
         } else {
             airports.map { LocationChoice(it.code, it.localizedLabel(lang), it.cityEn) }
+        }
+    }
+
+    fun todayAshgabat(): LocalDate = LocalDate.now(ashgabatZone)
+
+    fun scanFiveDayRadar() {
+        val s = _uiState.value
+        if (s.mode != TransportVertical.RAIL) return
+        val srcId = s.originId.toLongOrNull() ?: return
+        val dstId = s.destinationId.toLongOrNull() ?: return
+        if (srcId == dstId) return
+
+        val baseDate = runCatching { LocalDate.parse(s.travelDateIso) }.getOrElse { todayAshgabat().plusDays(1) }
+        val dates = (0L..4L).map { baseDate.plusDays(it).toString() }
+        radarJob?.cancel()
+        _uiState.update {
+            it.copy(
+                radarScanning = true,
+                radarDays = dates.map { d -> SeatRadarDay(dateIso = d, loading = true) },
+            )
+        }
+        radarJob = viewModelScope.launch {
+            for ((idx, dateIso) in dates.withIndex()) {
+                val res = repo.checkRailLiveAvailability(srcId, dstId, dateIso)
+                _uiState.update { cur ->
+                    val nextList = cur.radarDays.toMutableList()
+                    if (idx in nextList.indices) {
+                        nextList[idx] = res.fold(
+                            onSuccess = { trips ->
+                                val seats = trips.sumOf { t -> t.wagonClasses.sumOf { w -> w.availableSeats } }
+                                val minPrice = trips.flatMap { it.wagonClasses }
+                                    .filter { it.availableSeats > 0 && it.priceTmt > 0.0 }
+                                    .minOfOrNull { it.priceTmt }
+                                SeatRadarDay(
+                                    dateIso = dateIso,
+                                    loading = false,
+                                    totalSeats = seats,
+                                    minPriceTmt = minPrice,
+                                )
+                            },
+                            onFailure = {
+                                SeatRadarDay(dateIso = dateIso, loading = false, failed = true)
+                            },
+                        )
+                    }
+                    cur.copy(radarDays = nextList)
+                }
+            }
+            _uiState.update { it.copy(radarScanning = false) }
         }
     }
 
@@ -223,19 +334,32 @@ class ScheduleViewModel @Inject constructor(
         _uiState.update {
             it.copy(
                 loading = true,
+                hasSearched = true,
                 errorMessage = null,
                 recentRoutes = vault.getRecentRoutes(),
             )
         }
         viewModelScope.launch {
-            if (s.tab == ScheduleTabKind.AVAILABILITY) {
+            if (s.tab == ScheduleTabKind.AVAILABILITY && s.mode == TransportVertical.RAIL) {
+                val srcId = s.originId.toLongOrNull() ?: 17L
+                val dstId = s.destinationId.toLongOrNull() ?: 4L
+                repo.checkRailLiveAvailability(srcId, dstId, s.travelDateIso)
+                    .onSuccess { list ->
+                        _uiState.update { it.copy(loading = false, railLiveTrips = list, offers = emptyList()) }
+                    }
+                    .onFailure { err ->
+                        _uiState.update {
+                            it.copy(loading = false, errorMessage = classifyFfiError(err).message)
+                        }
+                    }
+            } else if (s.tab == ScheduleTabKind.AVAILABILITY) {
                 repo.searchAvailability(
                     mode = s.mode,
                     origin = s.originId,
                     destination = s.destinationId,
                     travelDate = s.travelDateIso,
                 ).onSuccess { list ->
-                    _uiState.update { it.copy(loading = false, offers = list) }
+                    _uiState.update { it.copy(loading = false, offers = list, railLiveTrips = emptyList()) }
                 }.onFailure { err ->
                     _uiState.update {
                         it.copy(loading = false, errorMessage = classifyFfiError(err).message)

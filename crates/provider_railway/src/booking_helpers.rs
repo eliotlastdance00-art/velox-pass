@@ -192,9 +192,21 @@ pub(crate) fn build_hold_from_form_url(
     }
 }
 
-pub(crate) fn map_records_to_passes(records: Vec<BookingRecord>) -> Vec<TicketPass> {
+pub fn is_purchased_booking(rec: &BookingRecord) -> bool {
+    if rec.tickets.is_empty() {
+        return false;
+    }
+    let has_valid_payment = rec.payments.iter().any(|p| p.amount.is_none_or(|a| a > 0.0));
+    let has_issued_artifacts = rec.tickets.iter().any(|t| {
+        t.pdf_url.as_deref().is_some_and(|s| !s.trim().is_empty())
+            || t.qr_code.as_deref().is_some_and(|s| !s.trim().is_empty())
+    });
+    has_valid_payment || has_issued_artifacts
+}
+
+pub fn map_records_to_passes(records: Vec<BookingRecord>) -> Vec<TicketPass> {
     let mut passes = Vec::new();
-    for rec in records {
+    for rec in records.into_iter().filter(is_purchased_booking) {
         let total_dirham = tmt_to_dirham(rec.total_price);
         for ticket in rec.tickets {
             let full_name = format!(
@@ -204,6 +216,7 @@ pub(crate) fn map_records_to_passes(records: Vec<BookingRecord>) -> Vec<TicketPa
             )
             .trim()
             .to_string();
+            let pdf_url = ticket.pdf_url.clone().filter(|s| !s.trim().is_empty());
             for pnr in ticket.pnrs {
                 let wagon_str = match &pnr.wagon_number {
                     serde_json::Value::String(s) => s.clone(),
@@ -226,13 +239,19 @@ pub(crate) fn map_records_to_passes(records: Vec<BookingRecord>) -> Vec<TicketPa
                     .to_string(),
                     arrival_at: extract_hhmm(&pnr.arrival_time),
                     passenger_name: full_name.clone(),
-                    unit_assignment: format!(
-                        "{} {} · Seat {}",
-                        pnr.wagon_type_title, wagon_str, pnr.seat_label
-                    ),
+                    unit_assignment: if wagon_str.is_empty() {
+                        format!("{} · {}", pnr.wagon_type_title, pnr.seat_label)
+                    } else {
+                        format!("{} #{} · {}", pnr.wagon_type_title, wagon_str, pnr.seat_label)
+                    },
                     total_dirham,
-                    qr_payload: ticket.qr_code.clone().unwrap_or_default(),
-                    status_label: format!("status:{}", pnr.status),
+                    qr_payload: ticket
+                        .qr_code
+                        .clone()
+                        .filter(|s| !s.trim().is_empty())
+                        .unwrap_or_else(|| format!("{}:{}", rec.booking_number, pnr.id)),
+                    status_label: format!("PAID · {}", pnr.status),
+                    pdf_url: pdf_url.clone(),
                 });
             }
         }

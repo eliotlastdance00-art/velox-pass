@@ -17,7 +17,9 @@ use velox_provider_aviation::{AviationConfig, AviationProvider};
 use velox_provider_railway::provider::{RailwayProvider, DEFAULT_RAILWAY_BASE_URL};
 
 use crate::callbacks::FfiCaptchaSolver;
-use crate::dto_common::{FfiAirport, FfiLicenseState, FfiLocale, FfiStation, FfiWagonLayout};
+use crate::dto_common::{
+    FfiAirport, FfiLicenseRequest, FfiLicenseState, FfiLocale, FfiStation, FfiWagonLayout,
+};
 use crate::dto_tasks::FfiTaskLogEntry;
 use crate::engine_helpers::{
     configure_license_sync, get_airports_sync, get_all_stations_sync, get_logs_sync,
@@ -213,6 +215,26 @@ impl VeloxEngine {
 
     pub fn get_license_state(&self) -> FfiLicenseState {
         self.license.state()
+    }
+
+    pub fn prepare_license_check_request(&self) -> Result<FfiLicenseRequest, FfiError> {
+        self.license.prepare_request()
+    }
+
+    pub fn complete_license_check(
+        &self,
+        nonce: String,
+        raw_json: String,
+    ) -> Result<FfiLicenseState, FfiError> {
+        self.license.complete_remote(nonce, raw_json)
+    }
+
+    pub fn estimated_server_now_ms(&self) -> i64 {
+        chrono::Utc::now().timestamp_millis() + self.rail_pool.server_clock_offset_ms()
+    }
+
+    pub fn has_rail_auth_cookies(&self) -> bool {
+        self.railway.has_auth_cookies()
     }
 
     pub fn rate_limit_cooldown_sec(&self) -> u64 {

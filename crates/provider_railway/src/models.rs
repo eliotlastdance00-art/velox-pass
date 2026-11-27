@@ -323,6 +323,22 @@ pub struct BookingPaymentRecord {
     pub amount: Option<f64>,
 }
 
+#[derive(Debug, Deserialize)]
+pub(crate) struct RawCreateBookingData {
+    #[serde(rename = "formUrl")]
+    pub(crate) form_url: String,
+    #[serde(rename = "customPage", default)]
+    pub(crate) _custom_page: bool,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct RequestOtpResult {
+    #[serde(rename = "hasUser")]
+    pub has_user: bool,
+    #[serde(rename = "isVerified")]
+    pub is_verified: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct BookingRecord {
     pub booking_number: String,

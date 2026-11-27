@@ -4,12 +4,15 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -24,21 +27,29 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import tm.veloxpass.core.designsystem.CyberCard
 import tm.veloxpass.core.designsystem.CyberIcons
 import tm.veloxpass.core.designsystem.CyberPalette
-import tm.veloxpass.core.designsystem.CyberStatusChip
 import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.designsystem.TransportModeSwitcher
 import tm.veloxpass.core.model.AirCabinDomain
 import tm.veloxpass.core.model.BerthPreferenceDomain
-import tm.veloxpass.core.model.PassengerRules
 import tm.veloxpass.core.model.TransportVertical
-import java.time.LocalDate
 
 @Composable
 fun StepRouteContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel, railLabel: String, airLabel: String) {
+    val today = vm.todayAshgabat()
+    val lead = if (state.mode == TransportVertical.RAIL) 14L else 30L
+    val datePresets = listOf(
+        today.plusDays(1),
+        today.plusDays(2),
+        today.plusDays(3),
+        today.plusDays(7),
+        today.plusDays(lead),
+    )
+
     CyberCard {
         TransportModeSwitcher(
             selected = state.mode,
@@ -88,10 +99,8 @@ fun StepRouteContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel, railLa
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        val today = LocalDate.now()
-        val lead = if (state.mode == TransportVertical.RAIL) 14L else 30L
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(listOf(today.plusDays(1), today.plusDays(7), today.plusDays(lead))) { d ->
+            items(datePresets) { d ->
                 val iso = d.toString()
                 FilterChip(
                     selected = state.travelDateIso == iso,
@@ -100,6 +109,30 @@ fun StepRouteContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel, railLa
                 )
             }
         }
+        Text(
+            text = "Backup Dates (optional fallback)",
+            color = CyberPalette.TextSecondary,
+            style = MaterialTheme.typography.labelSmall,
+        )
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(datePresets) { d ->
+                val iso = d.toString()
+                if (iso != state.travelDateIso) {
+                    FilterChip(
+                        selected = state.extraDates.contains(iso),
+                        onClick = { vm.toggleExtraDate(iso) },
+                        label = { Text("+ ${iso.takeLast(5)}") },
+                    )
+                }
+            }
+        }
+        OutlinedTextField(
+            value = state.returnDateIso,
+            onValueChange = vm::updateReturnDate,
+            label = { Text("Return Date (optional YYYY-MM-DD)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
         OutlinedTextField(
             value = state.serviceFilter,
             onValueChange = vm::updateServiceFilter,
@@ -116,142 +149,28 @@ fun StepRouteContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel, railLa
     }
 }
 
-@Composable
-fun StepPassengersContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (state.savedPassengers.isNotEmpty()) {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(state.savedPassengers) { tpl ->
-                    OutlinedButton(onClick = { vm.addPassengerFromTemplate(tpl) }) {
-                        Text("+ ${tpl.name} ${tpl.surname}", color = CyberPalette.Cyan)
-                    }
-                }
-            }
-        }
-        state.passengers.forEachIndexed { idx, p ->
-            val ageGroup = PassengerRules.airAgeGroup(p.dobIso)
-            val isChildRail = PassengerRules.isChildForMode(p.dobIso, TransportVertical.RAIL)
-            CyberCard {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(stringResource(R.string.sniper_passenger_n, idx + 1), color = CyberPalette.TextPrimary, fontWeight = FontWeight.Bold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (state.mode == TransportVertical.AIR && ageGroup != null) {
-                            CyberStatusChip(ageGroup.name, CyberPalette.SkyAccent)
-                        } else if (state.mode == TransportVertical.RAIL && isChildRail != null) {
-                            CyberStatusChip(if (isChildRail) "CHILD <10" else "ADULT", CyberPalette.Cyan)
-                        }
-                        if (state.passengers.size > 1) {
-                            OutlinedButton(onClick = { vm.removePassenger(idx) }) {
-                                Text("×", color = CyberPalette.Coral)
-                            }
-                        }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = p.name,
-                        onValueChange = { v -> vm.updatePassenger(idx) { it.copy(name = v) } },
-                        label = { Text(stringResource(R.string.sniper_name)) },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                    OutlinedTextField(
-                        value = p.surname,
-                        onValueChange = { v -> vm.updatePassenger(idx) { it.copy(surname = v) } },
-                        label = { Text(stringResource(R.string.sniper_surname)) },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = p.gender == "male",
-                        onClick = { vm.updatePassenger(idx) { it.copy(gender = "male") } },
-                        label = { Text(stringResource(R.string.sniper_gender_male)) },
-                    )
-                    FilterChip(
-                        selected = p.gender == "female",
-                        onClick = { vm.updatePassenger(idx) { it.copy(gender = "female") } },
-                        label = { Text(stringResource(R.string.sniper_gender_female)) },
-                    )
-                }
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item {
-                        FilterChip(
-                            selected = p.identityType == "passport",
-                            onClick = { vm.updatePassenger(idx) { it.copy(identityType = "passport") } },
-                            label = { Text(stringResource(R.string.sniper_doc_passport)) },
-                        )
-                    }
-                    item {
-                        FilterChip(
-                            selected = p.identityType == "birth_certificate",
-                            onClick = { vm.updatePassenger(idx) { it.copy(identityType = "birth_certificate") } },
-                            label = { Text(stringResource(R.string.sniper_doc_birth)) },
-                        )
-                    }
-                    item {
-                        FilterChip(
-                            selected = p.identityType == "military_card",
-                            onClick = { vm.updatePassenger(idx) { it.copy(identityType = "military_card") } },
-                            label = { Text(stringResource(R.string.sniper_doc_military)) },
-                        )
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = p.dobIso,
-                        onValueChange = { v -> vm.updatePassenger(idx) { it.copy(dobIso = v) } },
-                        label = { Text(stringResource(R.string.sniper_dob)) },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                    OutlinedTextField(
-                        value = p.identityPrefix,
-                        onValueChange = { v -> vm.updatePassenger(idx) { it.copy(identityPrefix = v) } },
-                        label = { Text(stringResource(R.string.sniper_doc_series)) },
-                        singleLine = true,
-                        modifier = Modifier.weight(0.55f),
-                    )
-                }
-                OutlinedTextField(
-                    value = p.identityNumber,
-                    onValueChange = { v -> vm.updatePassenger(idx) { it.copy(identityNumber = v) } },
-                    label = { Text(stringResource(R.string.sniper_doc_number)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (state.mode == TransportVertical.AIR) {
-                    OutlinedTextField(
-                        value = p.passportExpiryIso,
-                        onValueChange = { v -> vm.updatePassenger(idx) { it.copy(passportExpiryIso = v) } },
-                        label = { Text(stringResource(R.string.sniper_passport_expiry)) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
-        }
-        OutlinedButton(onClick = vm::addBlankPassenger, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.sniper_add_passenger), color = CyberPalette.Cyan)
-        }
-    }
-}
-
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StepCriteriaContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel) {
     CyberCard {
         if (state.mode == TransportVertical.RAIL) {
-            Text(stringResource(R.string.sniper_rail_prefs), color = CyberPalette.TextPrimary, fontWeight = FontWeight.Bold)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(stringResource(R.string.sniper_rail_prefs), color = CyberPalette.TextPrimary, fontWeight = FontWeight.Bold)
+                OutlinedButton(onClick = { vm.setShowWagonMap(true) }) {
+                    Text("Seat Map", color = CyberPalette.Cyan)
+                }
+            }
+            // Correct Rail Wagon Type IDs: 2=Kupe, 3=Plaskart, 4=SW, 5=VIP
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(
-                    2L to stringResource(R.string.sniper_plazkart),
-                    3L to stringResource(R.string.sniper_coupe),
+                    2L to stringResource(R.string.sniper_coupe),
+                    3L to stringResource(R.string.sniper_plazkart),
                     4L to stringResource(R.string.sniper_lux),
+                    5L to "VIP",
                 ).forEach { (code, label) ->
                     FilterChip(
                         selected = state.railWagonTypes.contains(code),
@@ -260,7 +179,7 @@ fun StepCriteriaContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel) {
                     )
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(
                     BerthPreferenceDomain.ANY to stringResource(R.string.sniper_berth_any),
                     BerthPreferenceDomain.LOWER_PREFERRED to stringResource(R.string.sniper_berth_lower_pref),
@@ -273,10 +192,45 @@ fun StepCriteriaContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel) {
                     )
                 }
             }
+            OutlinedTextField(
+                value = state.allowedWagonNumbersText,
+                onValueChange = vm::updateAllowedWagons,
+                label = { Text("Allowed Wagon #s (optional, e.g. 3, 4)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = state.railSameCompartment, onCheckedChange = vm::setSameCompartment)
                 Text(stringResource(R.string.sniper_same_compartment), color = CyberPalette.TextPrimary)
             }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = state.preferMiddleCompartments, onCheckedChange = vm::setPreferMiddle)
+                Text("Prefer middle compartments (away from toilets)", color = CyberPalette.TextPrimary)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = state.departureTimeMin,
+                    onValueChange = vm::updateTimeMin,
+                    label = { Text("Dep >= HH:MM") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+                OutlinedTextField(
+                    value = state.departureTimeMax,
+                    onValueChange = vm::updateTimeMax,
+                    label = { Text("Dep <= HH:MM") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            OutlinedTextField(
+                value = state.maxTotalTmtText,
+                onValueChange = vm::updateMaxBudgetTmt,
+                label = { Text("Max Total Budget (TMT, optional)") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
         } else {
             Text(stringResource(R.string.sniper_air_prefs), color = CyberPalette.TextPrimary, fontWeight = FontWeight.Bold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

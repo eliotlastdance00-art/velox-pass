@@ -1,19 +1,26 @@
 package tm.veloxpass.feature.vault
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import tm.veloxpass.core.data.VeloxRepository
+import tm.veloxpass.core.data.classifyFfiError
+import tm.veloxpass.core.model.AlarmSoundPreset
 import tm.veloxpass.core.model.LicenseUiState
 import tm.veloxpass.core.model.PassengerDraft
 import tm.veloxpass.core.model.SavedCardProfile
 import tm.veloxpass.core.model.VaultBankKind
+import tm.veloxpass.core.security.PermissionStatusHelper
+import tm.veloxpass.core.security.ReadinessStatus
 import tm.veloxpass.core.security.SecureVault
+import tm.veloxpass.core.security.TicketAlarmPlayer
 import java.util.UUID
 import javax.inject.Inject
 
@@ -26,14 +33,27 @@ enum class VaultSection {
 data class VaultUiState(
     val section: VaultSection = VaultSection.ACCOUNTS,
     val cards: List<SavedCardProfile> = emptyList(),
+    val revealedCardIds: Set<String> = emptySet(),
     val passengers: List<PassengerDraft> = emptyList(),
+    val syncingPassengers: Boolean = false,
     val autoOtpEnabled: Boolean = true,
     val biometricEnabled: Boolean = true,
+    val alarmPreset: AlarmSoundPreset = AlarmSoundPreset.CYBER_PULSE,
+    val alarmSoundEnabled: Boolean = true,
+    val alarmVibrateEnabled: Boolean = true,
+    val readiness: ReadinessStatus = ReadinessStatus(
+        notificationsGranted = true,
+        exactAlarmsAllowed = true,
+        batteryUnrestricted = true,
+        receiveSmsGranted = false,
+        notifListenerEnabled = false,
+    ),
     val errorMessage: String? = null,
 )
 
 @HiltViewModel
 class VaultViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val repo: VeloxRepository,
     private val vault: SecureVault,
 ) : ViewModel() {
@@ -44,11 +64,19 @@ class VaultViewModel @Inject constructor(
             passengers = vault.getSavedPassengers(),
             autoOtpEnabled = vault.isAutoOtpEnabled(),
             biometricEnabled = vault.isBiometricRequiredForCards(),
+            alarmPreset = vault.getAlarmPreset(),
+            alarmSoundEnabled = vault.isAlarmSoundEnabled(),
+            alarmVibrateEnabled = vault.isAlarmVibrateEnabled(),
+            readiness = PermissionStatusHelper.evaluate(context),
         ),
     )
     val uiState: StateFlow<VaultUiState> = _uiState.asStateFlow()
 
     val licenseState: StateFlow<LicenseUiState> = repo.licenseState
+
+    fun refreshReadiness() {
+        _uiState.update { it.copy(readiness = PermissionStatusHelper.evaluate(context)) }
+    }
 
     fun selectSection(section: VaultSection) {
         _uiState.update { it.copy(section = section, errorMessage = null) }
@@ -57,11 +85,41 @@ class VaultViewModel @Inject constructor(
     fun setAutoOtp(enabled: Boolean) {
         vault.setAutoOtpEnabled(enabled)
         _uiState.update { it.copy(autoOtpEnabled = enabled) }
+        refreshReadiness()
     }
 
     fun setBiometric(enabled: Boolean) {
         vault.setBiometricRequiredForCards(enabled)
         _uiState.update { it.copy(biometricEnabled = enabled) }
+    }
+
+    fun setAlarmPreset(preset: AlarmSoundPreset) {
+        vault.setAlarmPreset(preset)
+        _uiState.update { it.copy(alarmPreset = preset) }
+        TicketAlarmPlayer.playQuickPreview(context, preset)
+    }
+
+    fun setAlarmSoundEnabled(enabled: Boolean) {
+        vault.setAlarmSoundEnabled(enabled)
+        _uiState.update { it.copy(alarmSoundEnabled = enabled) }
+    }
+
+    fun setAlarmVibrateEnabled(enabled: Boolean) {
+        vault.setAlarmVibrateEnabled(enabled)
+        _uiState.update { it.copy(alarmVibrateEnabled = enabled) }
+    }
+
+    fun testAlarm() {
+        if (TicketAlarmPlayer.isPlaying.value) TicketAlarmPlayer.stopAlarm(context)
+        else TicketAlarmPlayer.playTestSound(context, vault)
+    }
+
+    fun toggleRevealCard(cardId: String) {
+        _uiState.update { st ->
+            val next = if (st.revealedCardIds.contains(cardId)) st.revealedCardIds - cardId
+            else st.revealedCardIds + cardId
+            st.copy(revealedCardIds = next)
+        }
     }
 
     fun setError(message: String) {
@@ -100,6 +158,30 @@ class VaultViewModel @Inject constructor(
     fun deleteCard(cardId: String) {
         vault.deleteCard(cardId)
         _uiState.update { it.copy(cards = vault.getCards()) }
+    }
+
+    fun syncCloudPassengers() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(syncingPassengers = true, errorMessage = null) }
+            repo.listRailSavedPassengers()
+                .onSuccess { cloud ->
+                    val existing = vault.getSavedPassengers().toMutableList()
+                    cloud.forEach { cp ->
+                        val dup = existing.any {
+                            it.identityNumber.equals(cp.identityNumber, ignoreCase = true) &&
+                                it.name.equals(cp.name, ignoreCase = true)
+                        }
+                        if (!dup) existing.add(cp)
+                    }
+                    vault.savePassengers(existing)
+                    _uiState.update { it.copy(syncingPassengers = false, passengers = existing) }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(syncingPassengers = false, errorMessage = classifyFfiError(err).message)
+                    }
+                }
+        }
     }
 
     fun addPassenger(

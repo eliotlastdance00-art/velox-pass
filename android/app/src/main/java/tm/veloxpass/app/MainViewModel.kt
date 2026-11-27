@@ -1,10 +1,11 @@
 package tm.veloxpass.app
 
-import androidx.appcompat.app.AppCompatDelegate
-import androidx.core.os.LocaleListCompat
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -12,17 +13,24 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import tm.veloxpass.core.data.VeloxRepository
+import tm.veloxpass.core.designsystem.HudTelemetry
 import tm.veloxpass.core.model.AppLanguage
 import tm.veloxpass.core.model.BookingHoldDomain
 import tm.veloxpass.core.model.CaptchaPromptRequest
 import tm.veloxpass.core.model.LicenseStatusKind
 import tm.veloxpass.core.model.LicenseUiState
 import tm.veloxpass.core.model.SchedulePrefill
+import tm.veloxpass.core.model.TaskStatusDomain
+import tm.veloxpass.core.security.SecureVault
+import tm.veloxpass.core.security.TicketAlarmPlayer
+import tm.veloxpass.feature.sniper.SniperForegroundService
 import javax.inject.Inject
 
 @HiltViewModel
 class MainViewModel @Inject constructor(
+    @ApplicationContext private val appContext: Context,
     private val repo: VeloxRepository,
+    private val vault: SecureVault,
 ) : ViewModel() {
 
     val language: StateFlow<AppLanguage> = repo.language
@@ -30,10 +38,21 @@ class MainViewModel @Inject constructor(
     val railAlive: StateFlow<Boolean> = repo.railAlive
     val airAlive: StateFlow<Boolean> = repo.airAlive
     val licenseState: StateFlow<LicenseUiState> = repo.licenseState
+    val startupError: StateFlow<String?> = repo.startupError
     val activeCaptcha: StateFlow<CaptchaPromptRequest?> = repo.captchaBridge.activePrompt
+    val alarmPlaying: StateFlow<Boolean> = TicketAlarmPlayer.isPlaying
 
-    private val _rateCooldownSec = MutableStateFlow(0L)
-    val rateCooldownSec: StateFlow<Long> = _rateCooldownSec.asStateFlow()
+    private val _hudTelemetry = MutableStateFlow(HudTelemetry())
+    val hudTelemetry: StateFlow<HudTelemetry> = _hudTelemetry.asStateFlow()
+
+    private val _licenseChecking = MutableStateFlow(false)
+    val licenseChecking: StateFlow<Boolean> = _licenseChecking.asStateFlow()
+
+    private val _licenseError = MutableStateFlow<String?>(null)
+    val licenseError: StateFlow<String?> = _licenseError.asStateFlow()
+
+    private val _panicBusy = MutableStateFlow(false)
+    val panicBusy: StateFlow<Boolean> = _panicBusy.asStateFlow()
 
     private val _pendingPrefill = MutableStateFlow<SchedulePrefill?>(null)
     val pendingPrefill: StateFlow<SchedulePrefill?> = _pendingPrefill.asStateFlow()
@@ -43,18 +62,49 @@ class MainViewModel @Inject constructor(
 
     init {
         refreshStartup()
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             while (isActive) {
-                _rateCooldownSec.value = repo.rateLimitCooldownSec()
-                delay(1000L)
+                val cooldown = repo.rateLimitCooldownSec().toInt()
+                val nowMs = repo.estimatedServerNowMs()
+                val tasks = if (repo.startupError.value == null &&
+                    repo.licenseState.value.status == LicenseStatusKind.ACTIVE
+                ) {
+                    repo.listTasks().getOrDefault(emptyList())
+                } else {
+                    emptyList()
+                }
+                val activeCount = tasks.count {
+                    it.status == TaskStatusDomain.RUNNING ||
+                        it.status == TaskStatusDomain.PAYING ||
+                        it.status == TaskStatusDomain.PENDING
+                }
+                val lockedCount = tasks.count { it.status == TaskStatusDomain.BOOKING_LOCKED }
+                _hudTelemetry.value = HudTelemetry(
+                    activeTasks = activeCount,
+                    lockedTasks = lockedCount,
+                    rateCooldownSec = cooldown,
+                    serverNowMs = nowMs,
+                )
+                delay(1_000L)
             }
         }
     }
 
     fun refreshStartup() {
         viewModelScope.launch {
-            val local = repo.initEngineAsync()
-            val state = repo.refreshLicenseRemote().getOrDefault(local)
+            _licenseChecking.value = true
+            _licenseError.value = null
+            val initRes = repo.initEngineAsync()
+            if (initRes.isFailure) {
+                _licenseChecking.value = false
+                return@launch
+            }
+            val remoteRes = repo.refreshLicenseRemote()
+            val state = remoteRes.getOrElse { err ->
+                _licenseError.value = err.message ?: "License check failed"
+                initRes.getOrDefault(repo.licenseState.value)
+            }
+            _licenseChecking.value = false
             if (state.status == LicenseStatusKind.ACTIVE) {
                 repo.refreshAllSessions()
             }
@@ -63,10 +113,38 @@ class MainViewModel @Inject constructor(
 
     fun setLanguage(lang: AppLanguage) {
         repo.setLanguage(lang)
-        AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(lang.tag))
+        LocaleManager.applyAppLocale(lang)
     }
 
     fun toggleGhostCloak() = repo.toggleGhostCloak()
+
+    fun panicStopAll() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _panicBusy.value = true
+            val tasks = repo.listTasks().getOrDefault(emptyList())
+            tasks.filter {
+                it.status == TaskStatusDomain.RUNNING ||
+                    it.status == TaskStatusDomain.PAYING ||
+                    it.status == TaskStatusDomain.PENDING
+            }.forEach { task ->
+                repo.signalCancelTask(task.id)
+                repo.cancelTask(task.id)
+                SniperForegroundService.stopTask(appContext, task.id)
+            }
+            TicketAlarmPlayer.stopAlarm(appContext)
+            _panicBusy.value = false
+        }
+    }
+
+    fun testSiren() {
+        if (TicketAlarmPlayer.isPlaying.value) {
+            TicketAlarmPlayer.stopAlarm(appContext)
+        } else {
+            TicketAlarmPlayer.playTestSound(appContext, vault)
+        }
+    }
+
+    fun stopSiren() = TicketAlarmPlayer.stopAlarm(appContext)
 
     fun setPendingPrefill(prefill: SchedulePrefill?) {
         _pendingPrefill.value = prefill

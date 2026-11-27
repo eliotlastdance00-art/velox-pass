@@ -1,5 +1,9 @@
 package tm.veloxpass.core.designsystem
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.view.WindowManager
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,12 +18,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -29,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -164,11 +168,13 @@ private fun ModeSegment(
 fun VeloxBrandHeader(
     railAlive: Boolean,
     airAlive: Boolean,
-    rateCooldownSec: Long,
+    telemetry: HudTelemetry,
+    hudOpen: Boolean,
+    hudLabels: HudLabels,
     currentLanguage: AppLanguage,
     ghostCloak: Boolean,
+    onToggleHud: () -> Unit,
     onLanguageChange: (AppLanguage) -> Unit,
-    onToggleGhostCloak: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var langMenuOpen by remember { mutableStateOf(false) }
@@ -177,54 +183,18 @@ fun VeloxBrandHeader(
         modifier = modifier
             .fillMaxWidth()
             .background(CyberPalette.Obsidian)
+            .statusBarsPadding()
             .padding(horizontal = 16.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(CyberPalette.Cyan.copy(alpha = 0.15f))
-                    .border(1.dp, CyberPalette.Cyan.copy(alpha = 0.5f), RoundedCornerShape(8.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    CyberIcons.Bolt,
-                    contentDescription = null,
-                    tint = CyberPalette.Cyan,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-            Column {
-                Text(
-                    text = "V-PASS",
-                    color = CyberPalette.TextPrimary,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 1.2.sp,
-                )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    SessionDot("RAIL", railAlive)
-                    SessionDot("AIR", airAlive)
-                    if (rateCooldownSec > 0L) {
-                        Text(
-                            text = "429 ${rateCooldownSec}s",
-                            color = CyberPalette.Amber,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
-            }
-        }
+        VeloxMaskBrandTitle(
+            telemetry = telemetry,
+            ghostCloak = ghostCloak,
+            hudOpen = hudOpen,
+            labels = hudLabels,
+            onToggleHud = onToggleHud,
+        )
 
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -232,21 +202,17 @@ fun VeloxBrandHeader(
         ) {
             Surface(
                 shape = RoundedCornerShape(8.dp),
-                color = if (ghostCloak) CyberPalette.Amber.copy(alpha = 0.16f) else CyberPalette.CardSurface,
-                border = BorderStroke(
-                    1.dp,
-                    if (ghostCloak) CyberPalette.Amber else CyberPalette.Hairline,
-                ),
-                modifier = Modifier.clickable(onClick = onToggleGhostCloak),
+                color = CyberPalette.CardSurface,
+                border = BorderStroke(1.dp, CyberPalette.Hairline),
             ) {
-                Icon(
-                    imageVector = if (ghostCloak) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                    contentDescription = "Ghost Cloak",
-                    tint = if (ghostCloak) CyberPalette.Amber else CyberPalette.TextSecondary,
-                    modifier = Modifier
-                        .padding(6.dp)
-                        .size(18.dp),
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SessionDot("RAIL", railAlive)
+                    SessionDot("AIR", airAlive)
+                }
             }
 
             Box {
@@ -282,6 +248,30 @@ fun VeloxBrandHeader(
             }
         }
     }
+}
+
+@Composable
+fun SecureScreenEffect(alwaysSecure: Boolean = false) {
+    val ghostCloak = LocalGhostCloak.current
+    val enabled = alwaysSecure || ghostCloak
+    val ctx = LocalContext.current
+    DisposableEffect(ctx, enabled) {
+        val activity = ctx.findActivity()
+        if (enabled && activity != null) {
+            activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+        onDispose {
+            if (enabled && activity != null) {
+                activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            }
+        }
+    }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 @Composable

@@ -4,6 +4,8 @@ import android.annotation.SuppressLint
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -43,9 +45,11 @@ import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.CyberStatusChip
 import tm.veloxpass.core.designsystem.ErrorBanner
 import tm.veloxpass.core.designsystem.R
+import tm.veloxpass.core.designsystem.SecureScreenEffect
 import tm.veloxpass.core.model.BookingHoldDomain
 import tm.veloxpass.core.model.formatDirhamAsTmt
 import tm.veloxpass.core.security.BiometricHelper
+import tm.veloxpass.core.security.TicketAlarmPlayer
 
 @Composable
 fun CheckoutScreen(
@@ -55,11 +59,20 @@ fun CheckoutScreen(
     viewModel: CheckoutViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val activity = LocalContext.current as? FragmentActivity
+    val ctx = LocalContext.current
+    val activity = ctx as? FragmentActivity
     val bioTitle = stringResource(R.string.biometric_title)
     val bioSub = stringResource(R.string.biometric_subtitle)
+    SecureScreenEffect(alwaysSecure = true)
+
+    val webLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) {
+        viewModel.refreshPaymentStatus()
+    }
 
     LaunchedEffect(hold.holdId) {
+        TicketAlarmPlayer.stopAlarm(ctx)
         viewModel.attachHold(hold)
     }
 
@@ -107,6 +120,9 @@ fun CheckoutScreen(
         if (state.fallbackUrl != null) {
             InAppThreeDsWebCard(
                 url = state.fallbackUrl.orEmpty(),
+                onOpenFullScreen = {
+                    webLauncher.launch(AcsFallbackWebViewActivity.createIntent(ctx, state.fallbackUrl.orEmpty()))
+                },
                 onVerifyStatus = viewModel::refreshPaymentStatus,
             )
         } else if (state.acsChallenge != null) {
@@ -207,10 +223,16 @@ fun CheckoutScreen(
 @Composable
 private fun InAppThreeDsWebCard(
     url: String,
+    onOpenFullScreen: () -> Unit,
     onVerifyStatus: () -> Unit,
 ) {
     CyberCard(borderColor = CyberPalette.Amber) {
-        Text(stringResource(R.string.checkout_3ds_webview), color = CyberPalette.Amber, fontWeight = FontWeight.Bold)
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(stringResource(R.string.checkout_3ds_webview), color = CyberPalette.Amber, fontWeight = FontWeight.Bold)
+            OutlinedButton(onClick = onOpenFullScreen) {
+                Text("Full Screen", color = CyberPalette.Cyan)
+            }
+        }
         AndroidView(
             factory = { ctx ->
                 WebView(ctx).apply {

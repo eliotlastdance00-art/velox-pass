@@ -2,7 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: [main, "feat/**"]
+    branches: [main, "feat/**", "fix/**"]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -61,8 +61,8 @@ jobs:
           name: veloxpass-debug-apk
           path: android/app/build/outputs/apk/debug/*.apk
 
-      - name: Upload Unsigned Release APK artifact
+      - name: Upload Release APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: veloxpass-release-unsigned-apk
+          name: veloxpass-release-apk
           path: android/app/build/outputs/apk/release/*.apk

@@ -98,4 +98,6 @@ pub struct TicketPass {
     pub total_dirham: u64,
     pub qr_payload: String,
     pub status_label: String,
+    #[serde(default)]
+    pub pdf_url: Option<String>,
 }

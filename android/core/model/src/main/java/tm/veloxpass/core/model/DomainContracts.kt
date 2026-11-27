@@ -100,6 +100,42 @@ data class BookingHoldDomain(
     val summary: HoldSummaryDomain,
 )
 
+data class RailWagonAvailabilityDomain(
+    val wagonTypeId: Long,
+    val wagonTypeTitle: String,
+    val availableSeats: Int,
+    val lowerSeats: Int,
+    val upperSeats: Int,
+    val priceTmt: Double,
+)
+
+data class RailLiveTripAvailabilityDomain(
+    val tripId: Long,
+    val trainRunNumber: String,
+    val source: String,
+    val destination: String,
+    val departureTime: String,
+    val arrivalTime: String,
+    val travelTimeMin: Int,
+    val distanceKm: Int,
+    val wagonClasses: List<RailWagonAvailabilityDomain>,
+)
+
+data class WagonSeatCoordDomain(
+    val label: String,
+    val x: Double,
+    val y: Double,
+    val w: Double,
+    val h: Double,
+)
+
+data class WagonLayoutDomain(
+    val code: String,
+    val width: Double,
+    val height: Double,
+    val seats: List<WagonSeatCoordDomain>,
+)
+
 data class TicketPassDomain(
     val ticketId: String,
     val bookingReference: String,
@@ -114,6 +150,7 @@ data class TicketPassDomain(
     val totalDirham: Long,
     val qrPayload: String,
     val statusLabel: String,
+    val pdfUrl: String? = null,
 )
 
 enum class TaskStatusDomain {
@@ -139,19 +176,26 @@ data class CreateSniperTaskRequest(
     val originId: String,
     val destinationId: String,
     val travelDates: List<String>,
+    val returnDateIso: String? = null,
     val passengers: List<PassengerDraft>,
     val contactPhoneDigits: String,
     val contactEmail: String,
     val allowedServiceNumbers: List<String>,
     val railWagonTypes: List<Long>,
+    val allowedWagonNumbers: List<Int> = emptyList(),
     val railBerthPref: BerthPreferenceDomain,
     val railSameCompartment: Boolean,
+    val preferMiddleCompartments: Boolean = true,
+    val departureTimeMin: String? = null,
+    val departureTimeMax: String? = null,
+    val maxTotalDirham: Long? = null,
     val airCabins: List<AirCabinDomain>,
     val airDirectOnly: Boolean,
     val airRequireBaggage: Boolean,
     val airRefundableOnly: Boolean,
     val preferredBank: VaultBankKind,
     val isMidnightRelease: Boolean,
+    val scheduledRunAtRfc3339: String? = null,
     val pollIntervalSec: Long,
     val midnightWindowSec: Long,
     val paymentPolicyMode: PaymentPolicyKind,
@@ -169,7 +213,28 @@ data class SniperTaskDomain(
     val id: Long,
     val name: String,
     val mode: TransportVertical,
+    val originId: String = "",
+    val destinationId: String = "",
     val travelDates: List<String>,
+    val returnDateIso: String? = null,
+    val passengers: List<PassengerDraft> = emptyList(),
+    val contactPhoneDigits: String = "",
+    val contactEmail: String = "",
+    val allowedServiceNumbers: List<String> = emptyList(),
+    val railWagonTypes: List<Long> = emptyList(),
+    val allowedWagonNumbers: List<Int> = emptyList(),
+    val railBerthPref: BerthPreferenceDomain = BerthPreferenceDomain.ANY,
+    val railSameCompartment: Boolean = false,
+    val preferMiddleCompartments: Boolean = true,
+    val preferredBank: VaultBankKind = VaultBankKind.ALTYN_ASYR,
+    val isMidnightRelease: Boolean = false,
+    val scheduledRunAtRfc3339: String? = null,
+    val pollIntervalSec: Long = 10L,
+    val midnightWindowSec: Long = 180L,
+    val paymentPolicyMode: PaymentPolicyKind = PaymentPolicyKind.RESERVE_ONLY,
+    val autoPayCardId: String = "",
+    val maxTotalDirham: Long? = null,
+    val dryRun: Boolean = false,
     val status: TaskStatusDomain,
     val bookingHold: BookingHoldDomain? = null,
     val lastError: String? = null,

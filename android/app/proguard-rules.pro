@@ -10,6 +10,8 @@
 -keepclassmembers class uniffi.velox_app_ffi.** { *; }
 -keep class tm.veloxpass.app.VeloxApplication { *; }
 -keep class tm.veloxpass.app.MainActivity { *; }
+-keep class tm.veloxpass.app.CrashReportActivity { *; }
+-keep class tm.veloxpass.feature.checkout.AcsFallbackWebViewActivity { *; }
 
 # Preserve Kotlin Serialization DTOs & Vault models
 -keepattributes *Annotation*, Signature, InnerClasses, EnclosingMethod

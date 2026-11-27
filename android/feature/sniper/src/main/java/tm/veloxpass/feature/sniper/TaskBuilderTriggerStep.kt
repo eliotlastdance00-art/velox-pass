@@ -1,6 +1,8 @@
 package tm.veloxpass.feature.sniper
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyRow
@@ -23,15 +25,21 @@ import tm.veloxpass.core.model.PaymentPolicyKind
 import tm.veloxpass.core.model.TransportVertical
 import tm.veloxpass.core.model.VaultBankKind
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StepTriggerPaymentContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel) {
     CyberCard {
         Text(stringResource(R.string.sniper_trigger_pay), color = CyberPalette.TextPrimary, fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
                 selected = state.triggerChoice == TriggerChoice.IMMEDIATE,
                 onClick = { vm.setTriggerChoice(TriggerChoice.IMMEDIATE) },
                 label = { Text(stringResource(R.string.sniper_immediate)) },
+            )
+            FilterChip(
+                selected = state.triggerChoice == TriggerChoice.SCHEDULED_AT,
+                onClick = { vm.setTriggerChoice(TriggerChoice.SCHEDULED_AT) },
+                label = { Text("Scheduled Time") },
             )
             FilterChip(
                 selected = state.triggerChoice == TriggerChoice.MIDNIGHT_RELEASE,
@@ -41,6 +49,24 @@ fun StepTriggerPaymentContent(state: TaskBuilderUiState, vm: TaskBuilderViewMode
                     Text(stringResource(R.string.sniper_midnight, days))
                 },
             )
+        }
+        if (state.triggerChoice == TriggerChoice.SCHEDULED_AT) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = state.scheduledDateIso,
+                    onValueChange = vm::updateScheduledDate,
+                    label = { Text("Date (YYYY-MM-DD)") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+                OutlinedTextField(
+                    value = state.scheduledTimeHm,
+                    onValueChange = vm::updateScheduledTime,
+                    label = { Text("Time (HH:MM TMT)") },
+                    singleLine = true,
+                    modifier = Modifier.weight(0.8f),
+                )
+            }
         }
         if (state.triggerChoice == TriggerChoice.MIDNIGHT_RELEASE) {
             val preview = vm.midnightReleasePreview()
@@ -100,6 +126,13 @@ fun StepTriggerPaymentContent(state: TaskBuilderUiState, vm: TaskBuilderViewMode
             value = state.contactPhone,
             onValueChange = vm::setContactPhone,
             label = { Text(stringResource(R.string.sniper_contact_phone)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = state.contactEmail,
+            onValueChange = vm::setContactEmail,
+            label = { Text("Contact Email (optional)") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )

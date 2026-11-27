@@ -1,23 +1,225 @@
 package tm.veloxpass.feature.schedule
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import tm.veloxpass.core.designsystem.CyberCard
 import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.CyberStatusChip
+import tm.veloxpass.core.model.RailLiveTripAvailabilityDomain
 import tm.veloxpass.core.model.ScheduleEntryDomain
 import tm.veloxpass.core.model.TransportVertical
 import tm.veloxpass.core.model.TripOfferDomain
 import tm.veloxpass.core.model.formatDirhamAsTmt
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun RailLiveTripCard(
+    trip: RailLiveTripAvailabilityDomain,
+    seatsLeftLabel: String,
+    snipeLabel: String,
+    onSnipe: () -> Unit,
+) {
+    val totalSeats = trip.wagonClasses.sumOf { it.availableSeats }
+    val soldOut = totalSeats == 0
+    val minPrice = trip.wagonClasses
+        .filter { it.availableSeats > 0 && it.priceTmt > 0.0 }
+        .minOfOrNull { it.priceTmt }
+
+    CyberCard(
+        borderColor = if (soldOut) CyberPalette.Coral.copy(alpha = 0.4f) else CyberPalette.Cyan.copy(alpha = 0.4f),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "#${trip.trainRunNumber} · ${trip.departureTime.takeLast(5)} → ${trip.arrivalTime.takeLast(5)}",
+                    color = CyberPalette.TextPrimary,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = "${trip.source} → ${trip.destination} · ${trip.travelTimeMin / 60}h ${trip.travelTimeMin % 60}m",
+                    color = CyberPalette.TextSecondary,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            if (minPrice != null) {
+                CyberStatusChip(label = "${minPrice.toInt()} TMT+", color = CyberPalette.Emerald)
+            } else {
+                CyberStatusChip(
+                    label = if (soldOut) "SOLD OUT" else "$totalSeats $seatsLeftLabel",
+                    color = if (soldOut) CyberPalette.Coral else CyberPalette.Amber,
+                )
+            }
+        }
+
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            trip.wagonClasses.forEach { wc ->
+                val accent = when {
+                    wc.availableSeats == 0 -> CyberPalette.Coral
+                    wc.lowerSeats > 0 -> CyberPalette.Emerald
+                    else -> CyberPalette.Amber
+                }
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = accent.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                        Text(
+                            text = "${wc.wagonTypeTitle} · ${wc.priceTmt.toInt()} TMT",
+                            color = CyberPalette.TextPrimary,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = "${wc.availableSeats} (${wc.lowerSeats}↓ / ${wc.upperSeats}↑)",
+                            color = accent,
+                            fontFamily = FontFamily.Monospace,
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
+                }
+            }
+        }
+
+        if (soldOut) {
+            Button(
+                onClick = onSnipe,
+                colors = ButtonDefaults.buttonColors(containerColor = CyberPalette.Amber),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = "Sold Out · $snipeLabel",
+                    color = CyberPalette.Obsidian,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "$totalSeats $seatsLeftLabel",
+                    color = CyberPalette.Emerald,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                OutlinedButton(onClick = onSnipe) {
+                    Text(snipeLabel, color = CyberPalette.Cyan)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun FiveDaySeatRadarStrip(
+    days: List<SeatRadarDay>,
+    selectedDate: String,
+    scanning: Boolean,
+    onScan: () -> Unit,
+    onSelectDate: (String) -> Unit,
+) {
+    CyberCard(borderColor = CyberPalette.Hairline) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "5-Day Seat Radar",
+                color = CyberPalette.TextPrimary,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+            )
+            OutlinedButton(onClick = onScan, enabled = !scanning) {
+                if (scanning) {
+                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = CyberPalette.Cyan)
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(if (scanning) "Scanning..." else "Scan 5 Days", color = CyberPalette.Cyan)
+            }
+        }
+        if (days.isNotEmpty()) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(days, key = { it.dateIso }) { day ->
+                    val selected = day.dateIso == selectedDate
+                    val accent = when {
+                        day.loading -> CyberPalette.Cyan
+                        day.failed -> CyberPalette.TextSecondary
+                        (day.totalSeats ?: 0) > 0 -> CyberPalette.Emerald
+                        else -> CyberPalette.Coral
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (selected) accent.copy(alpha = 0.16f) else CyberPalette.ElevatedSurface,
+                        border = BorderStroke(1.dp, if (selected) CyberPalette.Cyan else accent.copy(alpha = 0.45f)),
+                        modifier = Modifier.clickable { onSelectDate(day.dateIso) },
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                text = day.dateIso.takeLast(5),
+                                color = CyberPalette.TextPrimary,
+                                fontFamily = FontFamily.Monospace,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = when {
+                                    day.loading -> "..."
+                                    day.failed -> "ERR"
+                                    (day.totalSeats ?: 0) > 0 -> "${day.totalSeats} seats"
+                                    else -> "0 seats"
+                                },
+                                color = accent,
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 @Composable
 fun TripOfferCard(
@@ -52,13 +254,6 @@ fun TripOfferCard(
             )
         }
 
-        if (offer.railWagonClasses.isNotEmpty()) {
-            Text(
-                text = offer.railWagonClasses.joinToString(" · "),
-                color = CyberPalette.Cyan,
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
         if (offer.airCabins.isNotEmpty()) {
             Text(
                 text = offer.airCabins.joinToString(" · ") {

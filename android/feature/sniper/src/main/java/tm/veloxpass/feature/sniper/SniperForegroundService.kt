@@ -3,6 +3,7 @@ package tm.veloxpass.feature.sniper
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -10,6 +11,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
+import androidx.core.app.RemoteInput
 import androidx.core.content.ContextCompat
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -29,7 +31,10 @@ import tm.veloxpass.core.model.TaskStatusDomain
 import tm.veloxpass.core.model.TransportVertical
 import tm.veloxpass.core.model.VaultBankKind
 import tm.veloxpass.core.security.OtpCaptureBus
+import tm.veloxpass.core.security.OtpQuickReplyReceiver
 import tm.veloxpass.core.security.SecureVault
+import tm.veloxpass.core.security.StopAlarmReceiver
+import tm.veloxpass.core.security.TicketAlarmPlayer
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
@@ -127,6 +132,7 @@ class SniperForegroundService : Service() {
             timeoutSec: Long,
         ): String {
             SniperEventBus.setAwaitingOtp(taskId)
+            notifyOtpQuickReply(taskId, bank, maskedPhone)
             val code = runBlocking {
                 OtpCaptureBus.awaitBankOtp(taskId, bank, timeoutSec * 1000L)
             }
@@ -155,10 +161,18 @@ class SniperForegroundService : Service() {
 
         override fun onStatusChanged(taskId: Long, status: TaskStatusDomain) {
             SniperEventBus.emit(SniperLiveEvent.StatusChanged(taskId, status))
+            if (status == TaskStatusDomain.COMPLETED) {
+                TicketAlarmPlayer.startAlarm(this@SniperForegroundService, vault, isPurchase = true)
+                notifyUrgent(
+                    "Ticket Purchased!",
+                    "Task #$taskId completed payment — check Tickets tab.",
+                )
+            }
         }
 
         override fun onBookingLocked(taskId: Long, hold: BookingHoldDomain) {
             SniperEventBus.emit(SniperLiveEvent.BookingLocked(taskId, hold))
+            TicketAlarmPlayer.startAlarm(this@SniperForegroundService, vault, isPurchase = false)
             notifyUrgent(
                 "VeloxPass · #${hold.summary.serviceNumber}",
                 "${hold.summary.origin} → ${hold.summary.destination} (${hold.summary.unitLabel})",
@@ -191,14 +205,56 @@ class SniperForegroundService : Service() {
 
     private fun notifyUrgent(title: String, body: String) {
         val nm = getSystemService(NotificationManager::class.java) ?: return
+        val stopIntent = Intent(this, StopAlarmReceiver::class.java).apply {
+            action = TicketAlarmPlayer.ACTION_STOP_ALARM
+        }
+        val stopPi = PendingIntent.getBroadcast(
+            this,
+            9001,
+            stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
         val notif = NotificationCompat.Builder(this, CHANNEL_ALERTS)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle(title)
             .setContentText(body)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .addAction(android.R.drawable.ic_media_pause, "Stop Siren", stopPi)
             .setAutoCancel(true)
             .build()
         nm.notify(System.currentTimeMillis().toInt(), notif)
+    }
+
+    private fun notifyOtpQuickReply(taskId: Long, bank: VaultBankKind, maskedPhone: String?) {
+        val nm = getSystemService(NotificationManager::class.java) ?: return
+        val remoteInput = RemoteInput.Builder(OtpQuickReplyReceiver.KEY_OTP_INPUT)
+            .setLabel("3DS SMS Code")
+            .build()
+        val replyIntent = Intent(this, OtpQuickReplyReceiver::class.java).apply {
+            action = OtpQuickReplyReceiver.ACTION_QUICK_OTP
+            putExtra(OtpQuickReplyReceiver.EXTRA_TASK_ID, taskId)
+        }
+        val replyPi = PendingIntent.getBroadcast(
+            this,
+            (taskId + 8000L).toInt(),
+            replyIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+        )
+        val action = NotificationCompat.Action.Builder(
+            android.R.drawable.ic_dialog_email,
+            "Enter OTP",
+            replyPi,
+        ).addRemoteInput(remoteInput).build()
+
+        val notif = NotificationCompat.Builder(this, CHANNEL_ALERTS)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("3DS OTP · ${bank.name}")
+            .setContentText(maskedPhone?.let { "SMS sent to $it" } ?: "Enter bank OTP code")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .addAction(action)
+            .setAutoCancel(true)
+            .build()
+        nm.notify((taskId + 9100L).toInt(), notif)
     }
 
     private fun acquireWakeLock() {

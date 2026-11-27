@@ -162,4 +162,25 @@ object CyberIcons {
             }
         }
     }
+
+    val Stop: ImageVector by lazy {
+        cyberIcon("CyberStop") {
+            cyberStroke(fillAlpha = 0.16f) {
+                moveTo(8f, 3.5f); lineTo(16f, 3.5f); lineTo(20.5f, 8f); lineTo(20.5f, 16f)
+                lineTo(16f, 20.5f); lineTo(8f, 20.5f); lineTo(3.5f, 16f); lineTo(3.5f, 8f); close()
+            }
+            cyberStroke(fillAlpha = 0.4f) {
+                moveTo(9f, 9f); lineTo(15f, 9f); lineTo(15f, 15f); lineTo(9f, 15f); close()
+            }
+        }
+    }
+
+    val PulseWave: ImageVector by lazy {
+        cyberIcon("CyberPulseWave") {
+            cyberStroke(width = 1.9f) {
+                moveTo(2.5f, 12f); lineTo(6.5f, 12f); lineTo(9f, 6f)
+                lineTo(12.5f, 18f); lineTo(15.5f, 9f); lineTo(17.5f, 12f); lineTo(21.5f, 12f)
+            }
+        }
+    }
 }
