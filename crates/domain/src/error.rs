@@ -17,6 +17,12 @@ pub enum DomainError {
     #[error("Invalid or expired OTP code")]
     WrongOtp,
 
+    #[error("Image captcha required ({kind})")]
+    CaptchaRequired { kind: String },
+
+    #[error("Invalid image captcha solution")]
+    InvalidCaptcha,
+
     #[error("Rate limited (retry after {retry_after_sec:?}s)")]
     RateLimited { retry_after_sec: Option<u64> },
 

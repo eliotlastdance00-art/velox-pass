@@ -12,7 +12,7 @@ use velox_domain::model::ticket::{BookingHold, HoldSummary, PaymentOutcome};
 use velox_domain::model::transport::{AvailabilityQuery, TransportMode};
 use velox_domain::policy::trigger::{
     adaptive_poll_interval_ms, compute_midnight_release_ms, compute_trigger_wait_ms,
-    RAIL_RELEASE_ADVANCE_DAYS,
+    AIR_RELEASE_ADVANCE_DAYS, RAIL_RELEASE_ADVANCE_DAYS,
 };
 use velox_domain::ports::{
     CheckoutHostBridge, Clock, TaskEventSink, TaskRepository, TransportProvider,
@@ -103,7 +103,7 @@ impl SniperRunner {
         let provider = self.registry.provider(cfg.mode)?;
         let advance_days = match cfg.mode {
             TransportMode::Rail => RAIL_RELEASE_ADVANCE_DAYS,
-            TransportMode::Air => 30,
+            TransportMode::Air => AIR_RELEASE_ADVANCE_DAYS,
         };
         let release_ms = match cfg.trigger {
             TriggerMode::MidnightRelease { .. } => {

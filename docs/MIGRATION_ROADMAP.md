@@ -30,11 +30,12 @@ This roadmap guides the incremental, defect-free rebuild from `auto-bilet` into 
 - [x] Wrap railway HTTP calls into `RailwayProvider` implementing `TransportProvider` + `AuthProvider`.
 - [x] Verify parity against all existing `auto-bilet` unit tests & HTML/RSC fixtures.
 
-## Phase 4 — `crates/provider_aviation` (Turkmenistan Airlines / Howa Ýollary)
-- [ ] Inspect & document `turkmenistanairlines.tm` search, availability, booking hold, passport/PNR rules, and payment integration endpoints.
-- [ ] Build `Airports` registry (`ASB`, `KRW`, `MYP`, `TAZ`, `CRZ`, `LBZ`, international hubs).
-- [ ] Implement `AviationProvider` (`TransportProvider`) + `AirCriteria` (flight numbers, cabin class, direct-only, fare cap).
-- [ ] Add offline JSON/HTML parser tests and fake-backend sniper tests (`Air` booking + `Altyn Asyr` / `Senagat` checkout).
+## Phase 4 — `crates/provider_aviation` (Turkmenistan Airlines / Howa Ýollary — Domestic)
+- [x] Inspect & document `turkmenistanairlines.tm` search, availability, booking hold, passport/PNR rules, and payment integration endpoints (`docs/AVIATION_PROTOCOL.md`, `docs/aviation_recon_kv.json`).
+- [x] Build `Airports` registry (`ASB`, `KRW`, `MYP`, `TAZ`, `CRZ`, `LBZ`, `BKN` + `GetInternalPorts` merge).
+- [x] Implement `AviationProvider` (`TransportProvider` + `AuthProvider`), `CaptchaPrompt` port, and `AirCriteria` (flight numbers, cabin class, direct-only, baggage/refund flags, fare cap).
+- [x] Add offline JSON parser tests and fake-backend integration tests (`Air` domestic search, captcha prompt, booking hold, customer ticket history).
+- [ ] Add International Aviation support (`.tm` external + `.com` DRCT + `.tr` fallback) in follow-up issue.
 
 ## Phase 5 — Android Multi-Module UI (`:core:*` + `:feature:*`)
 - [ ] Build `:core:designsystem` (V-Pass dark cyber theme, Rail + Air icons, reusable badges/cards).

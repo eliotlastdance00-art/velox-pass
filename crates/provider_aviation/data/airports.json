@@ -1,0 +1,72 @@
+[
+  {
+    "code": "ASB",
+    "title_tk": "Aşgabat",
+    "title_ru": "Ашхабад",
+    "title_en": "Ashgabat",
+    "city_tk": "Aşgabat",
+    "city_ru": "Ашхабад",
+    "city_en": "Ashgabat",
+    "aliases": ["asgabat", "ashgabat", "ashkhabad", "ашхабад"]
+  },
+  {
+    "code": "KRW",
+    "title_tk": "Türkmenbaşy",
+    "title_ru": "Туркменбаши",
+    "title_en": "Turkmenbashi",
+    "city_tk": "Türkmenbaşy",
+    "city_ru": "Туркменбаши",
+    "city_en": "Turkmenbashi",
+    "aliases": ["turkmenbashi", "turkmenbasy", "krasnovodsk", "туркменбаши"]
+  },
+  {
+    "code": "TAZ",
+    "title_tk": "Daşoguz",
+    "title_ru": "Дашогуз",
+    "title_en": "Dashoguz",
+    "city_tk": "Daşoguz",
+    "city_ru": "Дашогуз",
+    "city_en": "Dashoguz",
+    "aliases": ["dashoguz", "dasoguz", "tashauz", "дашогуз"]
+  },
+  {
+    "code": "CRZ",
+    "title_tk": "Türkmenabat",
+    "title_ru": "Туркменабат",
+    "title_en": "Turkmenabat",
+    "city_tk": "Türkmenabat",
+    "city_ru": "Туркменабат",
+    "city_en": "Turkmenabat",
+    "aliases": ["turkmenabat", "chardzhou", "туркменабат"]
+  },
+  {
+    "code": "MYP",
+    "title_tk": "Mary",
+    "title_ru": "Мары",
+    "title_en": "Mary",
+    "city_tk": "Mary",
+    "city_ru": "Мары",
+    "city_en": "Mary",
+    "aliases": ["mary", "мары"]
+  },
+  {
+    "code": "LBZ",
+    "title_tk": "Kerki",
+    "title_ru": "Керки",
+    "title_en": "Kerki",
+    "city_tk": "Kerki",
+    "city_ru": "Керки",
+    "city_en": "Kerki",
+    "aliases": ["kerki", "kerkiçi", "керки"]
+  },
+  {
+    "code": "BKN",
+    "title_tk": "Balkanabat",
+    "title_ru": "Балканабат",
+    "title_en": "Balkanabat",
+    "city_tk": "Balkanabat",
+    "city_ru": "Балканабат",
+    "city_en": "Balkanabat",
+    "aliases": ["balkanabat", "nebitdag", "балканабат"]
+  }
+]

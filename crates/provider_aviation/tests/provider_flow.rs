@@ -1,0 +1,478 @@
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use base64::engine::general_purpose::STANDARD as BASE64;
+use base64::Engine;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
+use tokio::sync::Mutex;
+use velox_domain::error::DomainError;
+use velox_domain::model::offer::{AirCabinClass, AirCriteria, BookingCriteria};
+use velox_domain::model::passenger::{ContactInfo, Gender, IdentityType, PassengerInput, Tariff};
+use velox_domain::model::ticket::BankKind;
+use velox_domain::model::transport::{
+    AvailabilityQuery, Locale, LocationId, RouteQuery, TransportMode,
+};
+use velox_domain::ports::{CaptchaChallenge, CaptchaKind, CaptchaPrompt, TransportProvider};
+use velox_infra_http::HttpSessionPool;
+use velox_provider_aviation::{AviationConfig, AviationProvider};
+
+struct MockRequest {
+    method: String,
+    path: String,
+    headers: HashMap<String, String>,
+    body: String,
+}
+
+async fn read_http_request(stream: &mut tokio::net::TcpStream) -> Option<MockRequest> {
+    let mut buf = Vec::new();
+    let mut tmp = [0_u8; 4096];
+    let header_end;
+    loop {
+        let n = stream.read(&mut tmp).await.ok()?;
+        if n == 0 {
+            return None;
+        }
+        buf.extend_from_slice(&tmp[..n]);
+        if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+            header_end = pos + 4;
+            break;
+        }
+    }
+    let header_str = String::from_utf8_lossy(&buf[..header_end]);
+    let mut lines = header_str.split("\r\n");
+    let req_line = lines.next()?;
+    let mut parts = req_line.split_whitespace();
+    let method = parts.next()?.to_string();
+    let path = parts.next()?.to_string();
+    let mut headers = HashMap::new();
+    for line in lines {
+        if let Some((k, v)) = line.split_once(':') {
+            headers.insert(k.trim().to_lowercase(), v.trim().to_string());
+        }
+    }
+    let content_len = headers
+        .get("content-length")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(0);
+    while buf.len() < header_end + content_len {
+        let n = stream.read(&mut tmp).await.ok()?;
+        if n == 0 {
+            break;
+        }
+        buf.extend_from_slice(&tmp[..n]);
+    }
+    let body = String::from_utf8_lossy(&buf[header_end..header_end + content_len]).to_string();
+    Some(MockRequest {
+        method,
+        path,
+        headers,
+        body,
+    })
+}
+
+async fn write_http_response(stream: &mut tokio::net::TcpStream, status: u16, json_body: &str) {
+    let reason = match status {
+        200 => "OK",
+        401 => "Unauthorized",
+        429 => "Too Many Requests",
+        _ => "Error",
+    };
+    let resp = format!(
+        "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{json_body}",
+        json_body.len()
+    );
+    let _ = stream.write_all(resp.as_bytes()).await;
+}
+
+struct FixedCaptchaPrompt {
+    answer: String,
+    calls: AtomicUsize,
+}
+
+#[async_trait]
+impl CaptchaPrompt for FixedCaptchaPrompt {
+    async fn solve_captcha(
+        &self,
+        challenge: &CaptchaChallenge,
+        _locale: Locale,
+    ) -> Result<String, DomainError> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        assert_eq!(challenge.kind, CaptchaKind::Search);
+        assert!(!challenge.image_png_bytes.is_empty());
+        Ok(self.answer.clone())
+    }
+}
+
+fn sample_passengers() -> Vec<PassengerInput> {
+    vec![
+        PassengerInput {
+            name: "ALI".into(),
+            surname: "WELIYEW".into(),
+            dob: "1994-05-10".into(),
+            gender: Gender::Male,
+            tariff: Tariff::Adult,
+            identity_type: IdentityType::Passport,
+            identity_prefix: "I-AS".into(),
+            identity_number: "123456".into(),
+            nationality: None,
+            passport_expiry: None,
+        },
+        PassengerInput {
+            name: "AYNA".into(),
+            surname: "WELIYEWA".into(),
+            dob: "2024-01-15".into(),
+            gender: Gender::Female,
+            tariff: Tariff::Child,
+            identity_type: IdentityType::BirthCertificate,
+            identity_prefix: "I-AS".into(),
+            identity_number: "654321".into(),
+            nationality: None,
+            passport_expiry: None,
+        },
+    ]
+}
+
+#[tokio::test]
+async fn domestic_search_captcha_hold_and_ticket_history_work_against_mock_tm() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let captured_booking = Arc::new(Mutex::new(Option::<serde_json::Value>::None));
+    let captured_booking_srv = captured_booking.clone();
+    let search_hits = Arc::new(AtomicUsize::new(0));
+    let search_hits_srv = search_hits.clone();
+
+    tokio::spawn(async move {
+        let png_b64 = BASE64.encode([0x89_u8, 0x50, 0x4E, 0x47]);
+        loop {
+            let Ok((mut stream, _)) = listener.accept().await else {
+                break;
+            };
+            let captured_booking_srv = captured_booking_srv.clone();
+            let search_hits_srv = search_hits_srv.clone();
+            let png_b64 = png_b64.clone();
+            tokio::spawn(async move {
+                let Some(req) = read_http_request(&mut stream).await else {
+                    return;
+                };
+                match (req.method.as_str(), req.path.as_str()) {
+                    ("POST", "/api/v1/auth/login") => {
+                        let v: serde_json::Value = serde_json::from_str(&req.body).unwrap();
+                        assert_eq!(v["login"], "android");
+                        assert_eq!(v["password"], "HayG](bk3%6,rEdA");
+                        write_http_response(&mut stream, 200, r#"{"token":"api-tok-1"}"#).await;
+                    }
+                    ("POST", "/api/v1/GetAirAvailability") => {
+                        assert_eq!(
+                            req.headers.get("authorization").map(String::as_str),
+                            Some("Bearer api-tok-1")
+                        );
+                        assert!(req
+                            .headers
+                            .get("user-agent")
+                            .is_some_and(|u| u.starts_with("Android/14;")));
+                        // Guest search must NOT attach customer token when none logged in.
+                        let hit = search_hits_srv.fetch_add(1, Ordering::SeqCst);
+                        let v: serde_json::Value = serde_json::from_str(&req.body).unwrap();
+                        assert_eq!(v["typeFlight"], "1");
+                        assert_eq!(v["departDate"], "12/05/2026");
+                        if hit == 0 {
+                            write_http_response(
+                                &mut stream,
+                                200,
+                                r#"{"data":{"isCaptcha":true,"needConfirm":false,"searchKey":""}}"#,
+                            )
+                            .await;
+                        } else {
+                            assert_eq!(v["key"], "cap-key-1");
+                            assert_eq!(v["captcha_api"], "7391");
+                            write_http_response(
+                                &mut stream,
+                                200,
+                                r#"{
+                                  "data":{
+                                    "isCaptcha":false,
+                                    "needConfirm":false,
+                                    "searchKey":"SK-DOM-1",
+                                    "result":{
+                                      "depart":{
+                                        "selectedDate":[{
+                                          "searchId":101,
+                                          "connectedFlight":[{
+                                            "depDate1_formatted":"05/12/2026",
+                                            "arrivDate_formatted":"05/12/2026",
+                                            "depTime_formatted":"06:20",
+                                            "arrivTime_formatted":"07:20",
+                                            "flightDepartPort_formatted":{"portcode":"ASB","portname":"Aşgabat","cityname":"Aşgabat","countryname":"TM"},
+                                            "flightArrPort_formatted":{"portcode":"KRW","portname":"Türkmenbaşy","cityname":"Türkmenbaşy","countryname":"TM"},
+                                            "duration_formatted":"01:00",
+                                            "flighSegDetails":{"flightNumber":"T5-241","distance":520},
+                                            "seat":6,
+                                            "BookingClassList":[{
+                                              "bookingClassId":555,
+                                              "cabin":"Economy",
+                                              "seat":6,
+                                              "pricingInfo":{
+                                                "totalAmount":{"currency":{"code":"TMT"},"value":256.0},
+                                                "ADLT":{"adultTotFareAmtVal":256.0},
+                                                "CHLD":{"childTotFareAmtVal":128.0},
+                                                "INFT":{"infantTotFareAmtVal":0.0}
+                                              },
+                                              "fareBaggageAllowance":{"maxAllowedWeight":{"weight":20,"unitOfMeasureCode":"KG"}}
+                                            }]
+                                          }]
+                                        }]
+                                      }
+                                    }
+                                  }
+                                }"#,
+                            )
+                            .await;
+                        }
+                    }
+                    ("GET", "/api/v1/captcha/finding") => {
+                        let body = format!(
+                            r#"{{"key":"cap-key-1","img":"data:image/png;base64,{png_b64}"}}"#
+                        );
+                        write_http_response(&mut stream, 200, &body).await;
+                    }
+                    ("POST", "/api/v1/GetAirAvailabilityForMonth") => {
+                        assert!(req.body.contains("name=\"departPort\"\r\n\r\nASB"));
+                        assert!(req
+                            .body
+                            .contains("name=\"departMonthDate\"\r\n\r\n12/01/2026"));
+                        write_http_response(
+                            &mut stream,
+                            200,
+                            r#"{"data":{"result":{"depart":{"availabledDate":{"05/12/2026":{"price":256,"seat":6}}}}}}"#,
+                        )
+                        .await;
+                    }
+                    ("GET", "/api/v1/GetBanks") => {
+                        write_http_response(
+                            &mut stream,
+                            200,
+                            r#"{"data":[{"code":"halkbank","image":"","available":true,"title_":"Altyn Asyr"}]}"#,
+                        )
+                        .await;
+                    }
+                    ("GET", "/api/v1/getCountries") => {
+                        write_http_response(
+                            &mut stream,
+                            200,
+                            r#"{"data":[{"id":216,"name":"Turkmenistan","dial_code":"+993"}]}"#,
+                        )
+                        .await;
+                    }
+                    ("POST", "/api/v1/customers/auth/login") => {
+                        write_http_response(&mut stream, 200, r#"{"token":"cust-tok-9"}"#).await;
+                    }
+                    ("POST", "/api/v1/CreateBooking") => {
+                        assert_eq!(
+                            req.headers
+                                .get("x-customer-authorization")
+                                .map(String::as_str),
+                            Some("Bearer cust-tok-9")
+                        );
+                        let v: serde_json::Value = serde_json::from_str(&req.body).unwrap();
+                        *captured_booking_srv.lock().await = Some(v);
+                        write_http_response(
+                            &mut stream,
+                            200,
+                            r#"{"data":{"message":"ok","checkoutUrl":"https://mpi.gov.tm/pay?mdOrder=air-md-77"}}"#,
+                        )
+                        .await;
+                    }
+                    ("POST", "/api/v1/customers/booking/list") => {
+                        write_http_response(
+                            &mut stream,
+                            200,
+                            r#"{"data":[{"PNRNumber":"PNR777","bookingCode":"BC777","trip":"ow","departure_airport":"ASB","departure_date":"05/12/2026","departure_time":"06:20","departure_ticket_type":"T5-241","arrival_airport":"KRW","arrival_date":"05/12/2026","arrival_time":"07:20","booking_total":256.0,"currency":"TMT","payment_status":"paid","booking_status":"booked"}]}"#,
+                        )
+                        .await;
+                    }
+                    _ => write_http_response(&mut stream, 404, r#"{"message":"not found"}"#).await,
+                }
+            });
+        }
+    });
+
+    let pool = Arc::new(HttpSessionPool::new().unwrap());
+    let prompt = Arc::new(FixedCaptchaPrompt {
+        answer: "7391".into(),
+        calls: AtomicUsize::new(0),
+    });
+    let cfg = AviationConfig {
+        base_url: format!("http://{addr}"),
+        ..Default::default()
+    };
+    let provider = AviationProvider::new(cfg, pool, Some(prompt.clone()));
+
+    // 1. Schedule radar via GetAirAvailabilityForMonth
+    let schedules = provider
+        .search_schedules(
+            &RouteQuery {
+                mode: TransportMode::Air,
+                origin: LocationId::new("ASB"),
+                destination: LocationId::new("KRW"),
+                departure_date: "2026-12-05".into(),
+                return_date: None,
+            },
+            Locale::Tk,
+        )
+        .await
+        .unwrap();
+    assert_eq!(schedules.len(), 1);
+    assert_eq!(
+        schedules[0].summary_note.as_deref(),
+        Some("256 TMT · 6 seats")
+    );
+
+    // 2. Guest flight search triggers CaptchaPrompt once & resolves T5-241
+    let offers = provider
+        .search_availability(
+            &AvailabilityQuery {
+                mode: TransportMode::Air,
+                origin: LocationId::new("ASB"),
+                destination: LocationId::new("KRW"),
+                travel_date: "2026-12-05".into(),
+                return_date: None,
+                adult_count: 1,
+                child_count: 1,
+            },
+            Locale::Tk,
+        )
+        .await
+        .unwrap();
+    assert_eq!(prompt.calls.load(Ordering::SeqCst), 1);
+    assert_eq!(offers.len(), 1);
+    assert_eq!(offers[0].service_number, "T5-241");
+    assert_eq!(offers[0].departure_time, "06:20");
+    assert_eq!(offers[0].min_price_dirham, 25_600);
+
+    // 3. Evaluate offer (1 adult + 1 <5yo infant = 25,600 dirham)
+    let criteria = BookingCriteria::Air(AirCriteria {
+        allowed_flight_numbers: vec!["T5-241".into()],
+        cabin_priority: vec![AirCabinClass::Economy],
+        direct_only: true,
+        require_baggage: true,
+        refundable_only: false,
+        preferred_bank: Some(BankKind::AltynAsyr),
+    });
+    let pax = sample_passengers();
+    let est = provider
+        .evaluate_offer(&offers[0], &criteria, &pax, Locale::Tk)
+        .await
+        .unwrap();
+    assert_eq!(est, Some(25_600));
+
+    // 4. Customer login + CreateBooking hold
+    let cust_tok = provider
+        .login_customer("63123456", "secret123", Locale::Tk)
+        .await
+        .unwrap();
+    assert_eq!(cust_tok, "cust-tok-9");
+
+    let hold = provider
+        .create_booking_hold(
+            &offers[0],
+            &criteria,
+            &pax,
+            &ContactInfo {
+                phone_digits: "63123456".into(),
+                email: "ali@example.tm".into(),
+            },
+            Locale::Tk,
+        )
+        .await
+        .unwrap();
+    assert_eq!(hold.md_order.as_deref(), Some("air-md-77"));
+    assert_eq!(hold.total_dirham, 25_600);
+    assert_eq!(hold.bank, BankKind::AltynAsyr);
+
+    let sent = captured_booking.lock().await.clone().unwrap();
+    assert_eq!(sent["searchKey"], "SK-DOM-1");
+    assert_eq!(sent["bookingClassId"], 555);
+    assert_eq!(sent["paymentType"], "halkbank");
+    assert_eq!(sent["adultcitizenid1"], 216);
+    assert_eq!(sent["infantname1"], "AYNA");
+
+    // 5. List customer tickets
+    let tickets = provider.list_tickets(Locale::Tk).await.unwrap();
+    assert_eq!(tickets.len(), 1);
+    assert_eq!(tickets[0].booking_reference, "PNR777");
+    assert_eq!(tickets[0].total_dirham, 25_600);
+}
+
+#[tokio::test]
+async fn reject_captcha_prompt_fails_fast_with_captcha_required() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let png_b64 = BASE64.encode([0x89_u8, 0x50, 0x4E, 0x47]);
+
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut stream, _)) = listener.accept().await else {
+                break;
+            };
+            let png_b64 = png_b64.clone();
+            tokio::spawn(async move {
+                let Some(req) = read_http_request(&mut stream).await else {
+                    return;
+                };
+                match (req.method.as_str(), req.path.as_str()) {
+                    ("POST", "/api/v1/auth/login") => {
+                        write_http_response(&mut stream, 200, r#"{"token":"api-tok-1"}"#).await;
+                    }
+                    ("POST", "/api/v1/GetAirAvailability") => {
+                        write_http_response(
+                            &mut stream,
+                            200,
+                            r#"{"data":{"isCaptcha":true,"searchKey":""}}"#,
+                        )
+                        .await;
+                    }
+                    ("GET", "/api/v1/captcha/finding") => {
+                        let body =
+                            format!(r#"{{"key":"cap-k","img":"data:image/png;base64,{png_b64}"}}"#);
+                        write_http_response(&mut stream, 200, &body).await;
+                    }
+                    _ => write_http_response(&mut stream, 404, "{}").await,
+                }
+            });
+        }
+    });
+
+    let pool = Arc::new(HttpSessionPool::new().unwrap());
+    let cfg = AviationConfig {
+        base_url: format!("http://{addr}"),
+        ..Default::default()
+    };
+    let provider = AviationProvider::new(cfg, pool, None);
+    let err = provider
+        .search_availability(
+            &AvailabilityQuery {
+                mode: TransportMode::Air,
+                origin: LocationId::new("ASB"),
+                destination: LocationId::new("MYP"),
+                travel_date: "2026-12-05".into(),
+                return_date: None,
+                adult_count: 1,
+                child_count: 0,
+            },
+            Locale::Tk,
+        )
+        .await
+        .unwrap_err();
+
+    assert_eq!(
+        err,
+        DomainError::CaptchaRequired {
+            kind: "search".into()
+        }
+    );
+}

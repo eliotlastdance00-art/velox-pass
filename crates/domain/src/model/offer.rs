@@ -145,6 +145,8 @@ pub struct AirCriteria {
     pub direct_only: bool,
     pub require_baggage: bool,
     pub refundable_only: bool,
+    #[serde(default)]
+    pub preferred_bank: Option<crate::model::ticket::BankKind>,
 }
 
 #[cfg(test)]
