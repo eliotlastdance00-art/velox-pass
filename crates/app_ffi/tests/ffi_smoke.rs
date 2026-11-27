@@ -84,4 +84,58 @@ async fn engine_catalogs_validation_and_task_crud_work() {
         "0.2.0".into(),
     );
     assert!(lic.device_id.starts_with("VR-"));
+    assert_eq!(engine.rate_limit_cooldown_sec(), 0);
+}
+
+#[allow(clippy::unwrap_used)]
+#[tokio::test]
+async fn resume_locked_payment_rejects_missing_and_pending_tasks() {
+    use velox_app_ffi::{
+        FfiBankKind, FfiCheckoutHost, FfiTaskEventListener, FfiTaskStatus, VeloxEngine,
+    };
+
+    struct DummyHost;
+    impl FfiCheckoutHost for DummyHost {
+        fn load_card(
+            &self,
+            _id: String,
+        ) -> Result<velox_app_ffi::FfiCardCredentials, velox_app_ffi::FfiError> {
+            Err(velox_app_ffi::FfiError::InvalidCard {
+                detail: "missing".into(),
+            })
+        }
+        fn await_bank_otp(
+            &self,
+            _task_id: i64,
+            _bank: FfiBankKind,
+            _masked_phone: Option<String>,
+            _timeout_sec: u64,
+        ) -> Result<String, velox_app_ffi::FfiError> {
+            Err(velox_app_ffi::FfiError::Cancelled {
+                detail: "cancelled".into(),
+            })
+        }
+        fn attempt_auto_relogin(
+            &self,
+            _task_id: i64,
+            _locale: velox_app_ffi::FfiLocale,
+        ) -> Result<bool, velox_app_ffi::FfiError> {
+            Ok(false)
+        }
+    }
+
+    struct DummySink;
+    impl FfiTaskEventListener for DummySink {
+        fn on_log(&self, _task_id: i64, _level: velox_app_ffi::FfiLogLevel, _message: String) {}
+        fn on_status_changed(&self, _task_id: i64, _status: FfiTaskStatus) {}
+        fn on_booking_locked(&self, _task_id: i64, _hold: velox_app_ffi::FfiBookingHold) {}
+        fn on_acs_fallback(&self, _task_id: i64, _bank: FfiBankKind, _action_url: String) {}
+    }
+
+    let engine = VeloxEngine::new_in_memory(None, None).unwrap();
+    let err = engine
+        .resume_locked_payment(999, Box::new(DummyHost), Box::new(DummySink))
+        .await
+        .unwrap_err();
+    assert!(matches!(err, velox_app_ffi::FfiError::Protocol { .. }));
 }

@@ -6,21 +6,19 @@ use chrono::{Datelike, NaiveDate};
 use tokio::sync::Mutex as AsyncMutex;
 use url::Url;
 use velox_domain::error::DomainError;
-use velox_domain::model::offer::{AirCabinClass, BookingCriteria, OfferDetails, TripOffer};
+use velox_domain::model::offer::{BookingCriteria, OfferDetails, TripOffer};
 use velox_domain::model::passenger::{ContactInfo, PassengerInput};
 use velox_domain::model::ticket::{BankKind, BookingHold, HoldSummary, TicketPass};
 use velox_domain::model::transport::{
     AvailabilityQuery, Locale, RouteQuery, ScheduleEntry, TransportMode,
 };
-use velox_domain::policy::trigger::ASHGABAT_OFFSET_SECS;
 use velox_domain::policy::validation::normalize_turkmen_phone;
 use velox_domain::ports::{AuthProvider, CaptchaPrompt, TransportProvider};
 use velox_infra_http::HttpSessionPool;
 
-use crate::airports::AirportCatalog;
 use crate::booking_mapper::{
     build_create_booking_json, iso_to_mm_dd_yyyy, resolve_payment_type_code,
-    split_passenger_tariffs, wire_date_to_iso,
+    split_passenger_tariffs,
 };
 use crate::config::AviationConfig;
 use crate::models::{
@@ -29,6 +27,10 @@ use crate::models::{
 };
 use crate::offer_mapper::{
     calculate_total_dirham, history_row_to_ticket_pass, select_matching_cabin, ticket_item_to_offer,
+};
+use crate::provider_helpers::{
+    current_ashgabat_date, evaluate_uncached_air_offer, map_available_dates_to_schedules,
+    resolve_domestic_port,
 };
 use crate::tm_client::TmClient;
 
@@ -86,27 +88,6 @@ impl AviationProvider {
         self.client.set_customer_token(token);
     }
 
-    fn resolve_domestic_port(raw: &str) -> Result<String, DomainError> {
-        let catalog = AirportCatalog::global();
-        if let Some(a) = catalog.find_by_name_or_code(raw) {
-            return Ok(a.code.clone());
-        }
-        let upper = raw.trim().to_uppercase();
-        if upper.len() == 3 && upper.chars().all(|c| c.is_ascii_alphabetic()) {
-            return Err(DomainError::InvalidForm(format!(
-                "airport '{upper}' is not a supported domestic port"
-            )));
-        }
-        Err(DomainError::InvalidForm(format!(
-            "unknown domestic airport: {raw}"
-        )))
-    }
-
-    fn current_ashgabat_date() -> NaiveDate {
-        let now = chrono::Utc::now() + chrono::TimeDelta::seconds(ASHGABAT_OFFSET_SECS as i64);
-        now.date_naive()
-    }
-
     async fn resolve_tm_country_id(&self, locale: Locale) -> i64 {
         if let Some(cached) = *self.tm_country_id.lock().await {
             return cached;
@@ -159,8 +140,8 @@ impl TransportProvider for AviationProvider {
         query: &RouteQuery,
         locale: Locale,
     ) -> Result<Vec<ScheduleEntry>, DomainError> {
-        let origin_code = Self::resolve_domestic_port(&query.origin.0)?;
-        let dest_code = Self::resolve_domestic_port(&query.destination.0)?;
+        let origin_code = resolve_domestic_port(&query.origin.0)?;
+        let dest_code = resolve_domestic_port(&query.destination.0)?;
 
         let dep_date = NaiveDate::parse_from_str(query.departure_date.trim(), "%Y-%m-%d")
             .map_err(|_| DomainError::InvalidForm("invalid departure_date".into()))?;
@@ -186,47 +167,12 @@ impl TransportProvider for AviationProvider {
         };
 
         let map = self.client.fetch_available_dates(form, locale).await?;
-        let catalog = AirportCatalog::global();
-        let origin_label = catalog
-            .find_by_code(&origin_code)
-            .map(|a| a.localized_title(locale).to_string())
-            .unwrap_or_else(|| origin_code.clone());
-        let dest_label = catalog
-            .find_by_code(&dest_code)
-            .map(|a| a.localized_title(locale).to_string())
-            .unwrap_or_else(|| dest_code.clone());
-
-        let mut entries: Vec<(String, ScheduleEntry)> = map
-            .into_iter()
-            .filter_map(|(date_str, info)| {
-                let iso = wire_date_to_iso(&date_str).unwrap_or(date_str);
-                let seats = info.seat.unwrap_or(0);
-                if seats <= 0 {
-                    return None;
-                }
-                let price_note = info
-                    .price
-                    .map(|p| format!("{p:.0} TMT · {seats} seats"))
-                    .unwrap_or_else(|| format!("{seats} seats"));
-                Some((
-                    iso.clone(),
-                    ScheduleEntry {
-                        mode: TransportMode::Air,
-                        service_number: format!("{origin_code}→{dest_code}"),
-                        origin_label: origin_label.clone(),
-                        destination_label: dest_label.clone(),
-                        departure_time: iso.clone(),
-                        arrival_time: String::new(),
-                        duration_label: String::new(),
-                        operating_days: vec![iso],
-                        summary_note: Some(price_note),
-                    },
-                ))
-            })
-            .collect();
-
-        entries.sort_by(|a, b| a.0.cmp(&b.0));
-        Ok(entries.into_iter().map(|(_, e)| e).collect())
+        Ok(map_available_dates_to_schedules(
+            map,
+            &origin_code,
+            &dest_code,
+            locale,
+        ))
     }
 
     async fn search_availability(
@@ -234,8 +180,8 @@ impl TransportProvider for AviationProvider {
         query: &AvailabilityQuery,
         locale: Locale,
     ) -> Result<Vec<TripOffer>, DomainError> {
-        let origin_code = Self::resolve_domestic_port(&query.origin.0)?;
-        let dest_code = Self::resolve_domestic_port(&query.destination.0)?;
+        let origin_code = resolve_domestic_port(&query.origin.0)?;
+        let dest_code = resolve_domestic_port(&query.destination.0)?;
         let depart_date = iso_to_mm_dd_yyyy(&query.travel_date)?;
         let arrival_date = match &query.return_date {
             Some(rt) if !rt.trim().is_empty() => Some(iso_to_mm_dd_yyyy(rt)?),
@@ -308,7 +254,7 @@ impl TransportProvider for AviationProvider {
             return Ok(None);
         }
 
-        let today = Self::current_ashgabat_date();
+        let today = current_ashgabat_date();
         let split = split_passenger_tariffs(passengers, today)?;
         let seated = split.seated_count();
 
@@ -320,32 +266,7 @@ impl TransportProvider for AviationProvider {
             return Ok(Some(calculate_total_dirham(bc, &split)));
         }
 
-        let ordered_priorities = if ac.cabin_priority.is_empty() {
-            vec![
-                AirCabinClass::Economy,
-                AirCabinClass::Comfort,
-                AirCabinClass::Business,
-            ]
-        } else {
-            ac.cabin_priority.clone()
-        };
-
-        for wanted in ordered_priorities {
-            if let Some(c) = air
-                .cabins
-                .iter()
-                .filter(|c| {
-                    c.cabin == wanted
-                        && c.seats_left >= seated.max(1)
-                        && (!ac.require_baggage || c.baggage_kg > 0)
-                        && (!ac.refundable_only || c.refundable)
-                })
-                .min_by_key(|c| c.price_dirham)
-            {
-                return Ok(Some(c.price_dirham * (seated as u64)));
-            }
-        }
-        Ok(None)
+        Ok(evaluate_uncached_air_offer(air, ac, seated))
     }
 
     async fn create_booking_hold(
@@ -375,7 +296,7 @@ impl TransportProvider for AviationProvider {
             .cloned()
             .ok_or(DomainError::InventoryTaken)?;
 
-        let today = Self::current_ashgabat_date();
+        let today = current_ashgabat_date();
         let split = split_passenger_tariffs(passengers, today)?;
         let seated = split.seated_count();
 

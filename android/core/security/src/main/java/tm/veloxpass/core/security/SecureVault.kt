@@ -9,7 +9,6 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import tm.veloxpass.core.model.AlarmSoundPreset
 import tm.veloxpass.core.model.AppLanguage
-import tm.veloxpass.core.model.DepartureReminderRecord
 import tm.veloxpass.core.model.PassengerDraft
 import tm.veloxpass.core.model.RecentRouteRecord
 import tm.veloxpass.core.model.SavedCardProfile
@@ -91,10 +90,6 @@ class SecureVault @Inject constructor(
     fun setAlarmPreset(preset: AlarmSoundPreset) =
         prefs.edit().putString(KEY_ALARM_PRESET, preset.id).apply()
 
-    fun isDepartureReminderEnabled(): Boolean = prefs.getBoolean(KEY_DEPARTURE_REMINDER, true)
-    fun setDepartureReminderEnabled(enabled: Boolean) =
-        prefs.edit().putBoolean(KEY_DEPARTURE_REMINDER, enabled).apply()
-
     fun getCards(): List<SavedCardProfile> {
         val raw = prefs.getString(KEY_CARDS, null) ?: return emptyList()
         return runCatching { json.decodeFromString<List<SavedCardProfile>>(raw) }
@@ -150,16 +145,6 @@ class SecureVault @Inject constructor(
         prefs.edit().putString(KEY_RECENT_ROUTES, json.encodeToString(updated)).apply()
     }
 
-    fun getDepartureReminders(): List<DepartureReminderRecord> {
-        val raw = prefs.getString(KEY_DEPARTURE_LIST, null) ?: return emptyList()
-        return runCatching { json.decodeFromString<List<DepartureReminderRecord>>(raw) }
-            .getOrDefault(emptyList())
-    }
-
-    fun saveDepartureReminders(list: List<DepartureReminderRecord>) {
-        prefs.edit().putString(KEY_DEPARTURE_LIST, json.encodeToString(list)).apply()
-    }
-
     private companion object {
         const val PREFS_NAME = "velox_secure_vault"
         const val FALLBACK_PREFS_NAME = "velox_vault_fallback"
@@ -172,10 +157,8 @@ class SecureVault @Inject constructor(
         const val KEY_BIOMETRIC_CARDS = "biometric_cards"
         const val KEY_GHOST_CLOAK = "ghost_cloak"
         const val KEY_ALARM_PRESET = "alarm_preset"
-        const val KEY_DEPARTURE_REMINDER = "departure_reminder"
         const val KEY_CARDS = "cards_json"
         const val KEY_PASSENGERS = "passengers_json"
         const val KEY_RECENT_ROUTES = "recent_routes_json"
-        const val KEY_DEPARTURE_LIST = "departure_reminders_json"
     }
 }

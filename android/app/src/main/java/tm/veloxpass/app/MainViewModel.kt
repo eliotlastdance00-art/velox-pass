@@ -13,11 +13,11 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import tm.veloxpass.core.data.VeloxRepository
 import tm.veloxpass.core.model.AppLanguage
+import tm.veloxpass.core.model.BookingHoldDomain
 import tm.veloxpass.core.model.CaptchaPromptRequest
 import tm.veloxpass.core.model.LicenseStatusKind
 import tm.veloxpass.core.model.LicenseUiState
 import tm.veloxpass.core.model.SchedulePrefill
-import uniffi.velox_app_ffi.FfiBookingHold
 import javax.inject.Inject
 
 @HiltViewModel
@@ -38,8 +38,8 @@ class MainViewModel @Inject constructor(
     private val _pendingPrefill = MutableStateFlow<SchedulePrefill?>(null)
     val pendingPrefill: StateFlow<SchedulePrefill?> = _pendingPrefill.asStateFlow()
 
-    private val _activeHold = MutableStateFlow<FfiBookingHold?>(null)
-    val activeHold: StateFlow<FfiBookingHold?> = _activeHold.asStateFlow()
+    private val _activeHold = MutableStateFlow<BookingHoldDomain?>(null)
+    val activeHold: StateFlow<BookingHoldDomain?> = _activeHold.asStateFlow()
 
     init {
         refreshStartup()
@@ -53,7 +53,8 @@ class MainViewModel @Inject constructor(
 
     fun refreshStartup() {
         viewModelScope.launch {
-            val state = repo.refreshLicenseRemote().getOrDefault(repo.initEngine())
+            val local = repo.initEngineAsync()
+            val state = repo.refreshLicenseRemote().getOrDefault(local)
             if (state.status == LicenseStatusKind.ACTIVE) {
                 repo.refreshAllSessions()
             }
@@ -71,7 +72,7 @@ class MainViewModel @Inject constructor(
         _pendingPrefill.value = prefill
     }
 
-    fun setActiveHold(hold: FfiBookingHold?) {
+    fun setActiveHold(hold: BookingHoldDomain?) {
         _activeHold.value = hold
     }
 

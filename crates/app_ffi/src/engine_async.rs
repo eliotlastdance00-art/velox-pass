@@ -237,6 +237,14 @@ impl VeloxEngine {
         listener: Box<dyn FfiTaskEventListener>,
     ) -> Result<FfiTaskOutcome, FfiError> {
         self.license.ensure_licensed()?;
+        let task_locale = self
+            .storage
+            .get_task(task_id)
+            .await
+            .ok()
+            .flatten()
+            .map(|t| t.config.locale)
+            .unwrap_or(Locale::En);
         let token = CancellationToken::new();
         {
             self.active_cancels.lock().insert(task_id, token.clone());
@@ -250,7 +258,35 @@ impl VeloxEngine {
             .run_task(task_id, host_adapter, sink, token)
             .await;
         self.active_cancels.lock().remove(&task_id);
-        result.map(Into::into).map_err(Into::into)
+        result
+            .map(Into::into)
+            .map_err(|e| FfiError::from_domain(e, task_locale))
+    }
+
+    pub async fn resume_locked_payment(
+        &self,
+        task_id: i64,
+        host: Box<dyn FfiCheckoutHost>,
+        listener: Box<dyn FfiTaskEventListener>,
+    ) -> Result<FfiTaskOutcome, FfiError> {
+        self.license.ensure_licensed()?;
+        let task_locale = self
+            .storage
+            .get_task(task_id)
+            .await
+            .ok()
+            .flatten()
+            .map(|t| t.config.locale)
+            .unwrap_or(Locale::En);
+        let host_adapter: Arc<dyn CheckoutHostBridge> =
+            Arc::new(CheckoutHostAdapter::new(Arc::from(host)));
+        let sink: Arc<dyn TaskEventSink> = Arc::new(ListenerBridge::new(Arc::from(listener)));
+
+        self.runner
+            .resume_locked_payment(task_id, host_adapter, sink)
+            .await
+            .map(Into::into)
+            .map_err(|e| FfiError::from_domain(e, task_locale))
     }
 
     pub async fn list_tickets(

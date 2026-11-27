@@ -64,6 +64,7 @@ pub fn get_airports() -> Vec<FfiAirport> {
 pub struct VeloxEngine {
     pub(crate) storage: Arc<SqliteTaskRepository>,
     pub(crate) rail_pool: Arc<HttpSessionPool>,
+    pub(crate) air_pool: Arc<HttpSessionPool>,
     pub(crate) railway: Arc<RailwayProvider>,
     pub(crate) aviation: Arc<AviationProvider>,
     pub(crate) registry: Arc<ProviderRegistry>,
@@ -148,6 +149,7 @@ impl VeloxEngine {
         Ok(Arc::new(Self {
             storage,
             rail_pool,
+            air_pool,
             railway,
             aviation,
             registry,
@@ -214,7 +216,10 @@ impl VeloxEngine {
     }
 
     pub fn rate_limit_cooldown_sec(&self) -> u64 {
-        self.rail_pool.governor().cooldown_remaining_sec()
+        self.rail_pool
+            .governor()
+            .cooldown_remaining_sec()
+            .max(self.air_pool.governor().cooldown_remaining_sec())
     }
 
     pub fn server_clock_offset_ms(&self) -> i64 {

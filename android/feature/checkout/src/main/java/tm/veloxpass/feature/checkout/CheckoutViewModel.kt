@@ -12,23 +12,21 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import tm.veloxpass.core.data.VeloxRepository
 import tm.veloxpass.core.data.classifyFfiError
-import tm.veloxpass.core.data.toDomain
-import tm.veloxpass.core.data.toFfiCredentials
-import tm.veloxpass.core.data.toVault
+import tm.veloxpass.core.model.AcsChallengeDomain
+import tm.veloxpass.core.model.BookingHoldDomain
+import tm.veloxpass.core.model.PaymentOutcomeDomain
 import tm.veloxpass.core.model.SavedCardProfile
 import tm.veloxpass.core.security.OtpCaptureBus
 import tm.veloxpass.core.security.SecureVault
-import uniffi.velox_app_ffi.FfiAcsChallenge
-import uniffi.velox_app_ffi.FfiBookingHold
-import uniffi.velox_app_ffi.FfiPaymentOutcome
 import javax.inject.Inject
 
 data class CheckoutUiState(
-    val hold: FfiBookingHold? = null,
+    val hold: BookingHoldDomain? = null,
     val cards: List<SavedCardProfile> = emptyList(),
     val selectedCardId: String = "",
     val cvcOverride: String = "",
-    val acsChallenge: FfiAcsChallenge? = null,
+    val biometricRequired: Boolean = true,
+    val acsChallenge: AcsChallengeDomain? = null,
     val otpCode: String = "",
     val remainingSecs: Long? = null,
     val fallbackUrl: String? = null,
@@ -48,24 +46,29 @@ class CheckoutViewModel @Inject constructor(
 
     private var smsJob: Job? = null
 
-    fun attachHold(hold: FfiBookingHold) {
+    fun attachHold(hold: BookingHoldDomain) {
         val cards = vault.getCards()
-        val matching = cards.firstOrNull { it.bank == hold.bank.toVault() } ?: cards.firstOrNull()
+        val matching = cards.firstOrNull { it.bank == hold.bank } ?: cards.firstOrNull()
         _uiState.value = CheckoutUiState(
             hold = hold,
             cards = cards,
             selectedCardId = matching?.id.orEmpty(),
             cvcOverride = matching?.cvc.orEmpty(),
+            biometricRequired = vault.isBiometricRequiredForCards(),
         )
-        val mdOrder = hold.mdOrder
-        if (!mdOrder.isNullOrBlank()) {
-            viewModelScope.launch {
-                repo.getPaymentSessionInfo(hold.bank, mdOrder).onSuccess { info ->
-                    if (info.isPaid) {
-                        _uiState.update { it.copy(completed = true) }
-                    } else {
-                        _uiState.update { it.copy(remainingSecs = info.remainingSecs) }
-                    }
+        refreshPaymentStatus()
+    }
+
+    fun refreshPaymentStatus() {
+        val hold = _uiState.value.hold ?: return
+        val mdOrder = hold.mdOrder ?: return
+        if (mdOrder.isBlank()) return
+        viewModelScope.launch {
+            repo.getPaymentSessionInfo(hold.bank, mdOrder).onSuccess { info ->
+                if (info.isPaid) {
+                    _uiState.update { it.copy(completed = true, fallbackUrl = null) }
+                } else {
+                    _uiState.update { it.copy(remainingSecs = info.remainingSecs) }
                 }
             }
         }
@@ -90,12 +93,16 @@ class CheckoutViewModel @Inject constructor(
         _uiState.update { it.copy(otpCode = v.filter(Char::isDigit).take(8)) }
     }
 
+    fun setError(message: String) {
+        _uiState.update { it.copy(errorMessage = message) }
+    }
+
     fun pay() {
         val st = _uiState.value
         val hold = st.hold ?: return
         val card = st.cards.firstOrNull { it.id == st.selectedCardId }
         if (card == null) {
-            _uiState.update { it.copy(errorMessage = "Add or select a bank card in Vault") }
+            _uiState.update { it.copy(errorMessage = "Select a bank card in Vault") }
             return
         }
         val finalCard = card.copy(cvc = st.cvcOverride.ifBlank { card.cvc })
@@ -105,7 +112,7 @@ class CheckoutViewModel @Inject constructor(
         }
         viewModelScope.launch {
             _uiState.update { it.copy(busy = true, errorMessage = null) }
-            repo.submitCardPayment(hold, finalCard.toFfiCredentials())
+            repo.submitCardPayment(hold, finalCard)
                 .onSuccess { outcome -> handleOutcome(outcome) }
                 .onFailure { err ->
                     _uiState.update { it.copy(busy = false, errorMessage = classifyFfiError(err).message) }
@@ -139,7 +146,7 @@ class CheckoutViewModel @Inject constructor(
         val hold = _uiState.value.hold ?: return
         viewModelScope.launch {
             _uiState.update { it.copy(busy = true, errorMessage = null) }
-            repo.cancelHold(hold.summary.mode.toDomain(), hold)
+            repo.cancelHold(hold.summary.mode, hold)
                 .onSuccess {
                     _uiState.update { it.copy(busy = false) }
                     onCancelled()
@@ -150,19 +157,19 @@ class CheckoutViewModel @Inject constructor(
         }
     }
 
-    private fun handleOutcome(outcome: FfiPaymentOutcome) {
+    private fun handleOutcome(outcome: PaymentOutcomeDomain) {
         when (outcome) {
-            is FfiPaymentOutcome.Completed -> {
+            is PaymentOutcomeDomain.Completed -> {
                 smsJob?.cancel()
-                _uiState.update { it.copy(busy = false, completed = true, acsChallenge = null) }
+                _uiState.update { it.copy(busy = false, completed = true, acsChallenge = null, fallbackUrl = null) }
             }
-            is FfiPaymentOutcome.Redirected -> {
+            is PaymentOutcomeDomain.Redirected -> {
                 _uiState.update { it.copy(busy = false, fallbackUrl = outcome.targetUrl) }
             }
-            is FfiPaymentOutcome.AcsFallbackRequired -> {
+            is PaymentOutcomeDomain.AcsFallbackRequired -> {
                 _uiState.update { it.copy(busy = false, fallbackUrl = outcome.actionUrl) }
             }
-            is FfiPaymentOutcome.AcsOtpRequired -> {
+            is PaymentOutcomeDomain.AcsOtpRequired -> {
                 _uiState.update {
                     it.copy(
                         busy = false,
@@ -175,11 +182,11 @@ class CheckoutViewModel @Inject constructor(
         }
     }
 
-    private fun startSmsAutoListen(challenge: FfiAcsChallenge) {
+    private fun startSmsAutoListen(challenge: AcsChallengeDomain) {
         smsJob?.cancel()
         if (!vault.isAutoOtpEnabled()) return
         smsJob = viewModelScope.launch(Dispatchers.Default) {
-            val code = OtpCaptureBus.awaitBankOtp(999_999L, challenge.bank.toVault(), 120_000L)
+            val code = OtpCaptureBus.awaitBankOtp(999_999L, challenge.bank, 120_000L)
             if (!code.isNullOrBlank()) {
                 _uiState.update { it.copy(otpCode = code) }
                 submitOtp()

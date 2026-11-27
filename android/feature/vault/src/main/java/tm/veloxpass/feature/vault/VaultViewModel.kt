@@ -64,6 +64,10 @@ class VaultViewModel @Inject constructor(
         _uiState.update { it.copy(biometricEnabled = enabled) }
     }
 
+    fun setError(message: String) {
+        _uiState.update { it.copy(errorMessage = message) }
+    }
+
     fun addCard(
         label: String,
         bank: VaultBankKind,
@@ -102,6 +106,8 @@ class VaultViewModel @Inject constructor(
         name: String,
         surname: String,
         dobIso: String,
+        gender: String,
+        identityType: String,
         prefix: String,
         number: String,
         passportExpiryIso: String,
@@ -115,6 +121,8 @@ class VaultViewModel @Inject constructor(
             name = name.trim(),
             surname = surname.trim(),
             dobIso = dobIso.trim(),
+            gender = gender,
+            identityType = identityType,
             identityPrefix = prefix.trim().ifBlank { "I-AS" },
             identityNumber = number.trim(),
             passportExpiryIso = passportExpiryIso.trim(),

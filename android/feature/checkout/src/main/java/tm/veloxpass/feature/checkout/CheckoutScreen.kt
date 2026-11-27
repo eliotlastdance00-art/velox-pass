@@ -1,12 +1,15 @@
 package tm.veloxpass.feature.checkout
 
-import android.content.Intent
-import android.net.Uri
+import android.annotation.SuppressLint
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -26,28 +29,35 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.fragment.app.FragmentActivity
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import tm.veloxpass.core.data.formatDirhamTmt
 import tm.veloxpass.core.designsystem.CyberCard
 import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.CyberStatusChip
 import tm.veloxpass.core.designsystem.ErrorBanner
-import uniffi.velox_app_ffi.FfiBookingHold
+import tm.veloxpass.core.designsystem.R
+import tm.veloxpass.core.model.BookingHoldDomain
+import tm.veloxpass.core.model.formatDirhamAsTmt
+import tm.veloxpass.core.security.BiometricHelper
 
 @Composable
 fun CheckoutScreen(
-    hold: FfiBookingHold,
+    hold: BookingHoldDomain,
     onCompleted: () -> Unit,
     onBack: () -> Unit,
     viewModel: CheckoutViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
+    val activity = LocalContext.current as? FragmentActivity
+    val bioTitle = stringResource(R.string.biometric_title)
+    val bioSub = stringResource(R.string.biometric_subtitle)
 
     LaunchedEffect(hold.holdId) {
         viewModel.attachHold(hold)
@@ -73,7 +83,7 @@ fun CheckoutScreen(
                     color = CyberPalette.TextPrimary,
                     fontWeight = FontWeight.Bold,
                 )
-                CyberStatusChip(formatDirhamTmt(hold.totalDirham), CyberPalette.Emerald)
+                CyberStatusChip(formatDirhamAsTmt(hold.totalDirham), CyberPalette.Emerald)
             }
             Text(
                 text = "${hold.summary.departureAt} · ${hold.summary.unitLabel}",
@@ -81,7 +91,11 @@ fun CheckoutScreen(
                 style = MaterialTheme.typography.bodySmall,
             )
             state.remainingSecs?.let { secs ->
-                Text("Payment timer: ${secs}s", color = CyberPalette.Amber, style = MaterialTheme.typography.labelMedium)
+                Text(
+                    text = stringResource(R.string.checkout_timer, secs),
+                    color = CyberPalette.Amber,
+                    style = MaterialTheme.typography.labelMedium,
+                )
             }
         }
 
@@ -91,29 +105,24 @@ fun CheckoutScreen(
         state.errorMessage?.let { ErrorBanner(it) }
 
         if (state.fallbackUrl != null) {
-            val url = state.fallbackUrl.orEmpty()
-            CyberCard(borderColor = CyberPalette.Amber) {
-                Text("3DS Fallback URL Ready", color = CyberPalette.Amber, fontWeight = FontWeight.Bold)
-                Button(
-                    onClick = {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = CyberPalette.Amber),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("Open Bank Verification", color = CyberPalette.Obsidian, fontWeight = FontWeight.Bold)
-                }
-            }
+            InAppThreeDsWebCard(
+                url = state.fallbackUrl.orEmpty(),
+                onVerifyStatus = viewModel::refreshPaymentStatus,
+            )
         } else if (state.acsChallenge != null) {
             CyberCard(borderColor = CyberPalette.Cyan) {
-                Text("3D-Secure SMS Verification", color = CyberPalette.Cyan, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.checkout_3ds_sms), color = CyberPalette.Cyan, fontWeight = FontWeight.Bold)
                 state.acsChallenge?.maskedPhone?.let {
-                    Text("Sent to $it", color = CyberPalette.TextSecondary, style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        text = stringResource(R.string.checkout_sent_to, it),
+                        color = CyberPalette.TextSecondary,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
                 OutlinedTextField(
                     value = state.otpCode,
                     onValueChange = viewModel::updateOtp,
-                    label = { Text("3DS OTP Code") },
+                    label = { Text(stringResource(R.string.checkout_otp_label)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -124,14 +133,14 @@ fun CheckoutScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = CyberPalette.Emerald),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("Confirm 3DS Payment", color = CyberPalette.Obsidian, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.checkout_confirm_3ds), color = CyberPalette.Obsidian, fontWeight = FontWeight.Bold)
                 }
             }
         } else {
             CyberCard {
-                Text("Select Bank Card", color = CyberPalette.TextPrimary, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.checkout_select_card), color = CyberPalette.TextPrimary, fontWeight = FontWeight.Bold)
                 if (state.cards.isEmpty()) {
-                    Text("No saved cards in Vault", color = CyberPalette.Amber)
+                    Text(stringResource(R.string.checkout_no_cards), color = CyberPalette.Amber)
                 } else {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(state.cards) { card ->
@@ -145,19 +154,35 @@ fun CheckoutScreen(
                     OutlinedTextField(
                         value = state.cvcOverride,
                         onValueChange = viewModel::updateCvc,
-                        label = { Text("CVC") },
+                        label = { Text(stringResource(R.string.checkout_cvc)) },
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Button(
-                        onClick = viewModel::pay,
+                        onClick = {
+                            if (state.biometricRequired && activity != null) {
+                                BiometricHelper.authenticate(
+                                    activity = activity,
+                                    title = bioTitle,
+                                    subtitle = bioSub,
+                                    onSuccess = viewModel::pay,
+                                    onFailure = viewModel::setError,
+                                )
+                            } else {
+                                viewModel.pay()
+                            }
+                        },
                         enabled = !state.busy,
                         colors = ButtonDefaults.buttonColors(containerColor = CyberPalette.Emerald),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text("Pay ${formatDirhamTmt(hold.totalDirham)}", color = CyberPalette.Obsidian, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = stringResource(R.string.checkout_pay_amount, formatDirhamAsTmt(hold.totalDirham)),
+                            color = CyberPalette.Obsidian,
+                            fontWeight = FontWeight.Bold,
+                        )
                     }
                 }
             }
@@ -165,15 +190,59 @@ fun CheckoutScreen(
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onBack, modifier = Modifier.weight(1f)) {
-                Text("Back", color = CyberPalette.TextSecondary)
+                Text(stringResource(R.string.sniper_back), color = CyberPalette.TextSecondary)
             }
             OutlinedButton(
                 onClick = { viewModel.cancelHold(onBack) },
                 enabled = !state.busy,
                 modifier = Modifier.weight(1f),
             ) {
-                Text("Cancel Hold", color = CyberPalette.Coral)
+                Text(stringResource(R.string.checkout_cancel_hold), color = CyberPalette.Coral)
             }
+        }
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun InAppThreeDsWebCard(
+    url: String,
+    onVerifyStatus: () -> Unit,
+) {
+    CyberCard(borderColor = CyberPalette.Amber) {
+        Text(stringResource(R.string.checkout_3ds_webview), color = CyberPalette.Amber, fontWeight = FontWeight.Bold)
+        AndroidView(
+            factory = { ctx ->
+                WebView(ctx).apply {
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(
+                            view: WebView?,
+                            request: WebResourceRequest?,
+                        ): Boolean {
+                            val next = request?.url?.toString().orEmpty()
+                            if (next.contains("finish", ignoreCase = true) ||
+                                next.contains("success", ignoreCase = true)
+                            ) {
+                                onVerifyStatus()
+                            }
+                            return false
+                        }
+                    }
+                    loadUrl(url)
+                }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(340.dp),
+        )
+        Button(
+            onClick = onVerifyStatus,
+            colors = ButtonDefaults.buttonColors(containerColor = CyberPalette.Amber),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(stringResource(R.string.checkout_verify_status), color = CyberPalette.Obsidian, fontWeight = FontWeight.Bold)
         }
     }
 }
