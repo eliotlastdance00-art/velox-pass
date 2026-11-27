@@ -10,5 +10,5 @@ fn captcha_decodes_data_uri_prefix() {
         key: "k1".into(),
         img: format!("data:image/png;base64,{b64}"),
     };
-    assert_eq!(c.decode_png().unwrap(), png);
+    assert_eq!(c.decode_png(), Ok(png.to_vec()));
 }
