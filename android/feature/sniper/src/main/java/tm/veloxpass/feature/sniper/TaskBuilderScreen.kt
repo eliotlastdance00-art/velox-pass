@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -24,6 +25,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.ErrorBanner
 import tm.veloxpass.core.designsystem.LocationPickerDialog
+import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.designsystem.StepProgressHeader
 import tm.veloxpass.core.model.SchedulePrefill
 
@@ -32,6 +34,9 @@ fun TaskBuilderScreen(
     prefill: SchedulePrefill?,
     railLabel: String,
     airLabel: String,
+    pickLocationTitle: String,
+    searchPlaceholder: String,
+    closeLabel: String,
     onDone: () -> Unit,
     onCancel: () -> Unit,
     viewModel: TaskBuilderViewModel = hiltViewModel(),
@@ -46,9 +51,9 @@ fun TaskBuilderScreen(
 
     state.pickerTarget?.let {
         LocationPickerDialog(
-            title = "Select Location",
-            searchHint = "Search...",
-            closeLabel = "Close",
+            title = pickLocationTitle,
+            searchHint = searchPlaceholder,
+            closeLabel = closeLabel,
             items = viewModel.getLocationChoices(),
             onSelect = viewModel::selectLocation,
             onDismiss = viewModel::closePicker,
@@ -64,7 +69,12 @@ fun TaskBuilderScreen(
     ) {
         StepProgressHeader(
             currentStep = state.step,
-            stepLabels = listOf("Route", "Passengers", "Preferences", "Trigger & Pay"),
+            stepLabels = listOf(
+                stringResource(R.string.sniper_step_route),
+                stringResource(R.string.sniper_step_passengers),
+                stringResource(R.string.sniper_step_criteria),
+                stringResource(R.string.sniper_step_trigger),
+            ),
         )
 
         if (state.saving) {
@@ -89,7 +99,10 @@ fun TaskBuilderScreen(
                 },
                 modifier = Modifier.weight(1f),
             ) {
-                Text(if (state.step == 0) "Cancel" else "Back", color = CyberPalette.TextSecondary)
+                Text(
+                    text = stringResource(if (state.step == 0) R.string.sniper_cancel else R.string.sniper_back),
+                    color = CyberPalette.TextSecondary,
+                )
             }
             Button(
                 onClick = {
@@ -101,7 +114,7 @@ fun TaskBuilderScreen(
                 modifier = Modifier.weight(1f),
             ) {
                 Text(
-                    text = if (state.step < 3) "Next" else "Launch Sniper",
+                    text = stringResource(if (state.step < 3) R.string.sniper_next else R.string.sniper_launch),
                     color = CyberPalette.Obsidian,
                     fontWeight = FontWeight.Bold,
                 )

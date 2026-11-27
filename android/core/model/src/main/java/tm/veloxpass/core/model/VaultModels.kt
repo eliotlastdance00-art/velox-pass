@@ -39,16 +39,6 @@ data class SavedCardProfile(
     }
 }
 
-@Serializable
-data class DepartureReminderRecord(
-    val bookingNumber: String,
-    val serviceNumber: String,
-    val route: String,
-    val unitLabel: String,
-    val departureEpochMs: Long,
-    val triggerAtMs: Long,
-)
-
 enum class LicenseStatusKind {
     UNREGISTERED,
     PENDING,

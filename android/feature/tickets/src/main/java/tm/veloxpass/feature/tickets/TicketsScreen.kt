@@ -29,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -36,14 +37,15 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
-import tm.veloxpass.core.data.formatDirhamTmt
 import tm.veloxpass.core.designsystem.CyberCard
 import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.CyberStatusChip
 import tm.veloxpass.core.designsystem.ErrorBanner
 import tm.veloxpass.core.designsystem.LocalGhostCloak
+import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.designsystem.TransportModeSwitcher
-import uniffi.velox_app_ffi.FfiTicketPass
+import tm.veloxpass.core.model.TicketPassDomain
+import tm.veloxpass.core.model.formatDirhamAsTmt
 
 @Composable
 fun TicketsScreen(
@@ -99,7 +101,7 @@ fun TicketsScreen(
 
 @Composable
 private fun TicketPassCard(
-    pass: FfiTicketPass,
+    pass: TicketPassDomain,
     cloak: Boolean,
     onClick: () -> Unit,
 ) {
@@ -150,7 +152,7 @@ private fun TicketPassCard(
                 style = MaterialTheme.typography.labelSmall,
             )
             Text(
-                text = formatDirhamTmt(pass.totalDirham),
+                text = formatDirhamAsTmt(pass.totalDirham),
                 color = CyberPalette.Emerald,
                 fontWeight = FontWeight.Bold,
             )
@@ -160,7 +162,7 @@ private fun TicketPassCard(
 
 @Composable
 private fun TicketQrDialog(
-    ticket: FfiTicketPass,
+    ticket: TicketPassDomain,
     cloak: Boolean,
     onDismiss: () -> Unit,
 ) {
@@ -212,7 +214,7 @@ private fun TicketQrDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Close", color = CyberPalette.Cyan)
+                Text(stringResource(R.string.sniper_cancel), color = CyberPalette.Cyan)
             }
         },
     )

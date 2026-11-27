@@ -214,7 +214,10 @@ impl VeloxEngine {
     }
 
     pub fn rate_limit_cooldown_sec(&self) -> u64 {
-        self.rail_pool.governor().cooldown_remaining_sec()
+        self.rail_pool
+            .governor()
+            .cooldown_remaining_sec()
+            .max(self.air_pool.governor().cooldown_remaining_sec())
     }
 
     pub fn server_clock_offset_ms(&self) -> i64 {

@@ -3,10 +3,13 @@ pub mod booking_mapper;
 pub mod config;
 pub mod crypto;
 pub mod error_mapper;
+pub mod flight_models;
 pub mod models;
 pub mod offer_mapper;
 pub mod provider;
+mod provider_helpers;
 pub mod tm_client;
+mod tm_endpoints;
 
 pub use airports::{Airport, AirportCatalog};
 pub use config::AviationConfig;

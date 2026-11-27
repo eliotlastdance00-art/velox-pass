@@ -10,14 +10,14 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import tm.veloxpass.core.data.VeloxRepository
 import tm.veloxpass.core.data.classifyFfiError
+import tm.veloxpass.core.model.TicketPassDomain
 import tm.veloxpass.core.model.TransportVertical
-import uniffi.velox_app_ffi.FfiTicketPass
 import javax.inject.Inject
 
 data class TicketsUiState(
     val mode: TransportVertical = TransportVertical.RAIL,
-    val tickets: List<FfiTicketPass> = emptyList(),
-    val selectedTicket: FfiTicketPass? = null,
+    val tickets: List<TicketPassDomain> = emptyList(),
+    val selectedTicket: TicketPassDomain? = null,
     val loading: Boolean = false,
     val errorMessage: String? = null,
 )
@@ -52,7 +52,7 @@ class TicketsViewModel @Inject constructor(
         }
     }
 
-    fun openQrModal(ticket: FfiTicketPass) {
+    fun openQrModal(ticket: TicketPassDomain) {
         _uiState.update { it.copy(selectedTicket = ticket) }
     }
 

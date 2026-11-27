@@ -14,6 +14,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -29,6 +30,7 @@ import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.LocalGhostCloak
 import tm.veloxpass.core.designsystem.VeloxBrandHeader
 import tm.veloxpass.core.model.LicenseStatusKind
+import tm.veloxpass.feature.auth.AuthAccountCard
 import tm.veloxpass.feature.auth.AuthStrings
 import tm.veloxpass.feature.auth.CaptchaPromptDialog
 import tm.veloxpass.feature.auth.LicenseGateScreen
@@ -65,6 +67,9 @@ fun VeloxRootScreen(vm: MainViewModel) {
 
     val railLabel = stringResource(R.string.mode_rail)
     val airLabel = stringResource(R.string.mode_air)
+    val pickLocationTitle = stringResource(R.string.pick_location)
+    val searchPlaceholder = stringResource(R.string.search_placeholder)
+    val closeLabel = stringResource(R.string.btn_close)
 
     val authStrings = AuthStrings(
         railLabel = railLabel,
@@ -89,9 +94,9 @@ fun VeloxRootScreen(vm: MainViewModel) {
         destinationLabel = stringResource(R.string.label_destination),
         searchBtn = stringResource(R.string.btn_search),
         snipeBtn = stringResource(R.string.btn_snipe),
-        pickLocationTitle = stringResource(R.string.pick_location),
-        searchPlaceholder = stringResource(R.string.search_placeholder),
-        closeLabel = stringResource(R.string.btn_close),
+        pickLocationTitle = pickLocationTitle,
+        searchPlaceholder = searchPlaceholder,
+        closeLabel = closeLabel,
         emptyResults = stringResource(R.string.empty_schedule),
         seatsLeftLabel = stringResource(R.string.seats_left),
     )
@@ -190,6 +195,7 @@ fun VeloxRootScreen(vm: MainViewModel) {
                         TasksMonitorScreen(
                             createLabel = stringResource(R.string.btn_new_task),
                             emptyMessage = stringResource(R.string.empty_tasks),
+                            closeLabel = closeLabel,
                             onCreateNew = {
                                 vm.setPendingPrefill(null)
                                 navController.navigate("task_builder")
@@ -210,10 +216,10 @@ fun VeloxRootScreen(vm: MainViewModel) {
                     }
                     composable(TopRoute.VAULT.route) {
                         VaultScreen(
-                            authStrings = authStrings,
                             accountsLabel = stringResource(R.string.vault_accounts),
                             cardsLabel = stringResource(R.string.vault_cards),
                             passengersLabel = stringResource(R.string.vault_passengers),
+                            authAccountSlot = { AuthAccountCard(strings = authStrings) },
                         )
                     }
                     composable("task_builder") {
@@ -221,6 +227,9 @@ fun VeloxRootScreen(vm: MainViewModel) {
                             prefill = prefill,
                             railLabel = railLabel,
                             airLabel = airLabel,
+                            pickLocationTitle = pickLocationTitle,
+                            searchPlaceholder = searchPlaceholder,
+                            closeLabel = closeLabel,
                             onDone = {
                                 vm.setPendingPrefill(null)
                                 navController.navigate(TopRoute.SNIPER.route) {
@@ -235,7 +244,11 @@ fun VeloxRootScreen(vm: MainViewModel) {
                     }
                     composable("checkout") {
                         val hold = activeHold
-                        if (hold != null) {
+                        if (hold == null) {
+                            LaunchedEffect(Unit) {
+                                navController.popBackStack()
+                            }
+                        } else {
                             CheckoutScreen(
                                 hold = hold,
                                 onCompleted = {

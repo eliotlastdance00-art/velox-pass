@@ -11,15 +11,14 @@ import kotlinx.coroutines.launch
 import tm.veloxpass.core.data.VeloxRepository
 import tm.veloxpass.core.data.classifyFfiError
 import tm.veloxpass.core.designsystem.LocationChoice
-import tm.veloxpass.core.model.AppLanguage
+import tm.veloxpass.core.model.AirportItem
 import tm.veloxpass.core.model.RecentRouteRecord
+import tm.veloxpass.core.model.ScheduleEntryDomain
 import tm.veloxpass.core.model.SchedulePrefill
+import tm.veloxpass.core.model.StationItem
 import tm.veloxpass.core.model.TransportVertical
+import tm.veloxpass.core.model.TripOfferDomain
 import tm.veloxpass.core.security.SecureVault
-import uniffi.velox_app_ffi.FfiAirport
-import uniffi.velox_app_ffi.FfiScheduleEntry
-import uniffi.velox_app_ffi.FfiStation
-import uniffi.velox_app_ffi.FfiTripOffer
 import java.time.LocalDate
 import javax.inject.Inject
 
@@ -37,8 +36,8 @@ data class ScheduleUiState(
     val destinationLabel: String = "",
     val travelDateIso: String = LocalDate.now().plusDays(1).toString(),
     val recentRoutes: List<RecentRouteRecord> = emptyList(),
-    val schedules: List<FfiScheduleEntry> = emptyList(),
-    val offers: List<FfiTripOffer> = emptyList(),
+    val schedules: List<ScheduleEntryDomain> = emptyList(),
+    val offers: List<TripOfferDomain> = emptyList(),
     val loading: Boolean = false,
     val errorMessage: String? = null,
     val pickerTarget: PickerTarget? = null,
@@ -55,8 +54,8 @@ class ScheduleViewModel @Inject constructor(
     private val vault: SecureVault,
 ) : ViewModel() {
 
-    private val stations: List<FfiStation> by lazy { repo.allStations() }
-    private var airports: List<FfiAirport> = repo.allAirports()
+    private val stations: List<StationItem> by lazy { repo.allStations() }
+    private val airports: List<AirportItem> by lazy { repo.allAirports() }
 
     private val _uiState = MutableStateFlow(createInitialState())
     val uiState: StateFlow<ScheduleUiState> = _uiState.asStateFlow()
@@ -74,14 +73,14 @@ class ScheduleViewModel @Inject constructor(
                 recentRoutes = recent,
             )
         } else {
-            val ash = stations.firstOrNull { it.id == 1uL }
+            val ash = stations.firstOrNull { it.id == 1L }
             val turk = stations.firstOrNull { it.titleEn.contains("Turkmenabat", ignoreCase = true) }
             ScheduleUiState(
                 mode = TransportVertical.RAIL,
                 originId = ash?.id?.toString() ?: "1",
-                originLabel = ash?.let { stationName(it, repo.language.value) } ?: "Aşgabat",
+                originLabel = ash?.localizedTitle(repo.language.value) ?: "Aşgabat",
                 destinationId = turk?.id?.toString() ?: "2",
-                destinationLabel = turk?.let { stationName(it, repo.language.value) } ?: "Türkmenabat",
+                destinationLabel = turk?.localizedTitle(repo.language.value) ?: "Türkmenabat",
                 recentRoutes = recent,
             )
         }
@@ -111,24 +110,24 @@ class ScheduleViewModel @Inject constructor(
                 it.copy(
                     mode = mode,
                     originId = asb?.code ?: "ASB",
-                    originLabel = asb?.let { a -> airportName(a, repo.language.value) } ?: "Aşgabat (ASB)",
+                    originLabel = asb?.localizedLabel(repo.language.value) ?: "Aşgabat (ASB)",
                     destinationId = krw?.code ?: "KRW",
-                    destinationLabel = krw?.let { a -> airportName(a, repo.language.value) } ?: "Türkmenbaşy (KRW)",
+                    destinationLabel = krw?.localizedLabel(repo.language.value) ?: "Türkmenbaşy (KRW)",
                     schedules = emptyList(),
                     offers = emptyList(),
                     errorMessage = null,
                 )
             }
         } else {
-            val ash = stations.firstOrNull { it.id == 1uL }
+            val ash = stations.firstOrNull { it.id == 1L }
             val turk = stations.firstOrNull { it.titleEn.contains("Turkmenabat", ignoreCase = true) }
             _uiState.update {
                 it.copy(
                     mode = mode,
                     originId = ash?.id?.toString() ?: "1",
-                    originLabel = ash?.let { s -> stationName(s, repo.language.value) } ?: "Aşgabat",
+                    originLabel = ash?.localizedTitle(repo.language.value) ?: "Aşgabat",
                     destinationId = turk?.id?.toString() ?: "2",
-                    destinationLabel = turk?.let { s -> stationName(s, repo.language.value) } ?: "Türkmenabat",
+                    destinationLabel = turk?.localizedTitle(repo.language.value) ?: "Türkmenabat",
                     schedules = emptyList(),
                     offers = emptyList(),
                     errorMessage = null,
@@ -199,21 +198,9 @@ class ScheduleViewModel @Inject constructor(
     fun getLocationChoices(): List<LocationChoice> {
         val lang = repo.language.value
         return if (_uiState.value.mode == TransportVertical.RAIL) {
-            stations.map { s ->
-                LocationChoice(
-                    id = s.id.toString(),
-                    title = stationName(s, lang),
-                    subtitle = s.titleEn,
-                )
-            }
+            stations.map { LocationChoice(it.id.toString(), it.localizedTitle(lang), it.titleEn) }
         } else {
-            airports.map { a ->
-                LocationChoice(
-                    id = a.code,
-                    title = airportName(a, lang),
-                    subtitle = a.cityEn,
-                )
-            }
+            airports.map { LocationChoice(it.code, it.localizedLabel(lang), it.cityEn) }
         }
     }
 
@@ -283,17 +270,5 @@ class ScheduleViewModel @Inject constructor(
             serviceNumber = serviceNumber,
             departureTime = departureTime,
         )
-    }
-
-    private fun stationName(s: FfiStation, lang: AppLanguage): String = when (lang) {
-        AppLanguage.TK -> s.titleTm.ifBlank { s.titleEn }
-        AppLanguage.RU -> s.titleRu.ifBlank { s.titleEn }
-        AppLanguage.EN -> s.titleEn.ifBlank { s.titleTm }
-    }
-
-    private fun airportName(a: FfiAirport, lang: AppLanguage): String = when (lang) {
-        AppLanguage.TK -> "${a.cityTk.ifBlank { a.titleTk }} (${a.code})"
-        AppLanguage.RU -> "${a.cityRu.ifBlank { a.titleRu }} (${a.code})"
-        AppLanguage.EN -> "${a.cityEn.ifBlank { a.titleEn }} (${a.code})"
     }
 }

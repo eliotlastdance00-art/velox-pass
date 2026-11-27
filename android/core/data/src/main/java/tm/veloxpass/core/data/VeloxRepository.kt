@@ -5,33 +5,32 @@ import android.content.Context
 import android.os.Build
 import android.provider.Settings
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
+import tm.veloxpass.core.model.AcsHiddenFieldDomain
+import tm.veloxpass.core.model.AirportItem
 import tm.veloxpass.core.model.AppLanguage
+import tm.veloxpass.core.model.BookingHoldDomain
+import tm.veloxpass.core.model.CreateSniperTaskRequest
 import tm.veloxpass.core.model.LicenseUiState
+import tm.veloxpass.core.model.PaymentOutcomeDomain
+import tm.veloxpass.core.model.PaymentSessionInfoDomain
+import tm.veloxpass.core.model.SavedCardProfile
+import tm.veloxpass.core.model.ScheduleEntryDomain
+import tm.veloxpass.core.model.SniperTaskDomain
+import tm.veloxpass.core.model.StationItem
+import tm.veloxpass.core.model.TaskLogDomain
+import tm.veloxpass.core.model.TicketPassDomain
 import tm.veloxpass.core.model.TransportVertical
+import tm.veloxpass.core.model.TripOfferDomain
+import tm.veloxpass.core.model.VaultBankKind
 import tm.veloxpass.core.security.SecureVault
-import uniffi.velox_app_ffi.FfiAirport
-import uniffi.velox_app_ffi.FfiBankKind
-import uniffi.velox_app_ffi.FfiBookingHold
-import uniffi.velox_app_ffi.FfiCheckoutHost
-import uniffi.velox_app_ffi.FfiPaymentOutcome
-import uniffi.velox_app_ffi.FfiPaymentSessionInfo
-import uniffi.velox_app_ffi.FfiScheduleEntry
-import uniffi.velox_app_ffi.FfiSniperTask
-import uniffi.velox_app_ffi.FfiSniperTaskConfig
-import uniffi.velox_app_ffi.FfiStation
-import uniffi.velox_app_ffi.FfiTaskEventListener
-import uniffi.velox_app_ffi.FfiTaskLogEntry
-import uniffi.velox_app_ffi.FfiTaskOutcome
-import uniffi.velox_app_ffi.FfiTicketPass
-import uniffi.velox_app_ffi.FfiTripOffer
-import uniffi.velox_app_ffi.FfiWagonLayout
 import uniffi.velox_app_ffi.VeloxEngine
 import uniffi.velox_app_ffi.getAirports
 import uniffi.velox_app_ffi.getAllStations
-import uniffi.velox_app_ffi.getWagonLayout
 import uniffi.velox_app_ffi.normalizePhone
 import uniffi.velox_app_ffi.validateLuhnPan
 import java.io.File
@@ -44,7 +43,7 @@ class VeloxRepository @Inject constructor(
     private val vault: SecureVault,
     val captchaBridge: DynamicCaptchaBridge,
 ) {
-    val engine: VeloxEngine by lazy {
+    private val engine: VeloxEngine by lazy {
         val dbFile = File(context.filesDir, "velox_engine.db")
         VeloxEngine(
             dbPath = dbFile.absolutePath,
@@ -57,10 +56,10 @@ class VeloxRepository @Inject constructor(
         }
     }
 
-    private val _language = MutableStateFlow(vault.getLanguage())
+    private val _language = MutableStateFlow(AppLanguage.TK)
     val language: StateFlow<AppLanguage> = _language.asStateFlow()
 
-    private val _ghostCloak = MutableStateFlow(vault.isGhostCloakEnabled())
+    private val _ghostCloak = MutableStateFlow(false)
     val ghostCloak: StateFlow<Boolean> = _ghostCloak.asStateFlow()
 
     private val _railAlive = MutableStateFlow(false)
@@ -71,6 +70,14 @@ class VeloxRepository @Inject constructor(
 
     private val _licenseState = MutableStateFlow(LicenseUiState())
     val licenseState: StateFlow<LicenseUiState> = _licenseState.asStateFlow()
+
+    suspend fun initEngineAsync(): LicenseUiState = withContext(Dispatchers.IO) {
+        _language.value = vault.getLanguage()
+        _ghostCloak.value = vault.isGhostCloakEnabled()
+        val state = engine.getLicenseState().toUi()
+        _licenseState.value = state
+        state
+    }
 
     fun setLanguage(lang: AppLanguage) {
         vault.setLanguage(lang)
@@ -98,16 +105,12 @@ class VeloxRepository @Inject constructor(
         ).toUi()
     }
 
-    fun initEngine(): LicenseUiState {
-        val state = engine.getLicenseState().toUi()
-        _licenseState.value = state
-        return state
-    }
-
     suspend fun refreshLicenseRemote(): Result<LicenseUiState> = runFfiCatching {
-        val updated = engine.checkLicenseRemote(8_000uL).toUi()
-        _licenseState.value = updated
-        updated
+        withContext(Dispatchers.IO) {
+            val updated = engine.checkLicenseRemote(8_000uL).toUi()
+            _licenseState.value = updated
+            updated
+        }
     }
 
     fun rateLimitCooldownSec(): Long = engine.rateLimitCooldownSec().toLong()
@@ -116,15 +119,9 @@ class VeloxRepository @Inject constructor(
 
     fun isValidLuhn(pan: String): Boolean = validateLuhnPan(pan)
 
-    fun allStations(): List<FfiStation> = getAllStations()
+    fun allStations(): List<StationItem> = getAllStations().map { it.toDomain() }
 
-    fun allAirports(): List<FfiAirport> = getAirports()
-
-    fun wagonLayout(code: String): FfiWagonLayout? = getWagonLayout(code)
-
-    suspend fun refreshAirports(): Result<List<FfiAirport>> = runFfiCatching {
-        engine.refreshAirports(_language.value.toFfi())
-    }
+    fun allAirports(): List<AirportItem> = getAirports().map { it.toDomain() }
 
     suspend fun checkSession(mode: TransportVertical): Boolean {
         val alive = runFfiCatching {
@@ -161,11 +158,7 @@ class VeloxRepository @Inject constructor(
 
     suspend fun logout(mode: TransportVertical): Result<Unit> = runFfiCatching {
         engine.logout(mode.toFfi(), _language.value.toFfi())
-        if (mode == TransportVertical.RAIL) {
-            _railAlive.value = false
-        } else {
-            _airAlive.value = false
-        }
+        if (mode == TransportVertical.RAIL) _railAlive.value = false else _airAlive.value = false
     }
 
     suspend fun searchSchedules(
@@ -174,7 +167,7 @@ class VeloxRepository @Inject constructor(
         destination: String,
         departureDate: String,
         returnDate: String? = null,
-    ): Result<List<FfiScheduleEntry>> = runFfiCatching {
+    ): Result<List<ScheduleEntryDomain>> = runFfiCatching {
         engine.searchSchedules(
             mode = mode.toFfi(),
             origin = origin,
@@ -182,7 +175,7 @@ class VeloxRepository @Inject constructor(
             departureDate = departureDate,
             returnDate = returnDate,
             locale = _language.value.toFfi(),
-        )
+        ).map { it.toDomain() }
     }
 
     suspend fun searchAvailability(
@@ -190,81 +183,105 @@ class VeloxRepository @Inject constructor(
         origin: String,
         destination: String,
         travelDate: String,
-        adultCount: UByte = 1u,
-        childCount: UByte = 0u,
-        infantCount: UByte = 0u,
-    ): Result<List<FfiTripOffer>> = runFfiCatching {
+        adultCount: Int = 1,
+        childCount: Int = 0,
+        infantCount: Int = 0,
+    ): Result<List<TripOfferDomain>> = runFfiCatching {
         engine.searchAvailability(
             mode = mode.toFfi(),
             origin = origin,
             destination = destination,
             travelDate = travelDate,
             returnDate = null,
-            adultCount = adultCount,
-            childCount = childCount,
-            infantCount = infantCount,
+            adultCount = adultCount.toUByte(),
+            childCount = childCount.toUByte(),
+            infantCount = infantCount.toUByte(),
             locale = _language.value.toFfi(),
-        )
+        ).map { it.toDomain() }
     }
 
-    suspend fun createTask(name: String, config: FfiSniperTaskConfig): Result<FfiSniperTask> =
-        runFfiCatching { engine.createTask(name, config) }
+    suspend fun createTask(request: CreateSniperTaskRequest): Result<SniperTaskDomain> = runFfiCatching {
+        val cfg = request.toFfiConfig(_language.value)
+        engine.createTask(request.name, cfg).toDomain()
+    }
 
-    suspend fun listTasks(): Result<List<FfiSniperTask>> =
-        runFfiCatching { engine.listTasks() }
+    suspend fun listTasks(): Result<List<SniperTaskDomain>> = runFfiCatching {
+        engine.listTasks().map { it.toDomain() }
+    }
 
-    suspend fun getTask(taskId: Long): Result<FfiSniperTask?> =
-        runFfiCatching { engine.getTask(taskId) }
+    suspend fun getTask(taskId: Long): Result<SniperTaskDomain?> = runFfiCatching {
+        engine.getTask(taskId)?.toDomain()
+    }
 
     suspend fun runTask(
         taskId: Long,
-        host: FfiCheckoutHost,
-        listener: FfiTaskEventListener,
-    ): Result<FfiTaskOutcome> = runFfiCatching {
-        engine.runTask(taskId, host, listener)
+        host: TaskRunnerHostBridge,
+        sink: TaskRunnerEventSink,
+    ): Result<Unit> = runFfiCatching {
+        engine.runTask(taskId, host.toFfi(), sink.toFfi())
+    }
+
+    suspend fun resumeLockedPayment(
+        taskId: Long,
+        host: TaskRunnerHostBridge,
+        sink: TaskRunnerEventSink,
+    ): Result<Unit> = runFfiCatching {
+        engine.resumeLockedPayment(taskId, host.toFfi(), sink.toFfi())
     }
 
     fun signalCancelTask(taskId: Long): Boolean = engine.signalCancelTask(taskId)
 
-    suspend fun cancelTask(taskId: Long): Result<Unit> =
-        runFfiCatching { engine.cancelTask(taskId) }
-
-    fun retryTask(taskId: Long): Boolean = engine.retryTask(taskId)
-
-    fun deleteTask(taskId: Long): Boolean = engine.deleteTask(taskId)
-
-    fun getTaskLogs(taskId: Long, limit: UInt = 100u): List<FfiTaskLogEntry> =
-        engine.getTaskLogs(taskId, limit)
-
-    suspend fun listTickets(mode: TransportVertical): Result<List<FfiTicketPass>> = runFfiCatching {
-        engine.listTickets(mode.toFfi(), _language.value.toFfi())
+    suspend fun cancelTask(taskId: Long): Result<Unit> = runFfiCatching {
+        engine.cancelTask(taskId)
     }
 
-    suspend fun cancelHold(mode: TransportVertical, hold: FfiBookingHold): Result<Unit> = runFfiCatching {
-        engine.cancelBookingHold(mode.toFfi(), hold, _language.value.toFfi())
+    suspend fun retryTask(taskId: Long): Boolean = withContext(Dispatchers.IO) {
+        engine.retryTask(taskId)
+    }
+
+    suspend fun deleteTask(taskId: Long): Boolean = withContext(Dispatchers.IO) {
+        engine.deleteTask(taskId)
+    }
+
+    suspend fun getTaskLogs(taskId: Long, limit: Int = 100): List<TaskLogDomain> = withContext(Dispatchers.IO) {
+        engine.getTaskLogs(taskId, limit.toUInt()).map { it.toDomain() }
+    }
+
+    suspend fun listTickets(mode: TransportVertical): Result<List<TicketPassDomain>> = runFfiCatching {
+        engine.listTickets(mode.toFfi(), _language.value.toFfi()).map { it.toDomain() }
+    }
+
+    suspend fun cancelHold(mode: TransportVertical, hold: BookingHoldDomain): Result<Unit> = runFfiCatching {
+        engine.cancelBookingHold(mode.toFfi(), hold.toFfi(), _language.value.toFfi())
     }
 
     suspend fun submitCardPayment(
-        hold: FfiBookingHold,
-        cardCredentials: uniffi.velox_app_ffi.FfiCardCredentials,
-    ): Result<FfiPaymentOutcome> = runFfiCatching {
-        engine.submitCardPayment(hold, cardCredentials, _language.value.toFfi())
+        hold: BookingHoldDomain,
+        card: SavedCardProfile,
+    ): Result<PaymentOutcomeDomain> = runFfiCatching {
+        engine.submitCardPayment(hold.toFfi(), card.toFfiCredentials(), _language.value.toFfi()).toDomain()
     }
 
     suspend fun submitAcsOtp(
-        bank: FfiBankKind,
+        bank: VaultBankKind,
         actionUrl: String,
-        hiddenFields: List<uniffi.velox_app_ffi.FfiAcsHiddenField>,
+        hiddenFields: List<AcsHiddenFieldDomain>,
         otpFieldName: String,
         otpCode: String,
-    ): Result<FfiPaymentOutcome> = runFfiCatching {
-        engine.submitAcsOtp(bank, actionUrl, hiddenFields, otpFieldName, otpCode)
+    ): Result<PaymentOutcomeDomain> = runFfiCatching {
+        engine.submitAcsOtp(
+            bank = bank.toFfi(),
+            actionUrl = actionUrl,
+            hiddenFields = hiddenFields.map { it.toFfi() },
+            otpFieldName = otpFieldName,
+            otpCode = otpCode,
+        ).toDomain()
     }
 
     suspend fun getPaymentSessionInfo(
-        bank: FfiBankKind,
+        bank: VaultBankKind,
         mdOrder: String,
-    ): Result<FfiPaymentSessionInfo> = runFfiCatching {
-        engine.getPaymentSessionInfo(bank, mdOrder, _language.value.toFfi())
+    ): Result<PaymentSessionInfoDomain> = runFfiCatching {
+        engine.getPaymentSessionInfo(bank.toFfi(), mdOrder, _language.value.toFfi()).toDomain()
     }
 }

@@ -1,0 +1,282 @@
+use std::collections::HashMap;
+
+use serde_json::Value;
+use velox_domain::error::DomainError;
+use velox_domain::model::transport::Locale;
+use velox_domain::ports::{CaptchaChallenge, CaptchaKind};
+use velox_infra_http::RequestPriority;
+
+use crate::models::{
+    ApiTokenEnvelope, AvailableDatesForm, CustomerLoginRequest, FlightSearchRequest, RawAirport,
+    RawAvailableDate, RawAvailableDatesEnvelope, RawBank, RawCaptcha, RawCountry,
+    RawFlightSearchData, RawFlightSearchEnvelope, RawOperationHistoryTicket, RawSummaryEnvelope,
+    RawSummaryResult,
+};
+use crate::tm_client::{RequestPayload, TmClient};
+
+const MAX_CAPTCHA_ATTEMPTS: usize = 2;
+
+#[derive(Debug, serde::Deserialize)]
+struct DataEnvelope<T> {
+    data: T,
+}
+
+impl TmClient {
+    pub async fn login_customer(
+        &self,
+        phone_with_prefix: &str,
+        password: &str,
+        locale: Locale,
+    ) -> Result<String, DomainError> {
+        let req = CustomerLoginRequest {
+            phone: phone_with_prefix,
+            password,
+        };
+        let env: ApiTokenEnvelope = self
+            .post_json(
+                "api/v1/customers/auth/login",
+                &req,
+                locale,
+                RequestPriority::High,
+                false,
+            )
+            .await?;
+        let tok = env.into_token().ok_or(DomainError::SessionExpired)?;
+        self.set_customer_token(Some(tok.clone()));
+        Ok(tok)
+    }
+
+    pub async fn check_customer_info(&self, locale: Locale) -> Result<bool, DomainError> {
+        if self.customer_token().is_none() {
+            return Ok(false);
+        }
+        match self
+            .send_raw(
+                reqwest::Method::GET,
+                "api/v1/customers/info",
+                locale,
+                RequestPriority::High,
+                true,
+                RequestPayload::Empty,
+            )
+            .await
+        {
+            Ok(_) => Ok(true),
+            Err(DomainError::SessionExpired) => {
+                self.set_customer_token(None);
+                Ok(false)
+            }
+            Err(e) => Err(e),
+        }
+    }
+
+    pub async fn fetch_internal_ports(
+        &self,
+        from_port: Option<&str>,
+        locale: Locale,
+    ) -> Result<Vec<RawAirport>, DomainError> {
+        let path = match from_port.filter(|s| !s.trim().is_empty()) {
+            Some(from) => format!(
+                "api/v1/GetInternalPorts?from={}",
+                from.trim().to_uppercase()
+            ),
+            None => "api/v1/GetInternalPorts".to_string(),
+        };
+        let env: DataEnvelope<Vec<RawAirport>> = self
+            .get_json(&path, locale, RequestPriority::Normal, false)
+            .await?;
+        Ok(env.data)
+    }
+
+    pub async fn fetch_countries(&self, locale: Locale) -> Result<Vec<RawCountry>, DomainError> {
+        let env: DataEnvelope<Vec<RawCountry>> = self
+            .get_json(
+                "api/v1/getCountries",
+                locale,
+                RequestPriority::Normal,
+                false,
+            )
+            .await?;
+        Ok(env.data)
+    }
+
+    pub async fn fetch_banks(&self, locale: Locale) -> Result<Vec<RawBank>, DomainError> {
+        let env: DataEnvelope<Vec<RawBank>> = self
+            .get_json("api/v1/GetBanks", locale, RequestPriority::Normal, false)
+            .await?;
+        Ok(env.data)
+    }
+
+    pub async fn fetch_captcha(
+        &self,
+        kind: CaptchaKind,
+        locale: Locale,
+    ) -> Result<CaptchaChallenge, DomainError> {
+        let path = match kind {
+            CaptchaKind::Search => "api/v1/captcha/finding",
+            CaptchaKind::Booking => "api/v1/captcha/booking",
+        };
+        let raw: RawCaptcha = self
+            .get_json(path, locale, RequestPriority::High, false)
+            .await?;
+        let image_png_bytes = raw.decode_png()?;
+        Ok(CaptchaChallenge {
+            key: raw.key,
+            image_png_bytes,
+            kind,
+        })
+    }
+
+    async fn solve_captcha_prompt(
+        &self,
+        kind: CaptchaKind,
+        locale: Locale,
+    ) -> Result<(String, String), DomainError> {
+        let challenge = self.fetch_captcha(kind, locale).await?;
+        let answer = self
+            .captcha_prompt
+            .solve_captcha(&challenge, locale)
+            .await?;
+        Ok((challenge.key, answer.trim().to_string()))
+    }
+
+    pub async fn fetch_available_dates(
+        &self,
+        mut form: AvailableDatesForm,
+        locale: Locale,
+    ) -> Result<HashMap<String, RawAvailableDate>, DomainError> {
+        for attempt in 0..=MAX_CAPTCHA_ATTEMPTS {
+            let boundary = "----VeloxPassBoundary7d91f2a";
+            let body = form.to_multipart_body(boundary);
+            match self
+                .send_raw(
+                    reqwest::Method::POST,
+                    "api/v1/GetAirAvailabilityForMonth",
+                    locale,
+                    RequestPriority::Normal,
+                    false,
+                    RequestPayload::Multipart {
+                        boundary: boundary.to_string(),
+                        body,
+                    },
+                )
+                .await
+            {
+                Ok(text) => {
+                    let env: RawAvailableDatesEnvelope =
+                        serde_json::from_str(&text).map_err(|e| {
+                            DomainError::Protocol(format!("available dates decode error: {e}"))
+                        })?;
+                    return Ok(env.data.result.depart.available_dates);
+                }
+                Err(DomainError::InvalidCaptcha) if attempt < MAX_CAPTCHA_ATTEMPTS => {
+                    let (key, answer) = self
+                        .solve_captcha_prompt(CaptchaKind::Search, locale)
+                        .await?;
+                    form.key = key;
+                    form.captcha_api = answer;
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        Err(DomainError::InvalidCaptcha)
+    }
+
+    /// Search domestic flights using **only `api_token`** (no customer phone required)
+    /// and solve `CaptchaPrompt` if `isCaptcha` or HTTP `401`/`402` occurs.
+    pub async fn search_flights(
+        &self,
+        mut req: FlightSearchRequest,
+        locale: Locale,
+    ) -> Result<RawFlightSearchData, DomainError> {
+        for attempt in 0..=MAX_CAPTCHA_ATTEMPTS {
+            let env: RawFlightSearchEnvelope = match self
+                .post_json(
+                    "api/v1/GetAirAvailability",
+                    &req,
+                    locale,
+                    RequestPriority::Normal,
+                    false,
+                )
+                .await
+            {
+                Ok(v) => v,
+                Err(DomainError::InvalidCaptcha) if attempt < MAX_CAPTCHA_ATTEMPTS => {
+                    let (key, answer) = self
+                        .solve_captcha_prompt(CaptchaKind::Search, locale)
+                        .await?;
+                    req.key = key;
+                    req.captcha_api = answer;
+                    continue;
+                }
+                Err(e) => return Err(e),
+            };
+
+            if env.data.is_captcha {
+                if attempt >= MAX_CAPTCHA_ATTEMPTS {
+                    return Err(DomainError::InvalidCaptcha);
+                }
+                let (key, answer) = self
+                    .solve_captcha_prompt(CaptchaKind::Search, locale)
+                    .await?;
+                req.key = key;
+                req.captcha_api = answer;
+                continue;
+            }
+
+            return Ok(env.data);
+        }
+        Err(DomainError::InvalidCaptcha)
+    }
+
+    pub async fn create_booking(
+        &self,
+        mut payload: Value,
+        locale: Locale,
+    ) -> Result<RawSummaryResult, DomainError> {
+        for attempt in 0..=MAX_CAPTCHA_ATTEMPTS {
+            match self
+                .post_json::<Value, RawSummaryEnvelope>(
+                    "api/v1/CreateBooking",
+                    &payload,
+                    locale,
+                    RequestPriority::High,
+                    true,
+                )
+                .await
+            {
+                Ok(env) => return Ok(env.data),
+                Err(DomainError::InvalidCaptcha) if attempt < MAX_CAPTCHA_ATTEMPTS => {
+                    let (key, answer) = self
+                        .solve_captcha_prompt(CaptchaKind::Booking, locale)
+                        .await?;
+                    if let Some(obj) = payload.as_object_mut() {
+                        obj.insert("key".into(), Value::String(key));
+                        obj.insert("captcha_api".into(), Value::String(answer));
+                    }
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        Err(DomainError::InvalidCaptcha)
+    }
+
+    pub async fn fetch_booking_list(
+        &self,
+        page: u32,
+        limit: u32,
+        locale: Locale,
+    ) -> Result<Vec<RawOperationHistoryTicket>, DomainError> {
+        let body = serde_json::json!({ "page": page, "limit": limit });
+        let env: DataEnvelope<Vec<RawOperationHistoryTicket>> = self
+            .post_json(
+                "api/v1/customers/booking/list",
+                &body,
+                locale,
+                RequestPriority::Normal,
+                true,
+            )
+            .await?;
+        Ok(env.data)
+    }
+}

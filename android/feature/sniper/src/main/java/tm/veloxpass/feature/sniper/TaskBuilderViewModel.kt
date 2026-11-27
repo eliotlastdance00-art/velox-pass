@@ -13,27 +13,20 @@ import kotlinx.coroutines.launch
 import tm.veloxpass.core.data.ExactTaskAlarmScheduler
 import tm.veloxpass.core.data.VeloxRepository
 import tm.veloxpass.core.data.classifyFfiError
-import tm.veloxpass.core.data.toFfi
 import tm.veloxpass.core.designsystem.LocationChoice
-import tm.veloxpass.core.model.AppLanguage
+import tm.veloxpass.core.model.AirCabinDomain
+import tm.veloxpass.core.model.AirportItem
+import tm.veloxpass.core.model.BerthPreferenceDomain
+import tm.veloxpass.core.model.CreateSniperTaskRequest
 import tm.veloxpass.core.model.PassengerDraft
 import tm.veloxpass.core.model.PassengerRules
+import tm.veloxpass.core.model.PaymentPolicyKind
 import tm.veloxpass.core.model.SavedCardProfile
 import tm.veloxpass.core.model.SchedulePrefill
+import tm.veloxpass.core.model.StationItem
 import tm.veloxpass.core.model.TransportVertical
 import tm.veloxpass.core.model.VaultBankKind
 import tm.veloxpass.core.security.SecureVault
-import uniffi.velox_app_ffi.FfiAirCabinClass
-import uniffi.velox_app_ffi.FfiAirCriteria
-import uniffi.velox_app_ffi.FfiAirport
-import uniffi.velox_app_ffi.FfiBerthPreference
-import uniffi.velox_app_ffi.FfiBookingCriteria
-import uniffi.velox_app_ffi.FfiContactInfo
-import uniffi.velox_app_ffi.FfiPaymentPolicy
-import uniffi.velox_app_ffi.FfiRailCriteria
-import uniffi.velox_app_ffi.FfiSniperTaskConfig
-import uniffi.velox_app_ffi.FfiStation
-import uniffi.velox_app_ffi.FfiTriggerMode
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -44,12 +37,6 @@ import javax.inject.Inject
 enum class TriggerChoice {
     IMMEDIATE,
     MIDNIGHT_RELEASE,
-}
-
-enum class PaymentChoice {
-    NOTIFY_ONLY,
-    RESERVE_ONLY,
-    AUTO_PAY,
 }
 
 data class TaskBuilderUiState(
@@ -66,16 +53,16 @@ data class TaskBuilderUiState(
     val contactPhone: String = "",
     val contactEmail: String = "",
     val railWagonTypes: Set<Long> = setOf(2L, 3L),
-    val railBerthPref: FfiBerthPreference = FfiBerthPreference.ANY,
+    val railBerthPref: BerthPreferenceDomain = BerthPreferenceDomain.ANY,
     val railSameCompartment: Boolean = true,
-    val airCabinPriority: Set<FfiAirCabinClass> = setOf(FfiAirCabinClass.ECONOMY),
+    val airCabinPriority: Set<AirCabinDomain> = setOf(AirCabinDomain.ECONOMY),
     val airDirectOnly: Boolean = true,
     val airRequireBaggage: Boolean = false,
     val airRefundableOnly: Boolean = false,
     val triggerChoice: TriggerChoice = TriggerChoice.IMMEDIATE,
     val pollIntervalSec: Long = 10L,
     val midnightWindowSec: Long = 120L,
-    val paymentChoice: PaymentChoice = PaymentChoice.RESERVE_ONLY,
+    val paymentChoice: PaymentPolicyKind = PaymentPolicyKind.RESERVE_ONLY,
     val bank: VaultBankKind = VaultBankKind.ALTYN_ASYR,
     val savedCards: List<SavedCardProfile> = emptyList(),
     val selectedCardId: String = "",
@@ -93,8 +80,8 @@ class TaskBuilderViewModel @Inject constructor(
     private val alarmScheduler: ExactTaskAlarmScheduler,
 ) : ViewModel() {
 
-    private val stations: List<FfiStation> by lazy { repo.allStations() }
-    private val airports: List<FfiAirport> by lazy { repo.allAirports() }
+    private val stations: List<StationItem> by lazy { repo.allStations() }
+    private val airports: List<AirportItem> by lazy { repo.allAirports() }
 
     private val _uiState = MutableStateFlow(initialState())
     val uiState: StateFlow<TaskBuilderUiState> = _uiState.asStateFlow()
@@ -135,6 +122,7 @@ class TaskBuilderViewModel @Inject constructor(
 
     fun selectMode(mode: TransportVertical) {
         if (_uiState.value.mode == mode) return
+        val lang = repo.language.value
         if (mode == TransportVertical.AIR) {
             val asb = airports.firstOrNull { it.code == "ASB" } ?: airports.firstOrNull()
             val krw = airports.firstOrNull { it.code == "KRW" } ?: airports.lastOrNull()
@@ -142,27 +130,39 @@ class TaskBuilderViewModel @Inject constructor(
                 it.copy(
                     mode = mode,
                     originId = asb?.code ?: "ASB",
-                    originLabel = asb?.let { a -> airportName(a, repo.language.value) } ?: "Aşgabat (ASB)",
+                    originLabel = asb?.localizedLabel(lang) ?: "Aşgabat (ASB)",
                     destinationId = krw?.code ?: "KRW",
-                    destinationLabel = krw?.let { a -> airportName(a, repo.language.value) } ?: "Türkmenbaşy (KRW)",
+                    destinationLabel = krw?.localizedLabel(lang) ?: "Türkmenbaşy (KRW)",
                     contactPhone = vault.getAirPhone().ifBlank { it.contactPhone },
                     errorMessage = null,
                 )
             }
         } else {
-            val ash = stations.firstOrNull { it.id == 1uL }
+            val ash = stations.firstOrNull { it.id == 1L }
             val turk = stations.firstOrNull { it.titleEn.contains("Turkmenabat", ignoreCase = true) }
             _uiState.update {
                 it.copy(
                     mode = mode,
                     originId = ash?.id?.toString() ?: "1",
-                    originLabel = ash?.let { s -> stationName(s, repo.language.value) } ?: "Aşgabat",
+                    originLabel = ash?.localizedTitle(lang) ?: "Aşgabat",
                     destinationId = turk?.id?.toString() ?: "2",
-                    destinationLabel = turk?.let { s -> stationName(s, repo.language.value) } ?: "Türkmenabat",
+                    destinationLabel = turk?.localizedTitle(lang) ?: "Türkmenabat",
                     contactPhone = vault.getRailPhone().ifBlank { it.contactPhone },
                     errorMessage = null,
                 )
             }
+        }
+    }
+
+    fun swapLocations() {
+        _uiState.update {
+            it.copy(
+                originId = it.destinationId,
+                originLabel = it.destinationLabel,
+                destinationId = it.originId,
+                destinationLabel = it.originLabel,
+                errorMessage = null,
+            )
         }
     }
 
@@ -182,9 +182,9 @@ class TaskBuilderViewModel @Inject constructor(
     fun getLocationChoices(): List<LocationChoice> {
         val lang = repo.language.value
         return if (_uiState.value.mode == TransportVertical.RAIL) {
-            stations.map { LocationChoice(it.id.toString(), stationName(it, lang), it.titleEn) }
+            stations.map { LocationChoice(it.id.toString(), it.localizedTitle(lang), it.titleEn) }
         } else {
-            airports.map { LocationChoice(it.code, airportName(it, lang), it.cityEn) }
+            airports.map { LocationChoice(it.code, it.localizedLabel(lang), it.cityEn) }
         }
     }
 
@@ -237,10 +237,10 @@ class TaskBuilderViewModel @Inject constructor(
         }
     }
 
-    fun setBerthPref(pref: FfiBerthPreference) = _uiState.update { it.copy(railBerthPref = pref) }
+    fun setBerthPref(pref: BerthPreferenceDomain) = _uiState.update { it.copy(railBerthPref = pref) }
     fun setSameCompartment(v: Boolean) = _uiState.update { it.copy(railSameCompartment = v) }
 
-    fun toggleAirCabin(cabin: FfiAirCabinClass) {
+    fun toggleAirCabin(cabin: AirCabinDomain) {
         _uiState.update { st ->
             val next = st.airCabinPriority.toMutableSet()
             if (!next.add(cabin) && next.size > 1) next.remove(cabin)
@@ -252,12 +252,11 @@ class TaskBuilderViewModel @Inject constructor(
     fun setAirBaggage(v: Boolean) = _uiState.update { it.copy(airRequireBaggage = v) }
     fun setAirRefundable(v: Boolean) = _uiState.update { it.copy(airRefundableOnly = v) }
     fun setTriggerChoice(c: TriggerChoice) = _uiState.update { it.copy(triggerChoice = c) }
-    fun setPaymentChoice(c: PaymentChoice) = _uiState.update { it.copy(paymentChoice = c) }
+    fun setPaymentChoice(c: PaymentPolicyKind) = _uiState.update { it.copy(paymentChoice = c) }
     fun setBank(b: VaultBankKind) = _uiState.update { it.copy(bank = b) }
     fun setCardId(id: String) = _uiState.update { it.copy(selectedCardId = id) }
     fun setDryRun(v: Boolean) = _uiState.update { it.copy(dryRun = v) }
     fun setContactPhone(v: String) = _uiState.update { it.copy(contactPhone = v) }
-    fun setContactEmail(v: String) = _uiState.update { it.copy(contactEmail = v) }
 
     fun midnightReleasePreview(): String? {
         val st = _uiState.value
@@ -271,17 +270,22 @@ class TaskBuilderViewModel @Inject constructor(
     fun submitTask(onCreated: () -> Unit) {
         val st = _uiState.value
         if (st.originId == st.destinationId) {
-            _uiState.update { it.copy(errorMessage = "Origin and destination must differ") }
+            _uiState.update { it.copy(step = 0, errorMessage = "Origin and destination must differ") }
+            return
+        }
+        if (PassengerRules.parseIsoDate(st.travelDateIso) == null) {
+            _uiState.update { it.copy(step = 0, errorMessage = "Valid YYYY-MM-DD travel date required") }
             return
         }
         val invalidPassenger = st.passengers.any {
-            it.name.isBlank() || it.surname.isBlank() || it.dobIso.isBlank() || it.identityNumber.isBlank()
+            it.name.isBlank() || it.surname.isBlank() ||
+                PassengerRules.parseIsoDate(it.dobIso) == null || it.identityNumber.isBlank()
         }
         if (invalidPassenger) {
             _uiState.update { it.copy(step = 1, errorMessage = "Complete all required passenger fields") }
             return
         }
-        if (st.paymentChoice == PaymentChoice.AUTO_PAY && st.selectedCardId.isBlank()) {
+        if (st.paymentChoice == PaymentPolicyKind.AUTO_PAY && st.selectedCardId.isBlank()) {
             _uiState.update { it.copy(errorMessage = "Select a card in Vault for AutoPay") }
             return
         }
@@ -292,66 +296,36 @@ class TaskBuilderViewModel @Inject constructor(
         vault.setContactEmail(st.contactEmail)
 
         val services = st.serviceFilter.split(",", " ").map { it.trim() }.filter { it.isNotEmpty() }
-        val criteria = if (st.mode == TransportVertical.RAIL) {
-            FfiBookingCriteria.Rail(
-                FfiRailCriteria(
-                    allowedTrainNumbers = services,
-                    wagonTypePriority = st.railWagonTypes.toList(),
-                    allowedWagonNumbers = emptyList(),
-                    berthPreference = st.railBerthPref,
-                    requireSameCompartment = st.railSameCompartment,
-                    preferMiddleCompartments = true,
-                    preferredBank = st.bank.toFfi(),
-                ),
-            )
-        } else {
-            FfiBookingCriteria.Air(
-                FfiAirCriteria(
-                    allowedFlightNumbers = services,
-                    cabinPriority = st.airCabinPriority.toList(),
-                    directOnly = st.airDirectOnly,
-                    requireBaggage = st.airRequireBaggage,
-                    refundableOnly = st.airRefundableOnly,
-                    preferredBank = st.bank.toFfi(),
-                ),
-            )
-        }
-
-        val trigger = when (st.triggerChoice) {
-            TriggerChoice.IMMEDIATE -> FfiTriggerMode.Immediate(st.pollIntervalSec.toULong())
-            TriggerChoice.MIDNIGHT_RELEASE -> FfiTriggerMode.MidnightRelease(st.midnightWindowSec.toULong())
-        }
         val selectedCard = st.savedCards.firstOrNull { it.id == st.selectedCardId }
-        val effectiveBank = selectedCard?.bank ?: st.bank
-        val paymentPolicy = when (st.paymentChoice) {
-            PaymentChoice.NOTIFY_ONLY -> FfiPaymentPolicy.NotifyOnly
-            PaymentChoice.RESERVE_ONLY -> FfiPaymentPolicy.ReserveOnly(effectiveBank.toFfi())
-            PaymentChoice.AUTO_PAY -> FfiPaymentPolicy.AutoPay(st.selectedCardId, effectiveBank.toFfi())
-        }
-
-        val config = FfiSniperTaskConfig(
-            mode = st.mode.toFfi(),
-            origin = st.originId,
-            destination = st.destinationId,
-            travelDates = listOf(st.travelDateIso),
-            returnDate = null,
-            passengers = st.passengers.map { it.toFfi() },
-            contact = FfiContactInfo(phoneDigits = phone, email = st.contactEmail.trim()),
-            criteria = criteria,
-            departureTimeMin = null,
-            departureTimeMax = null,
-            maxTotalDirham = null,
-            trigger = trigger,
-            paymentPolicy = paymentPolicy,
-            locale = repo.language.value.toFfi(),
+        val request = CreateSniperTaskRequest(
+            name = "${if (st.mode == TransportVertical.RAIL) "Rail" else "Air"} · ${st.originLabel} → ${st.destinationLabel}",
+            mode = st.mode,
+            originId = st.originId,
+            destinationId = st.destinationId,
+            travelDates = listOf(st.travelDateIso.trim()),
+            passengers = st.passengers,
+            contactPhoneDigits = phone,
+            contactEmail = st.contactEmail.trim(),
+            allowedServiceNumbers = services,
+            railWagonTypes = st.railWagonTypes.toList(),
+            railBerthPref = st.railBerthPref,
+            railSameCompartment = st.railSameCompartment,
+            airCabins = st.airCabinPriority.toList(),
+            airDirectOnly = st.airDirectOnly,
+            airRequireBaggage = st.airRequireBaggage,
+            airRefundableOnly = st.airRefundableOnly,
+            preferredBank = selectedCard?.bank ?: st.bank,
+            isMidnightRelease = st.triggerChoice == TriggerChoice.MIDNIGHT_RELEASE,
+            pollIntervalSec = st.pollIntervalSec,
+            midnightWindowSec = st.midnightWindowSec,
+            paymentPolicyMode = st.paymentChoice,
+            autoPayCardId = st.selectedCardId,
             dryRun = st.dryRun,
         )
 
-        val taskName = "${if (st.mode == TransportVertical.RAIL) "Rail" else "Air"} · ${st.originLabel} → ${st.destinationLabel}"
-
         viewModelScope.launch {
             _uiState.update { it.copy(saving = true, errorMessage = null) }
-            repo.createTask(taskName, config)
+            repo.createTask(request)
                 .onSuccess { task ->
                     if (st.triggerChoice == TriggerChoice.MIDNIGHT_RELEASE) {
                         val wakeupMs = alarmScheduler.computeMidnightReleaseEpochMs(
@@ -380,17 +354,5 @@ class TaskBuilderViewModel @Inject constructor(
                     }
                 }
         }
-    }
-
-    private fun stationName(s: FfiStation, lang: AppLanguage): String = when (lang) {
-        AppLanguage.TK -> s.titleTm.ifBlank { s.titleEn }
-        AppLanguage.RU -> s.titleRu.ifBlank { s.titleEn }
-        AppLanguage.EN -> s.titleEn.ifBlank { s.titleTm }
-    }
-
-    private fun airportName(a: FfiAirport, lang: AppLanguage): String = when (lang) {
-        AppLanguage.TK -> "${a.cityTk.ifBlank { a.titleTk }} (${a.code})"
-        AppLanguage.RU -> "${a.cityRu.ifBlank { a.titleRu }} (${a.code})"
-        AppLanguage.EN -> "${a.cityEn.ifBlank { a.titleEn }} (${a.code})"
     }
 }

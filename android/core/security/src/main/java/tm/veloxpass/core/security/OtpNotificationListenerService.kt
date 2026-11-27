@@ -3,12 +3,18 @@ package tm.veloxpass.core.security
 import android.app.Notification
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
+@AndroidEntryPoint
 class OtpNotificationListenerService : NotificationListenerService() {
+
+    @Inject
+    lateinit var vault: SecureVault
+
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         if (sbn == null) return
         if (!OtpCaptureBus.hasActiveWindow()) return
-        val vault = SecureVault(applicationContext)
         if (!vault.isAutoOtpEnabled()) return
 
         val extras = sbn.notification?.extras ?: return

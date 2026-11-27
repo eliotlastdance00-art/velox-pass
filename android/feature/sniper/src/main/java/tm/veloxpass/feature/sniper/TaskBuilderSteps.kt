@@ -12,26 +12,29 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import tm.veloxpass.core.designsystem.CyberCard
+import tm.veloxpass.core.designsystem.CyberIcons
 import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.CyberStatusChip
+import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.designsystem.TransportModeSwitcher
+import tm.veloxpass.core.model.AirCabinDomain
+import tm.veloxpass.core.model.BerthPreferenceDomain
 import tm.veloxpass.core.model.PassengerRules
 import tm.veloxpass.core.model.TransportVertical
-import tm.veloxpass.core.model.VaultBankKind
-import uniffi.velox_app_ffi.FfiAirCabinClass
-import uniffi.velox_app_ffi.FfiBerthPreference
 import java.time.LocalDate
 
 @Composable
@@ -43,7 +46,11 @@ fun StepRouteContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel, railLa
             airLabel = airLabel,
             onSelect = vm::selectMode,
         )
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             Surface(
                 modifier = Modifier
                     .weight(1f)
@@ -53,9 +60,12 @@ fun StepRouteContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel, railLa
                 border = BorderStroke(1.dp, CyberPalette.Hairline),
             ) {
                 Column(modifier = Modifier.padding(10.dp)) {
-                    Text("Origin", color = CyberPalette.TextSecondary, style = MaterialTheme.typography.labelSmall)
+                    Text(state.originId, color = CyberPalette.TextSecondary, style = MaterialTheme.typography.labelSmall)
                     Text(state.originLabel, color = CyberPalette.TextPrimary, fontWeight = FontWeight.Bold)
                 }
+            }
+            IconButton(onClick = vm::swapLocations) {
+                Icon(CyberIcons.Swap, contentDescription = "Swap", tint = CyberPalette.Cyan)
             }
             Surface(
                 modifier = Modifier
@@ -66,7 +76,7 @@ fun StepRouteContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel, railLa
                 border = BorderStroke(1.dp, CyberPalette.Hairline),
             ) {
                 Column(modifier = Modifier.padding(10.dp)) {
-                    Text("Destination", color = CyberPalette.TextSecondary, style = MaterialTheme.typography.labelSmall)
+                    Text(state.destinationId, color = CyberPalette.TextSecondary, style = MaterialTheme.typography.labelSmall)
                     Text(state.destinationLabel, color = CyberPalette.TextPrimary, fontWeight = FontWeight.Bold)
                 }
             }
@@ -74,7 +84,7 @@ fun StepRouteContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel, railLa
         OutlinedTextField(
             value = state.travelDateIso,
             onValueChange = vm::updateDate,
-            label = { Text("YYYY-MM-DD") },
+            label = { Text(stringResource(R.string.sniper_travel_date)) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -93,7 +103,13 @@ fun StepRouteContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel, railLa
         OutlinedTextField(
             value = state.serviceFilter,
             onValueChange = vm::updateServiceFilter,
-            label = { Text(if (state.mode == TransportVertical.RAIL) "Train # (optional)" else "Flight # (optional)") },
+            label = {
+                Text(
+                    stringResource(
+                        if (state.mode == TransportVertical.RAIL) R.string.sniper_train_filter else R.string.sniper_flight_filter,
+                    ),
+                )
+            },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -121,7 +137,7 @@ fun StepPassengersContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Passenger #${idx + 1}", color = CyberPalette.TextPrimary, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.sniper_passenger_n, idx + 1), color = CyberPalette.TextPrimary, fontWeight = FontWeight.Bold)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (state.mode == TransportVertical.AIR && ageGroup != null) {
                             CyberStatusChip(ageGroup.name, CyberPalette.SkyAccent)
@@ -139,30 +155,65 @@ fun StepPassengersContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel) {
                     OutlinedTextField(
                         value = p.name,
                         onValueChange = { v -> vm.updatePassenger(idx) { it.copy(name = v) } },
-                        label = { Text("Name") },
+                        label = { Text(stringResource(R.string.sniper_name)) },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
                     OutlinedTextField(
                         value = p.surname,
                         onValueChange = { v -> vm.updatePassenger(idx) { it.copy(surname = v) } },
-                        label = { Text("Surname") },
+                        label = { Text(stringResource(R.string.sniper_surname)) },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = p.gender == "male",
+                        onClick = { vm.updatePassenger(idx) { it.copy(gender = "male") } },
+                        label = { Text(stringResource(R.string.sniper_gender_male)) },
+                    )
+                    FilterChip(
+                        selected = p.gender == "female",
+                        onClick = { vm.updatePassenger(idx) { it.copy(gender = "female") } },
+                        label = { Text(stringResource(R.string.sniper_gender_female)) },
+                    )
+                }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        FilterChip(
+                            selected = p.identityType == "passport",
+                            onClick = { vm.updatePassenger(idx) { it.copy(identityType = "passport") } },
+                            label = { Text(stringResource(R.string.sniper_doc_passport)) },
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = p.identityType == "birth_certificate",
+                            onClick = { vm.updatePassenger(idx) { it.copy(identityType = "birth_certificate") } },
+                            label = { Text(stringResource(R.string.sniper_doc_birth)) },
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = p.identityType == "military_card",
+                            onClick = { vm.updatePassenger(idx) { it.copy(identityType = "military_card") } },
+                            label = { Text(stringResource(R.string.sniper_doc_military)) },
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = p.dobIso,
                         onValueChange = { v -> vm.updatePassenger(idx) { it.copy(dobIso = v) } },
-                        label = { Text("DOB (YYYY-MM-DD)") },
+                        label = { Text(stringResource(R.string.sniper_dob)) },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
                     OutlinedTextField(
                         value = p.identityPrefix,
                         onValueChange = { v -> vm.updatePassenger(idx) { it.copy(identityPrefix = v) } },
-                        label = { Text("Series") },
+                        label = { Text(stringResource(R.string.sniper_doc_series)) },
                         singleLine = true,
                         modifier = Modifier.weight(0.55f),
                     )
@@ -170,7 +221,7 @@ fun StepPassengersContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel) {
                 OutlinedTextField(
                     value = p.identityNumber,
                     onValueChange = { v -> vm.updatePassenger(idx) { it.copy(identityNumber = v) } },
-                    label = { Text("Document Number") },
+                    label = { Text(stringResource(R.string.sniper_doc_number)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -178,7 +229,7 @@ fun StepPassengersContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel) {
                     OutlinedTextField(
                         value = p.passportExpiryIso,
                         onValueChange = { v -> vm.updatePassenger(idx) { it.copy(passportExpiryIso = v) } },
-                        label = { Text("Passport Expiry (YYYY-MM-DD, optional)") },
+                        label = { Text(stringResource(R.string.sniper_passport_expiry)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -186,7 +237,7 @@ fun StepPassengersContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel) {
             }
         }
         OutlinedButton(onClick = vm::addBlankPassenger, modifier = Modifier.fillMaxWidth()) {
-            Text("+ Add Passenger", color = CyberPalette.Cyan)
+            Text(stringResource(R.string.sniper_add_passenger), color = CyberPalette.Cyan)
         }
     }
 }
@@ -195,9 +246,13 @@ fun StepPassengersContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel) {
 fun StepCriteriaContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel) {
     CyberCard {
         if (state.mode == TransportVertical.RAIL) {
-            Text("Rail Preferences", color = CyberPalette.TextPrimary, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.sniper_rail_prefs), color = CyberPalette.TextPrimary, fontWeight = FontWeight.Bold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(2L to "Plazkart", 3L to "Coupe", 4L to "SV/Lux").forEach { (code, label) ->
+                listOf(
+                    2L to stringResource(R.string.sniper_plazkart),
+                    3L to stringResource(R.string.sniper_coupe),
+                    4L to stringResource(R.string.sniper_lux),
+                ).forEach { (code, label) ->
                     FilterChip(
                         selected = state.railWagonTypes.contains(code),
                         onClick = { vm.toggleRailWagonType(code) },
@@ -207,9 +262,9 @@ fun StepCriteriaContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel) {
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(
-                    FfiBerthPreference.ANY to "Any",
-                    FfiBerthPreference.LOWER_PREFERRED to "Lower Pref",
-                    FfiBerthPreference.LOWER_ONLY to "Lower Only",
+                    BerthPreferenceDomain.ANY to stringResource(R.string.sniper_berth_any),
+                    BerthPreferenceDomain.LOWER_PREFERRED to stringResource(R.string.sniper_berth_lower_pref),
+                    BerthPreferenceDomain.LOWER_ONLY to stringResource(R.string.sniper_berth_lower_only),
                 ).forEach { (pref, label) ->
                     FilterChip(
                         selected = state.railBerthPref == pref,
@@ -220,15 +275,15 @@ fun StepCriteriaContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel) {
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = state.railSameCompartment, onCheckedChange = vm::setSameCompartment)
-                Text("Prefer same compartment", color = CyberPalette.TextPrimary)
+                Text(stringResource(R.string.sniper_same_compartment), color = CyberPalette.TextPrimary)
             }
         } else {
-            Text("Aviation Preferences", color = CyberPalette.TextPrimary, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.sniper_air_prefs), color = CyberPalette.TextPrimary, fontWeight = FontWeight.Bold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(
-                    FfiAirCabinClass.ECONOMY to "Economy",
-                    FfiAirCabinClass.COMFORT to "Comfort",
-                    FfiAirCabinClass.BUSINESS to "Business",
+                    AirCabinDomain.ECONOMY to stringResource(R.string.sniper_cabin_economy),
+                    AirCabinDomain.COMFORT to stringResource(R.string.sniper_cabin_comfort),
+                    AirCabinDomain.BUSINESS to stringResource(R.string.sniper_cabin_business),
                 ).forEach { (cabin, label) ->
                     FilterChip(
                         selected = state.airCabinPriority.contains(cabin),
@@ -239,106 +294,16 @@ fun StepCriteriaContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel) {
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = state.airDirectOnly, onCheckedChange = vm::setAirDirectOnly)
-                Text("Direct flights only", color = CyberPalette.TextPrimary)
+                Text(stringResource(R.string.sniper_air_direct), color = CyberPalette.TextPrimary)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = state.airRequireBaggage, onCheckedChange = vm::setAirBaggage)
-                Text("Require checked baggage", color = CyberPalette.TextPrimary)
+                Text(stringResource(R.string.sniper_air_baggage), color = CyberPalette.TextPrimary)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = state.airRefundableOnly, onCheckedChange = vm::setAirRefundable)
-                Text("Refundable fares only", color = CyberPalette.TextPrimary)
+                Text(stringResource(R.string.sniper_air_refundable), color = CyberPalette.TextPrimary)
             }
-        }
-    }
-}
-
-@Composable
-fun StepTriggerPaymentContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel) {
-    CyberCard {
-        Text("Trigger & Payment", color = CyberPalette.TextPrimary, fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
-                selected = state.triggerChoice == TriggerChoice.IMMEDIATE,
-                onClick = { vm.setTriggerChoice(TriggerChoice.IMMEDIATE) },
-                label = { Text("Immediate") },
-            )
-            FilterChip(
-                selected = state.triggerChoice == TriggerChoice.MIDNIGHT_RELEASE,
-                onClick = { vm.setTriggerChoice(TriggerChoice.MIDNIGHT_RELEASE) },
-                label = {
-                    val days = if (state.mode == TransportVertical.RAIL) "14d" else "30d"
-                    Text("Midnight ($days)")
-                },
-            )
-        }
-        if (state.triggerChoice == TriggerChoice.MIDNIGHT_RELEASE) {
-            val preview = vm.midnightReleasePreview()
-            Text(
-                text = preview?.let { "Alarm scheduled: $it (Ashgabat)" } ?: "Date already inside release window",
-                color = CyberPalette.Amber,
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
-                selected = state.paymentChoice == PaymentChoice.NOTIFY_ONLY,
-                onClick = { vm.setPaymentChoice(PaymentChoice.NOTIFY_ONLY) },
-                label = { Text("Notify") },
-            )
-            FilterChip(
-                selected = state.paymentChoice == PaymentChoice.RESERVE_ONLY,
-                onClick = { vm.setPaymentChoice(PaymentChoice.RESERVE_ONLY) },
-                label = { Text("Reserve") },
-            )
-            FilterChip(
-                selected = state.paymentChoice == PaymentChoice.AUTO_PAY,
-                onClick = { vm.setPaymentChoice(PaymentChoice.AUTO_PAY) },
-                label = { Text("AutoPay") },
-            )
-        }
-        if (state.paymentChoice == PaymentChoice.AUTO_PAY) {
-            if (state.savedCards.isEmpty()) {
-                Text("Add a bank card in Vault first", color = CyberPalette.Coral, style = MaterialTheme.typography.bodySmall)
-            } else {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(state.savedCards) { card ->
-                        FilterChip(
-                            selected = state.selectedCardId == card.id,
-                            onClick = { vm.setCardId(card.id) },
-                            label = { Text("${card.label} ${card.maskedPan()}") },
-                        )
-                    }
-                }
-            }
-        } else if (state.paymentChoice == PaymentChoice.RESERVE_ONLY) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = state.bank == VaultBankKind.ALTYN_ASYR,
-                    onClick = { vm.setBank(VaultBankKind.ALTYN_ASYR) },
-                    label = { Text("Altyn Asyr") },
-                )
-                FilterChip(
-                    selected = state.bank == VaultBankKind.SENAGAT_BANK,
-                    onClick = { vm.setBank(VaultBankKind.SENAGAT_BANK) },
-                    label = { Text("Senagat") },
-                )
-            }
-        }
-        OutlinedTextField(
-            value = state.contactPhone,
-            onValueChange = vm::setContactPhone,
-            label = { Text("Contact Phone (+993)") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("Dry Run (simulate without booking)", color = CyberPalette.TextSecondary)
-            Switch(checked = state.dryRun, onCheckedChange = vm::setDryRun)
         }
     }
 }

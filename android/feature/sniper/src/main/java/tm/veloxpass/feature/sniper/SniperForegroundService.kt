@@ -19,21 +19,17 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import tm.veloxpass.core.data.TaskRunnerEventSink
+import tm.veloxpass.core.data.TaskRunnerHostBridge
 import tm.veloxpass.core.data.VeloxRepository
-import tm.veloxpass.core.data.toFfiCredentials
-import tm.veloxpass.core.data.toVault
+import tm.veloxpass.core.model.AppLanguage
+import tm.veloxpass.core.model.BookingHoldDomain
+import tm.veloxpass.core.model.SavedCardProfile
+import tm.veloxpass.core.model.TaskStatusDomain
 import tm.veloxpass.core.model.TransportVertical
+import tm.veloxpass.core.model.VaultBankKind
 import tm.veloxpass.core.security.OtpCaptureBus
 import tm.veloxpass.core.security.SecureVault
-import uniffi.velox_app_ffi.FfiBankKind
-import uniffi.velox_app_ffi.FfiBookingHold
-import uniffi.velox_app_ffi.FfiCardCredentials
-import uniffi.velox_app_ffi.FfiCheckoutHost
-import uniffi.velox_app_ffi.FfiException
-import uniffi.velox_app_ffi.FfiLocale
-import uniffi.velox_app_ffi.FfiLogLevel
-import uniffi.velox_app_ffi.FfiTaskEventListener
-import uniffi.velox_app_ffi.FfiTaskStatus
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
@@ -61,13 +57,14 @@ class SniperForegroundService : Service() {
         if (taskId <= 0L) return START_NOT_STICKY
 
         when (action) {
-            ACTION_START_TASK -> startTask(taskId)
+            ACTION_START_TASK -> startTask(taskId, resumeLocked = false)
+            ACTION_RESUME_PAYMENT -> startTask(taskId, resumeLocked = true)
             ACTION_STOP_TASK -> stopTask(taskId)
         }
         return START_REDELIVER_INTENT
     }
 
-    private fun startTask(taskId: Long) {
+    private fun startTask(taskId: Long, resumeLocked: Boolean) {
         if (activeJobs[taskId]?.isActive == true) return
         startForeground(NOTIF_ID_SERVICE, buildOngoingNotification(activeJobs.size + 1))
         acquireWakeLock()
@@ -76,13 +73,17 @@ class SniperForegroundService : Service() {
         val job = serviceScope.launch {
             try {
                 val host = buildCheckoutHost()
-                val listener = buildListener()
-                repo.runTask(taskId, host, listener)
-                    .onFailure { err ->
-                        SniperEventBus.emit(
-                            SniperLiveEvent.LogAdded(taskId, err.message ?: "Task failed"),
-                        )
-                    }
+                val sink = buildEventSink()
+                val res = if (resumeLocked) {
+                    repo.resumeLockedPayment(taskId, host, sink)
+                } else {
+                    repo.runTask(taskId, host, sink)
+                }
+                res.onFailure { err ->
+                    SniperEventBus.emit(
+                        SniperLiveEvent.LogAdded(taskId, err.message ?: "Task failed"),
+                    )
+                }
             } finally {
                 activeJobs.remove(taskId)
                 SniperEventBus.setRunning(taskId, false)
@@ -113,47 +114,50 @@ class SniperForegroundService : Service() {
         }
     }
 
-    private fun buildCheckoutHost(): FfiCheckoutHost = object : FfiCheckoutHost {
-        override fun loadCard(cardProfileId: String): FfiCardCredentials {
-            val card = vault.getCardById(cardProfileId)
-                ?: throw FfiException.InvalidForm("Card '$cardProfileId' not found in SecureVault")
-            return card.toFfiCredentials()
+    private fun buildCheckoutHost(): TaskRunnerHostBridge = object : TaskRunnerHostBridge {
+        override fun loadCard(cardProfileId: String): SavedCardProfile {
+            return vault.getCardById(cardProfileId)
+                ?: throw IllegalStateException("Card '$cardProfileId' not found in SecureVault")
         }
 
         override fun awaitBankOtp(
             taskId: Long,
-            bank: FfiBankKind,
+            bank: VaultBankKind,
             maskedPhone: String?,
-            timeoutSec: ULong,
+            timeoutSec: Long,
         ): String {
             SniperEventBus.setAwaitingOtp(taskId)
             val code = runBlocking {
-                OtpCaptureBus.awaitBankOtp(taskId, bank.toVault(), timeoutSec.toLong() * 1000L)
+                OtpCaptureBus.awaitBankOtp(taskId, bank, timeoutSec * 1000L)
             }
             SniperEventBus.setAwaitingOtp(null)
-            return code ?: throw FfiException.PaymentException("Bank 3DS OTP timed out")
+            return code ?: throw IllegalStateException("Bank 3DS OTP timed out")
         }
 
-        override fun attemptAutoRelogin(taskId: Long, locale: FfiLocale): Boolean {
-            val phone = vault.getAirPhone()
-            val password = vault.getAirPassword()
-            if (phone.isBlank() || password.isBlank()) return false
+        override fun attemptAutoRelogin(taskId: Long, language: AppLanguage): Boolean {
             return runBlocking {
+                val task = repo.getTask(taskId).getOrNull() ?: return@runBlocking false
+                if (task.mode != TransportVertical.AIR) {
+                    return@runBlocking false
+                }
+                val phone = vault.getAirPhone()
+                val password = vault.getAirPassword()
+                if (phone.isBlank() || password.isBlank()) return@runBlocking false
                 repo.verifyLogin(TransportVertical.AIR, phone, password).isSuccess
             }
         }
     }
 
-    private fun buildListener(): FfiTaskEventListener = object : FfiTaskEventListener {
-        override fun onLog(taskId: Long, level: FfiLogLevel, message: String) {
+    private fun buildEventSink(): TaskRunnerEventSink = object : TaskRunnerEventSink {
+        override fun onLog(taskId: Long, message: String) {
             SniperEventBus.emit(SniperLiveEvent.LogAdded(taskId, message))
         }
 
-        override fun onStatusChanged(taskId: Long, status: FfiTaskStatus) {
+        override fun onStatusChanged(taskId: Long, status: TaskStatusDomain) {
             SniperEventBus.emit(SniperLiveEvent.StatusChanged(taskId, status))
         }
 
-        override fun onBookingLocked(taskId: Long, hold: FfiBookingHold) {
+        override fun onBookingLocked(taskId: Long, hold: BookingHoldDomain) {
             SniperEventBus.emit(SniperLiveEvent.BookingLocked(taskId, hold))
             notifyUrgent(
                 "VeloxPass · #${hold.summary.serviceNumber}",
@@ -161,7 +165,7 @@ class SniperForegroundService : Service() {
             )
         }
 
-        override fun onAcsFallback(taskId: Long, bank: FfiBankKind, actionUrl: String) {
+        override fun onAcsFallback(taskId: Long, bank: VaultBankKind, actionUrl: String) {
             SniperEventBus.emit(SniperLiveEvent.AcsFallback(taskId, bank, actionUrl))
         }
     }
@@ -218,6 +222,7 @@ class SniperForegroundService : Service() {
 
     companion object {
         const val ACTION_START_TASK = "tm.veloxpass.ACTION_START_TASK"
+        const val ACTION_RESUME_PAYMENT = "tm.veloxpass.ACTION_RESUME_PAYMENT"
         const val ACTION_STOP_TASK = "tm.veloxpass.ACTION_STOP_TASK"
         const val EXTRA_TASK_ID = "task_id"
         private const val NOTIF_ID_SERVICE = 4101

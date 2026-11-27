@@ -4,12 +4,18 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.provider.Telephony
+import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
+@AndroidEntryPoint
 class SmsBroadcastReceiver : BroadcastReceiver() {
+
+    @Inject
+    lateinit var vault: SecureVault
+
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
         if (!OtpCaptureBus.hasActiveWindow()) return
-        val vault = SecureVault(context)
         if (!vault.isAutoOtpEnabled()) return
 
         val messages = Telephony.Sms.Intents.getMessagesFromIntent(intent) ?: return

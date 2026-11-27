@@ -11,23 +11,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import tm.veloxpass.core.data.formatDirhamTmt
 import tm.veloxpass.core.designsystem.CyberCard
 import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.CyberStatusChip
-import uniffi.velox_app_ffi.FfiScheduleEntry
-import uniffi.velox_app_ffi.FfiTransportMode
-import uniffi.velox_app_ffi.FfiTripOffer
+import tm.veloxpass.core.model.ScheduleEntryDomain
+import tm.veloxpass.core.model.TransportVertical
+import tm.veloxpass.core.model.TripOfferDomain
+import tm.veloxpass.core.model.formatDirhamAsTmt
 
 @Composable
 fun TripOfferCard(
-    offer: FfiTripOffer,
+    offer: TripOfferDomain,
     seatsLeftLabel: String,
     snipeLabel: String,
     onSnipe: () -> Unit,
 ) {
-    val accent = if (offer.mode == FfiTransportMode.RAIL) CyberPalette.Cyan else CyberPalette.SkyAccent
+    val accent = if (offer.mode == TransportVertical.RAIL) CyberPalette.Cyan else CyberPalette.SkyAccent
     CyberCard(borderColor = accent.copy(alpha = 0.35f)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -48,7 +47,7 @@ fun TripOfferCard(
                 )
             }
             CyberStatusChip(
-                label = formatDirhamTmt(offer.minPriceDirham),
+                label = formatDirhamAsTmt(offer.minPriceDirham),
                 color = CyberPalette.Emerald,
             )
         }
@@ -63,7 +62,7 @@ fun TripOfferCard(
         if (offer.airCabins.isNotEmpty()) {
             Text(
                 text = offer.airCabins.joinToString(" · ") {
-                    "${it.cabin.name}: ${formatDirhamTmt(it.priceDirham)} (${it.seatsLeft})"
+                    "${it.cabin.name}: ${formatDirhamAsTmt(it.priceDirham)} (${it.seatsLeft})"
                 },
                 color = CyberPalette.SkyAccent,
                 style = MaterialTheme.typography.bodySmall,
@@ -89,7 +88,7 @@ fun TripOfferCard(
 
 @Composable
 fun ScheduleTimetableCard(
-    entry: FfiScheduleEntry,
+    entry: ScheduleEntryDomain,
     snipeLabel: String,
     onSnipe: () -> Unit,
 ) {

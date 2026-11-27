@@ -6,15 +6,15 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import uniffi.velox_app_ffi.FfiBankKind
-import uniffi.velox_app_ffi.FfiBookingHold
-import uniffi.velox_app_ffi.FfiTaskStatus
+import tm.veloxpass.core.model.BookingHoldDomain
+import tm.veloxpass.core.model.TaskStatusDomain
+import tm.veloxpass.core.model.VaultBankKind
 
 sealed interface SniperLiveEvent {
-    data class StatusChanged(val taskId: Long, val status: FfiTaskStatus) : SniperLiveEvent
+    data class StatusChanged(val taskId: Long, val status: TaskStatusDomain) : SniperLiveEvent
     data class LogAdded(val taskId: Long, val message: String) : SniperLiveEvent
-    data class BookingLocked(val taskId: Long, val hold: FfiBookingHold) : SniperLiveEvent
-    data class AcsFallback(val taskId: Long, val bank: FfiBankKind, val actionUrl: String) : SniperLiveEvent
+    data class BookingLocked(val taskId: Long, val hold: BookingHoldDomain) : SniperLiveEvent
+    data class AcsFallback(val taskId: Long, val bank: VaultBankKind, val actionUrl: String) : SniperLiveEvent
 }
 
 object SniperEventBus {

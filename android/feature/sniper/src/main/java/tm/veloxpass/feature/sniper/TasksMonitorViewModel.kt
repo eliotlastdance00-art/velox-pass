@@ -13,16 +13,15 @@ import kotlinx.coroutines.launch
 import tm.veloxpass.core.data.ExactTaskAlarmScheduler
 import tm.veloxpass.core.data.VeloxRepository
 import tm.veloxpass.core.data.classifyFfiError
+import tm.veloxpass.core.model.SniperTaskDomain
+import tm.veloxpass.core.model.TaskLogDomain
 import tm.veloxpass.core.security.OtpCaptureBus
-import uniffi.velox_app_ffi.FfiBookingHold
-import uniffi.velox_app_ffi.FfiSniperTask
-import uniffi.velox_app_ffi.FfiTaskLogEntry
 import javax.inject.Inject
 
 data class TasksMonitorUiState(
-    val tasks: List<FfiSniperTask> = emptyList(),
+    val tasks: List<SniperTaskDomain> = emptyList(),
     val selectedLogsTaskId: Long? = null,
-    val selectedLogs: List<FfiTaskLogEntry> = emptyList(),
+    val selectedLogs: List<TaskLogDomain> = emptyList(),
     val loading: Boolean = false,
     val errorMessage: String? = null,
 )
@@ -46,13 +45,13 @@ class TasksMonitorViewModel @Inject constructor(
             SniperEventBus.events.collect { event ->
                 when (event) {
                     is SniperLiveEvent.StatusChanged,
-                    is SniperLiveEvent.BookingLocked -> refresh()
+                    is SniperLiveEvent.BookingLocked,
+                    is SniperLiveEvent.AcsFallback -> refresh()
                     is SniperLiveEvent.LogAdded -> {
                         if (_uiState.value.selectedLogsTaskId == event.taskId) {
                             loadLogs(event.taskId)
                         }
                     }
-                    is SniperLiveEvent.AcsFallback -> refresh()
                 }
             }
         }
@@ -84,9 +83,11 @@ class TasksMonitorViewModel @Inject constructor(
     }
 
     fun retryTask(taskId: Long) {
-        if (repo.retryTask(taskId)) {
-            SniperForegroundService.startTask(context, taskId)
-            refresh()
+        viewModelScope.launch {
+            if (repo.retryTask(taskId)) {
+                SniperForegroundService.startTask(context, taskId)
+                refresh()
+            }
         }
     }
 
@@ -96,20 +97,22 @@ class TasksMonitorViewModel @Inject constructor(
             SniperTaskAlarmReceiver::class.java,
             SniperTaskAlarmReceiver.ACTION_MIDNIGHT_WAKEUP,
         )
-        repo.deleteTask(taskId)
-        refresh()
+        viewModelScope.launch {
+            repo.deleteTask(taskId)
+            refresh()
+        }
     }
 
     fun openLogs(taskId: Long) {
-        loadLogs(taskId)
+        viewModelScope.launch { loadLogs(taskId) }
     }
 
     fun closeLogs() {
         _uiState.update { it.copy(selectedLogsTaskId = null, selectedLogs = emptyList()) }
     }
 
-    private fun loadLogs(taskId: Long) {
-        val entries = repo.getTaskLogs(taskId, 120u)
+    private suspend fun loadLogs(taskId: Long) {
+        val entries = repo.getTaskLogs(taskId, 120)
         _uiState.update { it.copy(selectedLogsTaskId = taskId, selectedLogs = entries) }
     }
 
