@@ -1,0 +1,48 @@
+use serde::{Deserialize, Serialize};
+
+pub const PASSPORT_PREFIXES: &[&str] = &["I-AS", "I-AH", "I-BN", "I-DZ", "I-LB", "I-MR"];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Gender {
+    #[default]
+    Male,
+    Female,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Tariff {
+    #[default]
+    Adult,
+    Child,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum IdentityType {
+    #[default]
+    Passport,
+    BirthCertificate,
+    MilitaryCard,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PassengerInput {
+    pub name: String,
+    pub surname: String,
+    /// `YYYY-MM-DD`
+    pub dob: String,
+    pub gender: Gender,
+    pub tariff: Tariff,
+    pub identity_type: IdentityType,
+    pub identity_prefix: String,
+    pub identity_number: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContactInfo {
+    /// 8 local Turkmen digits (e.g. `63123456`).
+    pub phone_digits: String,
+    pub email: String,
+}

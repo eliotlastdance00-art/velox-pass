@@ -1,0 +1,16 @@
+[package]
+name = "velox-domain"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Pure transport-agnostic domain layer for VeloxPass (Rail & Air)"
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+chrono.workspace = true
+serde.workspace = true
+thiserror.workspace = true
