@@ -85,15 +85,11 @@ impl BookingCriteria {
     pub fn matches_offer(&self, offer: &TripOffer) -> bool {
         match (self, &offer.details) {
             (Self::Rail(rc), OfferDetails::Rail(_)) => {
-                if !rc.allowed_train_numbers.is_empty()
-                    && !rc
+                rc.allowed_train_numbers.is_empty()
+                    || rc
                         .allowed_train_numbers
                         .iter()
                         .any(|t| t.eq_ignore_ascii_case(&offer.service_number))
-                {
-                    return false;
-                }
-                true
             }
             (Self::Air(ac), OfferDetails::Air(air)) => {
                 if !ac.allowed_flight_numbers.is_empty()
