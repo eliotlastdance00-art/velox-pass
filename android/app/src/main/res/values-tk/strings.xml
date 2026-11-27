@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">VeloxPass</string>
+    <string name="nav_schedule">Gatnaw</string>
+    <string name="nav_sniper">Snaýper</string>
+    <string name="nav_tickets">Biletler</string>
+    <string name="nav_vault">Seýf</string>
+    <string name="mode_rail">Otly</string>
+    <string name="mode_air">Uçar</string>
+    <string name="tab_availability">Ýerler we Nyrh</string>
+    <string name="tab_timetable">Tertipnama</string>
+    <string name="label_origin">Nireden</string>
+    <string name="label_destination">Nirä</string>
+    <string name="btn_search">Gözle</string>
+    <string name="btn_snipe">Awto-Tut</string>
+    <string name="pick_location">Bekedi / Howa menzilini saýlaň</string>
+    <string name="search_placeholder">Şäher, beket ýa-da IATA ýazyň...</string>
+    <string name="btn_close">Ýap</string>
+    <string name="empty_schedule">Gatnawlary we boş ýerleri görmek üçin gözleg ediň</string>
+    <string name="seats_left">ýer bar</string>
+    <string name="btn_new_task">Täze Snaýper Meselesi</string>
+    <string name="empty_tasks">Entek snaýper meselesi ýok</string>
+    <string name="empty_tickets">Bilet tapylmady</string>
+    <string name="btn_refresh">Täzele</string>
+    <string name="vault_accounts">Hasaplar</string>
+    <string name="vault_cards">Kartlar</string>
+    <string name="vault_passengers">Ýolagçylar</string>
+    <string name="session_active">IŞJEŇ</string>
+    <string name="session_offline">DAŞYNDA</string>
+    <string name="phone_hint">Telefon belgi</string>
+    <string name="request_otp">SMS Kod Al</string>
+    <string name="otp_hint">6 belgili SMS kod</string>
+    <string name="verify_otp">Tassykla we Gir</string>
+    <string name="password_hint">Açar söz</string>
+    <string name="sign_in">Girmek</string>
+    <string name="sign_out">Çykmak</string>
+    <string name="captcha_title">Howpsuzlyk Barlagy (CAPTCHA)</string>
+    <string name="captcha_hint">Suratdaky sanlary giriziň</string>
+    <string name="captcha_submit">Ugrat</string>
+    <string name="captcha_cancel">Goýbolsun</string>
+    <string name="license_gate_title">Enjam Rugsady Gerek</string>
+    <string name="copy_id">ID Göçür</string>
+</resources>

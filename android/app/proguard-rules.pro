@@ -1,0 +1,9 @@
+-keep class uniffi.velox_app_ffi.** { *; }
+-keep interface uniffi.velox_app_ffi.** { *; }
+-keep class com.sun.jna.** { *; }
+-keep interface com.sun.jna.** { *; }
+-keepclassmembers class * extends com.sun.jna.Structure { *; }
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+-keepclassmembers class tm.veloxpass.** { @kotlinx.serialization.Serializable <fields>; }
+-dontwarn com.sun.jna.**
+-dontwarn java.awt.**
