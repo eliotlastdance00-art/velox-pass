@@ -47,7 +47,7 @@ import tm.veloxpass.core.security.TicketAlarmPlayer
 class AcsFallbackWebViewActivity : AppCompatActivity() {
 
     private var webViewRef: WebView? = null
-    private var progress by mutableIntStateOf(10)
+    private var pageProgress by mutableIntStateOf(10)
     private var isLoading by mutableStateOf(true)
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -97,9 +97,9 @@ class AcsFallbackWebViewActivity : AppCompatActivity() {
                         }
                     }
 
-                    if (isLoading && progress < 100) {
+                    if (isLoading && pageProgress < 100) {
                         LinearProgressIndicator(
-                            progress = { (progress / 100f).coerceIn(0.08f, 1f) },
+                            progress = { (pageProgress / 100f).coerceIn(0.08f, 1f) },
                             modifier = Modifier.fillMaxWidth(),
                             color = CyberPalette.Cyan,
                         )
@@ -139,14 +139,14 @@ class AcsFallbackWebViewActivity : AppCompatActivity() {
 
                                     webChromeClient = object : WebChromeClient() {
                                         override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                                            progress = newProgress
+                                            pageProgress = newProgress
                                             if (newProgress >= 95) isLoading = false
                                         }
                                     }
                                     webViewClient = object : WebViewClient() {
                                         override fun onPageFinished(view: WebView?, url: String?) {
                                             isLoading = false
-                                            progress = 100
+                                            pageProgress = 100
                                             if (isPaymentSuccessUrl(url)) {
                                                 setResult(Activity.RESULT_OK)
                                                 finish()
