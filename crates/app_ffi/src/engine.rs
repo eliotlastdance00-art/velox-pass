@@ -12,9 +12,9 @@ use velox_domain::model::ticket::BankKind;
 use velox_domain::ports::{TaskRepository, TransportProvider};
 use velox_infra_http::{HttpSessionPool, SystemClock};
 use velox_infra_sqlite::SqliteTaskRepository;
-use velox_payment_gateway::TurkmenBankGateway;
+use velox_payment_gateway::gateway::TurkmenBankGateway;
 use velox_provider_aviation::{AviationConfig, AviationProvider};
-use velox_provider_railway::{RailwayProvider, DEFAULT_RAILWAY_BASE_URL};
+use velox_provider_railway::provider::{RailwayProvider, DEFAULT_RAILWAY_BASE_URL};
 
 use crate::callbacks::FfiCaptchaSolver;
 use crate::dto_common::{FfiAirport, FfiLicenseState, FfiLocale, FfiStation, FfiWagonLayout};
@@ -128,10 +128,10 @@ impl VeloxEngine {
 
         let registry = Arc::new(
             ProviderRegistry::new()
-                .with_provider(Arc::clone(&railway) as Arc<dyn TransportProvider>)
-                .with_provider(Arc::clone(&aviation) as Arc<dyn TransportProvider>)
-                .with_gateway(altyn)
-                .with_gateway(senagat),
+                .register_provider(Arc::clone(&railway) as Arc<dyn TransportProvider>)
+                .register_provider(Arc::clone(&aviation) as Arc<dyn TransportProvider>)
+                .register_gateway(altyn)
+                .register_gateway(senagat),
         );
 
         let clock = Arc::new(SystemClock::with_pool(Arc::clone(&rail_pool)));
