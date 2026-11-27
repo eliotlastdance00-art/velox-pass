@@ -5,19 +5,19 @@ This roadmap guides the incremental, defect-free rebuild from `auto-bilet` into 
 ---
 
 ## Phase 0 — Workspace & CI Scaffolding
-- [ ] Initialize root `Cargo.toml` workspace with crates: `domain`, `application`, `provider_railway`, `provider_aviation`, `payment_gateway`, `infra_http`, `infra_sqlite`, `security`, `app_ffi`.
-- [ ] Configure strict workspace lints (`clippy::unwrap_used = "deny"`, `clippy::expect_used = "warn"`, `rustfmt`).
-- [ ] Set up GitHub Actions workflows:
+- [x] Initialize root `Cargo.toml` workspace with crates: `domain`, `application` (ready to add `provider_railway`, `provider_aviation`, `payment_gateway`, `infra_http`, `infra_sqlite`, `security`, `app_ffi` per phase).
+- [x] Configure strict workspace lints (`unsafe_code = "forbid"`, `clippy::unwrap_used = "deny"`, `clippy::expect_used = "deny"`, `clippy::panic = "deny"`, `rustfmt`).
+- [x] Set up GitHub Actions workflows:
   - `Rust CI` (`cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test --workspace`)
-  - `Build Android APK` (multi-module Gradle + `cargo-ndk` + UniFFI bindgen)
-- [ ] Scaffold Android Gradle multi-module skeleton (`:app`, `:core:*`, `:feature:*`) with Hilt & Compose BOM.
+  - [ ] `Build Android APK` (multi-module Gradle + `cargo-ndk` + UniFFI bindgen — Phase 5)
+- [ ] Scaffold Android Gradle multi-module skeleton (`:app`, `:core:*`, `:feature:*`) with Hilt & Compose BOM (Phase 5).
 
 ## Phase 1 — Pure `crates/domain` + `crates/application`
-- [ ] Define transport-agnostic models (`TransportMode`, `TripOffer`, `BookingCriteria`, `Passenger`, `BookingHold`, `TicketPass`, `SniperTask`).
-- [ ] Define pure Ports/Traits (`TransportProvider`, `AuthProvider`, `PaymentGateway`, `TaskRepository`, `Clock`, `OtpBridge`, `EventSink`).
-- [ ] Migrate pure validation (`validation.rs`: phone, DOB, passport, Luhn PAN) into `domain/policy/validation.rs`.
-- [ ] Build `application::sniper_runner` (trigger scheduling, `00:00` pre-warm/burst, multi-date rotation, `non_matching_trips` cache, `AuthCoordinator` single-flight relogin, checkout orchestration).
-- [ ] Write comprehensive unit tests in `application` using `FakeRailProvider` & `FakeAirProvider` (0 network calls, <500ms runtime).
+- [x] Define transport-agnostic models (`TransportMode`, `TripOffer`, `BookingCriteria`, `PassengerInput`, `BookingHold`, `TicketPass`, `SniperTask`).
+- [x] Define pure Ports/Traits (`TransportProvider`, `AuthProvider`, `PaymentGateway`, `TaskRepository`, `Clock`, `CheckoutHostBridge`, `TaskEventSink`).
+- [x] Migrate pure validation (`validation.rs`: phone, DOB, Rail `<10` / Air `<12` child rules, passport, Luhn PAN) into `domain/policy/validation.rs`.
+- [x] Build `application::sniper_runner` (trigger scheduling, `00:00` pre-warm/burst, multi-date rotation, `non_matching_trips` cache, `AuthCoordinator` single-flight relogin, checkout orchestration).
+- [x] Write comprehensive unit & scenario tests in `domain` + `application` using `FakeProvider` (Rail & Air) & `FakeClock` (8/8 passing, 0 network calls).
 
 ## Phase 2 — Infrastructure (`infra_http`, `infra_sqlite`, `security`, `payment_gateway`)
 - [ ] Port `infra_http` (HTTP/2 + TLS 1.2+, cookie jar, priority rate governor, connection pre-warm) from `auto-bilet/crates/railway_core/src/client.rs`.
