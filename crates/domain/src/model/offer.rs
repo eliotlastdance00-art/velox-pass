@@ -124,6 +124,8 @@ pub struct RailCriteria {
     pub berth_preference: BerthPreference,
     pub require_same_compartment: bool,
     pub prefer_middle_compartments: bool,
+    #[serde(default)]
+    pub preferred_bank: Option<crate::model::ticket::BankKind>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]

@@ -1,6 +1,9 @@
 use serde::{Deserialize, Serialize};
 
-pub const PASSPORT_PREFIXES: &[&str] = &["I-AS", "I-AH", "I-BN", "I-DZ", "I-LB", "I-MR"];
+pub const PASSPORT_PREFIXES: &[&str] = &[
+    "I-AS", "II-AS", "I-AK", "II-AK", "I-AH", "II-AH", "I-BN", "II-BN", "I-DZ", "II-DZ", "I-LB",
+    "II-LB", "I-MR", "II-MR",
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
