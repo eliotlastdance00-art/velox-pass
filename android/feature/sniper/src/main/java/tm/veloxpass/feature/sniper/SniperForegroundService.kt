@@ -131,7 +131,7 @@ class SniperForegroundService : Service() {
                 OtpCaptureBus.awaitBankOtp(taskId, bank.toVault(), timeoutSec.toLong() * 1000L)
             }
             SniperEventBus.setAwaitingOtp(null)
-            return code ?: throw FfiException.PaymentError("Bank 3DS OTP timed out")
+            return code ?: throw FfiException.PaymentException("Bank 3DS OTP timed out")
         }
 
         override fun attemptAutoRelogin(taskId: Long, locale: FfiLocale): Boolean {
