@@ -39,6 +39,12 @@ pub fn is_valid_otp(code: &str, expected_digits: usize) -> bool {
     code.len() == expected_digits && code.chars().all(|c| c.is_ascii_digit())
 }
 
+pub fn is_valid_otp_range(code: &str, min_digits: usize, max_digits: usize) -> bool {
+    let trimmed = code.trim();
+    (min_digits..=max_digits).contains(&trimmed.len())
+        && trimmed.chars().all(|c| c.is_ascii_digit())
+}
+
 /// Child age threshold by transport vertical (Rail: `< 10`, Air: `< 12` IATA standard).
 pub fn is_child_age(
     dob_iso: &str,
@@ -180,6 +186,8 @@ mod tests {
             identity_type: IdentityType::Passport,
             identity_prefix: "I-AS".into(),
             identity_number: "123456".into(),
+            nationality: None,
+            passport_expiry: None,
         };
         // 11 years old is adult on Rail (<10), child on Air (<12).
         assert!(validate_passenger(&pax_11yo, today, TransportMode::Rail).is_ok());

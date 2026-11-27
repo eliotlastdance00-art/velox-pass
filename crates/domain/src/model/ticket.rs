@@ -70,6 +70,8 @@ pub struct AcsChallenge {
     pub masked_phone: Option<String>,
     pub hidden_fields: Vec<(String, String)>,
     pub otp_field_name: String,
+    #[serde(default)]
+    pub error_message: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

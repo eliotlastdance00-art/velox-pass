@@ -12,12 +12,14 @@ use velox_domain::model::ticket::{
     BankKind, BookingHold, CardCredentials, PaymentOutcome, PaymentSessionInfo,
 };
 use velox_domain::model::transport::Locale;
-use velox_domain::policy::validation::{is_valid_otp, is_valid_pan};
+use velox_domain::policy::validation::{is_valid_otp_range, is_valid_pan};
 use velox_domain::ports::PaymentGateway;
 use velox_infra_http::{HttpSessionPool, RequestPriority};
 
 use crate::error_classifier::classify_bank_payment_error;
-use crate::three_ds::{parse_acs_html, paygw_proxy_base, rewrite_acs_proxy_url, AcsParsedPage};
+use crate::three_ds::{
+    acs_proxy_base, parse_acs_html, paygw_proxy_base, rewrite_acs_proxy_url, AcsParsedPage,
+};
 
 static MAESTRO_BIN_RE: LazyLock<Option<Regex>> =
     LazyLock::new(|| Regex::new(r"^(50|5[6-8]|6[0-9])").ok());
@@ -407,7 +409,7 @@ impl PaymentGateway for TurkmenBankGateway {
             .map_err(|e| DomainError::PaymentError(format!("ACS read failed: {e}")))?;
 
         match parse_acs_html(self.bank, &proxy_rel, acs_origin.as_deref(), &html) {
-            AcsParsedPage::OtpChallenge { challenge, .. } => {
+            AcsParsedPage::OtpChallenge { challenge } => {
                 Ok(PaymentOutcome::AcsOtpRequired { challenge })
             }
             AcsParsedPage::AutoSubmit(auto_form) => {
@@ -426,7 +428,7 @@ impl PaymentGateway for TurkmenBankGateway {
                         DomainError::PaymentError(format!("ACS step-2 read failed: {e}"))
                     })?;
                 match parse_acs_html(self.bank, &auto_form.action, acs_origin.as_deref(), &html2) {
-                    AcsParsedPage::OtpChallenge { challenge, .. } => {
+                    AcsParsedPage::OtpChallenge { challenge } => {
                         Ok(PaymentOutcome::AcsOtpRequired { challenge })
                     }
                     _ => Ok(PaymentOutcome::AcsFallbackRequired {
@@ -447,12 +449,13 @@ impl PaymentGateway for TurkmenBankGateway {
         otp_field_name: &str,
         otp_code: &str,
     ) -> Result<PaymentOutcome, DomainError> {
-        if !is_valid_otp(otp_code, 5) {
+        let trimmed_otp = otp_code.trim();
+        if !is_valid_otp_range(trimmed_otp, 4, 8) {
             return Err(DomainError::WrongOtp);
         }
 
         let mut body: Vec<(String, String)> = hidden_fields.to_vec();
-        body.push((otp_field_name.to_string(), otp_code.to_string()));
+        body.push((otp_field_name.to_string(), trimmed_otp.to_string()));
 
         let url = if action_url.starts_with("http") {
             action_url.to_string()
@@ -475,16 +478,17 @@ impl PaymentGateway for TurkmenBankGateway {
             .await
             .map_err(|e| DomainError::PaymentError(format!("ACS OTP read failed: {e}")))?;
 
-        if final_url.contains("/booking/pay") && !final_url.contains("acs") {
+        let acs_prefix = acs_proxy_base(self.bank);
+        let left_acs_gateway = !final_url.contains(acs_prefix)
+            && !final_url.to_lowercase().contains("acs")
+            && !final_url.to_lowercase().contains("3ds");
+        if left_acs_gateway && !html.to_lowercase().contains("<form") {
             return Ok(PaymentOutcome::Completed);
         }
 
         match parse_acs_html(self.bank, action_url, None, &html) {
-            AcsParsedPage::OtpChallenge {
-                challenge,
-                error_message,
-            } => {
-                if let Some(ref err_msg) = error_message {
+            AcsParsedPage::OtpChallenge { challenge } => {
+                if let Some(ref err_msg) = challenge.error_message {
                     let lower = err_msg.to_lowercase();
                     if lower.contains("попыт")
                         || lower.contains("превыш")
@@ -497,9 +501,36 @@ impl PaymentGateway for TurkmenBankGateway {
                 }
                 Ok(PaymentOutcome::AcsOtpRequired { challenge })
             }
-            AcsParsedPage::AutoSubmit(_) => Ok(PaymentOutcome::AcsFallbackRequired {
-                action_url: final_url,
-            }),
+            AcsParsedPage::AutoSubmit(auto_form) => {
+                // Follow 1-hop post-OTP callback form (e.g. CRes/PaRes back to RBS finish.do).
+                let next_url = if auto_form.action.starts_with("http") {
+                    auto_form.action.clone()
+                } else {
+                    format!("{}{}", self.proxy_origin, auto_form.action)
+                };
+                let resp2 = self
+                    .pool
+                    .http()
+                    .post(&next_url)
+                    .form(&auto_form.inputs)
+                    .send()
+                    .await
+                    .map_err(|e| {
+                        DomainError::PaymentError(format!("ACS callback submit failed: {e}"))
+                    })?;
+                let callback_url = resp2.url().to_string();
+                let callback_body = resp2.text().await.unwrap_or_default();
+                if matches!(
+                    parse_acs_html(self.bank, &auto_form.action, None, &callback_body),
+                    AcsParsedPage::Completed { .. }
+                ) {
+                    Ok(PaymentOutcome::Completed)
+                } else {
+                    Ok(PaymentOutcome::AcsFallbackRequired {
+                        action_url: callback_url,
+                    })
+                }
+            }
             AcsParsedPage::Completed { html_or_redirect } => Ok(PaymentOutcome::Redirected {
                 target_url: html_or_redirect,
             }),

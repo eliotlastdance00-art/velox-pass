@@ -16,6 +16,21 @@ pub const ED25519_PUBLIC_KEY_HEX: &str =
 pub const LICENSE_KV_KEY: &str = "license_grant_json";
 pub const LAST_SEEN_UNIX_KV_KEY: &str = "license_last_seen_unix";
 
+#[derive(Debug, Clone)]
+pub struct LicenseConfig {
+    pub endpoint: String,
+    pub public_key_hex: String,
+}
+
+impl Default for LicenseConfig {
+    fn default() -> Self {
+        Self {
+            endpoint: LICENSE_ENDPOINT.to_string(),
+            public_key_hex: ED25519_PUBLIC_KEY_HEX.to_string(),
+        }
+    }
+}
+
 static LICENSE_HTTP_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
 
 fn shared_license_client() -> Result<&'static reqwest::Client, DomainError> {
@@ -189,7 +204,7 @@ pub fn verify_grant_json(
     grant_json: &str,
     expected_nonce: Option<&str>,
     now_unix: i64,
-) -> Result<LicenseState, String> {
+) -> Result<LicenseState, DomainError> {
     verify_grant_json_with_key(
         ED25519_PUBLIC_KEY_HEX,
         expected_device_id,
@@ -197,9 +212,11 @@ pub fn verify_grant_json(
         expected_nonce,
         now_unix,
     )
+    .map_err(|e| DomainError::Protocol(format!("license verify failed: {e}")))
 }
 
-pub fn build_check_request(
+pub fn build_check_request_with_config(
+    config: &LicenseConfig,
     identity: &DeviceIdentity,
 ) -> Result<(String, String, String), DomainError> {
     let nonce: String = rand::thread_rng()
@@ -215,7 +232,13 @@ pub fn build_check_request(
         nonce: &nonce,
     })
     .map_err(|e| DomainError::Protocol(format!("license request serialize failed: {e}")))?;
-    Ok((LICENSE_ENDPOINT.to_string(), nonce, body_json))
+    Ok((config.endpoint.clone(), nonce, body_json))
+}
+
+pub fn build_check_request(
+    identity: &DeviceIdentity,
+) -> Result<(String, String, String), DomainError> {
+    build_check_request_with_config(&LicenseConfig::default(), identity)
 }
 
 pub async fn check_license_remote(
@@ -223,7 +246,17 @@ pub async fn check_license_remote(
     timeout_ms: u64,
     now_unix: i64,
 ) -> Result<(String, LicenseState), DomainError> {
-    let (url, nonce, body_json) = build_check_request(identity)?;
+    check_license_remote_with_config(&LicenseConfig::default(), identity, timeout_ms, now_unix)
+        .await
+}
+
+pub async fn check_license_remote_with_config(
+    config: &LicenseConfig,
+    identity: &DeviceIdentity,
+    timeout_ms: u64,
+    now_unix: i64,
+) -> Result<(String, LicenseState), DomainError> {
+    let (url, nonce, body_json) = build_check_request_with_config(config, identity)?;
     let total_timeout = Duration::from_millis(timeout_ms.max(2000));
     let client = shared_license_client()?;
 
@@ -248,8 +281,14 @@ pub async fn check_license_remote(
         .await
         .map_err(|e| DomainError::Protocol(format!("license body read failed: {e}")))?;
 
-    let state = verify_grant_json(&identity.device_id, &raw_json, Some(&nonce), now_unix)
-        .map_err(|e| DomainError::Protocol(format!("license verify failed: {e}")))?;
+    let state = verify_grant_json_with_key(
+        &config.public_key_hex,
+        &identity.device_id,
+        &raw_json,
+        Some(&nonce),
+        now_unix,
+    )
+    .map_err(|e| DomainError::Protocol(format!("license verify failed: {e}")))?;
 
     Ok((raw_json, state))
 }
