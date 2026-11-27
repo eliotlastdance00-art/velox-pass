@@ -26,9 +26,9 @@ This roadmap guides the incremental, defect-free rebuild from `auto-bilet` into 
 - [x] Port `payment_gateway` (`TurkmenBankGateway` for `AltynAsyr` + `SenagatBank`, `3DS2` + ACS parser, error classifier) behind `PaymentGateway` trait.
 
 ## Phase 3 — `crates/provider_railway` (Clean Port from `auto-bilet`)
-- [ ] Port `stations.rs` (`stations.json`, `wagon_layouts.json`), `rsc_parser.rs`, `action_resolver.rs`, `schedule.rs`, and `seat_allocator.rs`.
-- [ ] Wrap railway HTTP calls into `RailwayProvider` implementing `TransportProvider` + `AuthProvider`.
-- [ ] Verify parity against all existing `auto-bilet` unit tests & HTML/RSC fixtures.
+- [x] Port `stations.rs` (`stations.json`, `wagon_layouts.json`), `rsc_parser.rs`, `action_resolver.rs`, `schedule.rs`, and `seat_allocator.rs`.
+- [x] Wrap railway HTTP calls into `RailwayProvider` implementing `TransportProvider` + `AuthProvider`.
+- [x] Verify parity against all existing `auto-bilet` unit tests & HTML/RSC fixtures.
 
 ## Phase 4 — `crates/provider_aviation` (Turkmenistan Airlines / Howa Ýollary)
 - [ ] Inspect & document `turkmenistanairlines.tm` search, availability, booking hold, passport/PNR rules, and payment integration endpoints.

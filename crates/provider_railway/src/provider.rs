@@ -9,9 +9,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex as AsyncMutex;
 use url::Url;
 use velox_domain::error::DomainError;
-use velox_domain::model::offer::{
-    BookingCriteria, OfferDetails, RailCriteria, RailOfferDetails, TripOffer,
-};
+use velox_domain::model::offer::{BookingCriteria, OfferDetails, RailOfferDetails, TripOffer};
 use velox_domain::model::passenger::{ContactInfo, PassengerInput};
 use velox_domain::model::ticket::{BankKind, BookingHold, HoldSummary, TicketPass};
 use velox_domain::model::transport::{
@@ -42,7 +40,7 @@ struct RawCreateBookingData {
     #[serde(rename = "formUrl")]
     form_url: String,
     #[serde(rename = "customPage", default)]
-    custom_page: bool,
+    _custom_page: bool,
 }
 
 #[derive(Debug, Deserialize)]
