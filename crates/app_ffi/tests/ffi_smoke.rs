@@ -90,7 +90,7 @@ async fn engine_catalogs_validation_and_task_crud_work() {
 #[tokio::test]
 async fn resume_locked_payment_rejects_missing_and_pending_tasks() {
     use velox_app_ffi::{
-        FfiBankKind, FfiCheckoutHost, FfiTaskEventSink, FfiTaskStatus, VeloxEngine,
+        FfiBankKind, FfiCheckoutHost, FfiTaskEventListener, FfiTaskStatus, VeloxEngine,
     };
 
     struct DummyHost;
@@ -120,7 +120,7 @@ async fn resume_locked_payment_rejects_missing_and_pending_tasks() {
     }
 
     struct DummySink;
-    impl FfiTaskEventSink for DummySink {
+    impl FfiTaskEventListener for DummySink {
         fn on_log(&self, _task_id: i64, _level: velox_app_ffi::FfiLogLevel, _message: String) {}
         fn on_status_changed(&self, _task_id: i64, _status: FfiTaskStatus) {}
         fn on_booking_locked(&self, _task_id: i64, _hold: velox_app_ffi::FfiBookingHold) {}
