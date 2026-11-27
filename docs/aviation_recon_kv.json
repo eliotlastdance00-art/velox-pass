@@ -1,0 +1,265 @@
+{
+  "schema_version": 1,
+  "updated_at": "2026-11-23",
+  "source_apk": {
+    "package": "tm.turkmenistanairlines.app",
+    "version": "2.2.17",
+    "abi": "armeabi-v7a",
+    "dart_version": "3.12.2 (stable) android_arm",
+    "snapshot_build_id": "ace654289f5abc240509fc941453ebc5",
+    "ca_bundle_asset": "assets/ca/lets-encrypt-r3.pem"
+  },
+  "portals": {
+    "tm_primary": {
+      "base_url": "https://turkmenistanairlines.tm/",
+      "ip": "217.174.227.170",
+      "server": "openresty",
+      "geo_restriction": "HTTP 403 Forbidden outside Turkmenistan IP range",
+      "currencies": ["TMT"],
+      "scope": {
+        "domestic": "Phase 4 (current)",
+        "international": "Deferred to follow-up issue"
+      },
+      "auth": {
+        "api_login_endpoint": "api/v1/auth/login",
+        "api_refresh_endpoint": "api/v1/refresh_api_token",
+        "api_key_helper_android": {
+          "login": "android",
+          "password_secret": "HayG](bk3%6,rEdA"
+        },
+        "customer_login_endpoint": "api/v1/customers/auth/login",
+        "customer_login_payload_keys": ["phone", "password"],
+        "headers": {
+          "authorization": "Bearer <api_token>",
+          "X-Customer-Authorization": "Bearer <customer_token>",
+          "X-Language": "tk | ru | en",
+          "Accept-Language": "tk | ru | en",
+          "content-type": "application/json",
+          "user-agent": "Android/<os_release>;<manufacturer>/<model>;v<app_version>;<md5(device_id)>"
+        }
+      },
+      "rate_limit_and_errors": {
+        "400": "BadRequestException (data)",
+        "401": "InvalidCaptchaException",
+        "402": "InvalidCaptchaException",
+        "403": "UnauthorisedException (triggers ApiAuthInterceptor.onError refresh)",
+        "404": "BadRequestException (data)",
+        "422": "ValidationException",
+        "429": "RequestLimitException (Ticket search limit exceeded per minute)",
+        "450": "RequestLimitException (data)",
+        "500": "ServerInternalException"
+      },
+      "domestic_rules": {
+        "type_flight": "1",
+        "resident": "1",
+        "release_advance_days": 30,
+        "date_format_wire": "MM/dd/yyyy",
+        "date_format_display": "dd/MM/yyyy",
+        "infant_age_max_exclusive": 5,
+        "child_age_range": "5..12",
+        "adult_age_min_inclusive": 12,
+        "domestic_ports": {
+          "ASB": "Ashgabat",
+          "KRW": "Turkmenbashi",
+          "MYP": "Mary",
+          "TAZ": "Dashoguz",
+          "CRZ": "Turkmenabat",
+          "LBZ": "Kerki",
+          "BKN": "Balkanabat"
+        }
+      },
+      "endpoints": {
+        "get_internal_ports": {
+          "method": "GET",
+          "path": "api/v1/GetInternalPorts",
+          "query_params": ["from (optional portcode)"],
+          "response_fields": ["portcode", "portname", "cityname", "countryname"]
+        },
+        "get_external_ports": {
+          "method": "GET",
+          "path": "api/v1/GetExternalPorts",
+          "query_params": ["from (optional portcode)"],
+          "status": "deferred_international"
+        },
+        "get_captcha_finding": {
+          "method": "GET",
+          "path": "api/v1/captcha/finding",
+          "response_fields": {
+            "key": "string",
+            "img": "data:image/png;base64,<base64> (strip 22-char prefix)"
+          }
+        },
+        "get_captcha_booking": {
+          "method": "GET",
+          "path": "api/v1/captcha/booking"
+        },
+        "get_air_availability_for_month": {
+          "method": "POST",
+          "path": "api/v1/GetAirAvailabilityForMonth",
+          "content_type": "multipart/form-data",
+          "form_fields": [
+            "departPort",
+            "arrivalPort",
+            "departMonthDate (MM/dd/yyyy)",
+            "resident",
+            "tripType (ow|rt)",
+            "adult",
+            "child",
+            "infant",
+            "typeFlight (1|2)",
+            "key",
+            "captcha_api"
+          ],
+          "response_path": "data.result.depart.availabledDate -> { MM/dd/yyyy: { price, seat } }"
+        },
+        "get_air_availability": {
+          "method": "POST",
+          "path": "api/v1/GetAirAvailability",
+          "content_type": "application/json",
+          "request_fields": [
+            "tripType (ow|rt)",
+            "resident (\"1\")",
+            "departPort",
+            "arrivalPort",
+            "departDate (MM/dd/yyyy)",
+            "arrivalDate (MM/dd/yyyy, optional)",
+            "adult",
+            "child",
+            "infant",
+            "typeFlight (\"1\"|\"2\")",
+            "key",
+            "captcha_api"
+          ],
+          "response_fields": {
+            "isCaptcha": "bool",
+            "needConfirm": "bool",
+            "searchKey": "string",
+            "result.depart.selectedDate[]": {
+              "searchId": "int",
+              "connectedFlight[]": {
+                "depDate1_formatted": "dd/MM/yyyy",
+                "arrivDate_formatted": "dd/MM/yyyy",
+                "depTime_formatted": "HH:mm",
+                "arrivTime_formatted": "HH:mm",
+                "flightDepartPort_formatted": "Airport",
+                "flightArrPort_formatted": "Airport",
+                "duration_formatted": "string",
+                "flighSegDetails": { "distance": "int", "flightNumber?": "string" },
+                "seat": "int",
+                "BookingClassList[]": {
+                  "bookingClassId": "int",
+                  "cabin": "string",
+                  "seat": "int",
+                  "pricingInfo.totalAmount": { "currency.code": "string", "value": "number" },
+                  "pricingInfo.ADLT.adultTotFareAmtVal": "number",
+                  "pricingInfo.CHLD.childTotFareAmtVal": "number",
+                  "pricingInfo.INFT.infantTotFareAmtVal": "number",
+                  "fareBaggageAllowance.maxAllowedWeight": { "weight": "number", "unitOfMeasureCode": "string" }
+                }
+              }
+            }
+          }
+        },
+        "get_banks": {
+          "method": "GET",
+          "path": "api/v1/GetBanks",
+          "response_fields": ["code", "image", "available", "title_"]
+        },
+        "get_countries": {
+          "method": "GET",
+          "path": "api/v1/getCountries",
+          "response_fields": ["id (integer citizenid)", "name", "dial_code"]
+        },
+        "create_booking": {
+          "method": "POST",
+          "path": "api/v1/CreateBooking",
+          "content_type": "application/json",
+          "request_fields": {
+            "searchKey": "string",
+            "key": "string",
+            "captcha_api": "string",
+            "tripType": "ow | rt",
+            "resident": "1",
+            "searchId": "int",
+            "bookingClassId": "int",
+            "rtsearchId": "int (optional)",
+            "rtbookingClassId": "int (optional)",
+            "paymentType": "bank.code (e.g. halkbank)",
+            "contactName": "string",
+            "contactSurname": "string",
+            "contactEmail": "string",
+            "subscriberNumber": "string",
+            "passenger_flat_keys_1_based": [
+              "{adult|child|infant}gender{i} (male|female)",
+              "{adult|child|infant}name{i}",
+              "{adult|child|infant}surname{i}",
+              "{adult|child|infant}dob{i} (MM/dd/yyyy)",
+              "{adult|child|infant}citizenid{i}",
+              "{adult|child|infant}docser{i}",
+              "{adult|child|infant}expdt{i} (MM/dd/yyyy)"
+            ]
+          },
+          "response_fields": {
+            "data.message": "string",
+            "data.checkoutUrl": "string (bank gateway URL; complete URL contains flights + complete + pnr)"
+          }
+        },
+        "booking_list": {
+          "method": "POST",
+          "path": "api/v1/customers/booking/list",
+          "request_fields": ["page", "limit"],
+          "requires_customer_token": true
+        },
+        "booking_ticket": {
+          "method": "POST",
+          "path": "api/v1/customers/booking/ticket",
+          "request_fields": ["PNRNumber", "bookingCode"],
+          "requires_customer_token": true
+        },
+        "other_paths": [
+          "api/v1/checkVersion",
+          "api/v1/GetPorts",
+          "api/v1/getCountries",
+          "api/v1/customers/info",
+          "api/v1/customers/store",
+          "api/v1/customers/change_password",
+          "api/v1/customers/auth/register",
+          "api/v1/customers/auth/register/confirm",
+          "api/v1/customers/auth/register/refresh_code",
+          "api/v1/customers/auth/forgot_password",
+          "api/v1/customers/passengers/list",
+          "api/v1/customers/passengers/store",
+          "api/v1/customers/passengers/remove",
+          "api/v1/customers/booking/ticket_statuses",
+          "api/v1/customers/booking/full_refund_request",
+          "api/v1/customers/booking/divide_refund_request",
+          "api/v1/customers/booking/getpassengers",
+          "flight/ticket_pdf"
+        ]
+      }
+    },
+    "com_drct_international": {
+      "status": "deferred_to_international_issue",
+      "base_url": "https://turkmenistanairlines.com/",
+      "stack": "Nuxt 3 SPA + DRCT NDC JSON API",
+      "waf": "none",
+      "currencies": ["USD", "EUR"],
+      "airports_only_13": ["ASB", "AUH", "BKK", "DEL", "FRA", "ICN", "IST", "JED", "KUL", "LGW", "MXP", "PEK", "SGN"],
+      "endpoints": {
+        "airports": "GET /api/airports",
+        "ods": "GET /api/ods",
+        "calendar": "GET /api/search/calendar?from=&to=",
+        "search": "GET /api/search?from=&to=&date=&adt=1",
+        "price": "GET /api/price?id=<offer_id>",
+        "order": "POST /api/order -> payload.payment_url"
+      }
+    },
+    "tr_portal_international": {
+      "status": "deferred_low_priority",
+      "base_url": "https://turkmenistanairlinestr.com/tr-TR",
+      "stack": "Hakimtur / ASP.NET MVC 5.2",
+      "waf": "Cloudflare + Google reCAPTCHA v2 in login modal (no reCAPTCHA on Flight/Payment)",
+      "booking_post": "POST /tr-TR/Flight/Ticketing -> /PaymentGate/TreeDLoader"
+    }
+  }
+}

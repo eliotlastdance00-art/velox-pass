@@ -152,6 +152,55 @@ pub trait CheckoutHostBridge: Send + Sync {
         -> Result<bool, DomainError>;
 }
 
+/// Image captcha challenge produced by providers (e.g. Aviation `.tm`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CaptchaChallenge {
+    pub key: String,
+    pub image_png_bytes: Vec<u8>,
+    pub kind: CaptchaKind,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum CaptchaKind {
+    Search,
+    Booking,
+}
+
+impl CaptchaKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Search => "search",
+            Self::Booking => "booking",
+        }
+    }
+}
+
+/// Interactive or automated solver port for provider image captchas.
+#[async_trait]
+pub trait CaptchaPrompt: Send + Sync {
+    async fn solve_captcha(
+        &self,
+        challenge: &CaptchaChallenge,
+        locale: Locale,
+    ) -> Result<String, DomainError>;
+}
+
+/// Default non-interactive solver that fails fast with `DomainError::CaptchaRequired`.
+pub struct RejectCaptchaPrompt;
+
+#[async_trait]
+impl CaptchaPrompt for RejectCaptchaPrompt {
+    async fn solve_captcha(
+        &self,
+        challenge: &CaptchaChallenge,
+        _locale: Locale,
+    ) -> Result<String, DomainError> {
+        Err(DomainError::CaptchaRequired {
+            kind: challenge.kind.as_str().to_string(),
+        })
+    }
+}
+
 /// Observer sink for live UI/service updates.
 pub trait TaskEventSink: Send + Sync {
     fn on_log(&self, task_id: i64, level: LogLevel, message: &str);

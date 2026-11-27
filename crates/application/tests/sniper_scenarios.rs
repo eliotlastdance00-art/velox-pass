@@ -589,6 +589,7 @@ async fn air_flight_sniper_and_session_auto_relogin_work_identically() {
             direct_only: true,
             require_baggage: true,
             refundable_only: false,
+            preferred_bank: None,
         }),
         departure_time_min: None,
         departure_time_max: None,

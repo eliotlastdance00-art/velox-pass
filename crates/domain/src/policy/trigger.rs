@@ -4,6 +4,7 @@ use crate::model::task::TriggerMode;
 
 pub const ASHGABAT_OFFSET_SECS: i32 = 5 * 3600;
 pub const RAIL_RELEASE_ADVANCE_DAYS: i64 = 14;
+pub const AIR_RELEASE_ADVANCE_DAYS: i64 = 30;
 pub const MIDNIGHT_PREWARM_LEAD_MS: i64 = 30_000;
 pub const MIDNIGHT_BURST_MS: i64 = 45_000;
 
