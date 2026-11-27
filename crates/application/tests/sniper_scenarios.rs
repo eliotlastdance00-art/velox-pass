@@ -754,7 +754,10 @@ async fn evaluate_offer_triggers_relogin_and_rate_limit_sleeps_retry_after() {
         dry_run: true,
     };
 
-    let task = repo.create_task("RateLimit + Eval Relogin", &cfg).await.unwrap();
+    let task = repo
+        .create_task("RateLimit + Eval Relogin", &cfg)
+        .await
+        .unwrap();
     let host = Arc::new(FakeHost {
         relogin_calls: AtomicUsize::new(0),
         provider_to_refresh: Some(rail.clone()),

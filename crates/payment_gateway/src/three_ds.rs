@@ -37,13 +37,9 @@ pub struct AcsAutoSubmitForm {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AcsParsedPage {
-    OtpChallenge {
-        challenge: AcsChallenge,
-    },
+    OtpChallenge { challenge: AcsChallenge },
     AutoSubmit(AcsAutoSubmitForm),
-    Completed {
-        html_or_redirect: String,
-    },
+    Completed { html_or_redirect: String },
 }
 
 /// Rewrite bank `acsUrl` (or form `action`) through the payment proxy (`/paygw/{bank}-acs`).

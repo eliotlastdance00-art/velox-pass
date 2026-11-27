@@ -376,7 +376,9 @@ impl SniperRunner {
             sink.on_status_changed(task_id, TaskStatus::BookingLocked);
             sink.on_booking_locked(task_id, &hold);
 
-            let outcome = self.finalize_payment(task_id, cfg, hold, host, sink).await?;
+            let outcome = self
+                .finalize_payment(task_id, cfg, hold, host, sink)
+                .await?;
             return Ok(Some(outcome));
         }
 
@@ -539,7 +541,11 @@ impl SniperRunner {
                         self.emit_log(
                             task_id,
                             LogLevel::Warn,
-                            &format!("3DS OTP retry ({}/{}): {bank_err}", attempt + 1, MAX_OTP_ATTEMPTS),
+                            &format!(
+                                "3DS OTP retry ({}/{}): {bank_err}",
+                                attempt + 1,
+                                MAX_OTP_ATTEMPTS
+                            ),
                             sink,
                         )
                         .await;

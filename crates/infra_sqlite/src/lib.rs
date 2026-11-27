@@ -483,7 +483,12 @@ impl TaskRepository for SqliteTaskRepository {
             let now = Utc::now().timestamp();
             conn.execute(
                 "UPDATE tasks SET status = ?1, last_error = ?2, updated_at_ts = ?3 WHERE id = ?4",
-                params![status_to_str(TaskStatus::Failed), reason_owned, now, task_id],
+                params![
+                    status_to_str(TaskStatus::Failed),
+                    reason_owned,
+                    now,
+                    task_id
+                ],
             )
             .map_err(|e| DomainError::Protocol(format!("mark_failed failed: {e}")))?;
             Ok(())
