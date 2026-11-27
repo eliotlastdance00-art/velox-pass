@@ -1,0 +1,344 @@
+use std::sync::Arc;
+
+use tokio_util::sync::CancellationToken;
+use velox_domain::model::transport::{AvailabilityQuery, Locale, LocationId, RouteQuery};
+use velox_domain::ports::{AuthProvider, CheckoutHostBridge, TaskEventSink, TaskRepository};
+use velox_provider_aviation::AirportCatalog;
+
+use crate::callbacks::{
+    CheckoutHostAdapter, FfiCheckoutHost, FfiTaskEventListener, ListenerBridge,
+};
+use crate::dto_common::{
+    FfiAirport, FfiBankKind, FfiLicenseState, FfiLocale, FfiScheduleEntry, FfiTransportMode,
+    FfiTripOffer,
+};
+use crate::dto_payment::{
+    FfiAcsHiddenField, FfiBookingHold, FfiCardCredentials, FfiPaymentOutcome,
+    FfiPaymentSessionInfo, FfiTicketPass,
+};
+use crate::dto_tasks::{FfiSniperTask, FfiSniperTaskConfig, FfiTaskOutcome};
+use crate::engine::{VeloxEngine, KV_AIR_CUSTOMER_TOKEN, KV_RAIL_COOKIES};
+use crate::error::FfiError;
+
+#[uniffi::export(async_runtime = "tokio")]
+impl VeloxEngine {
+    pub async fn check_license_remote(&self, timeout_ms: u64) -> Result<FfiLicenseState, FfiError> {
+        self.license.refresh_remote(timeout_ms).await
+    }
+
+    pub async fn check_session_alive(
+        &self,
+        mode: FfiTransportMode,
+        locale: FfiLocale,
+    ) -> Result<bool, FfiError> {
+        let loc: Locale = locale.into();
+        let provider = self
+            .registry
+            .provider(mode.into())
+            .map_err(|e| FfiError::from_domain(e, loc))?;
+        provider
+            .check_session_alive(loc)
+            .await
+            .map_err(|e| FfiError::from_domain(e, loc))
+    }
+
+    pub async fn check_booking_session_alive(
+        &self,
+        mode: FfiTransportMode,
+        locale: FfiLocale,
+    ) -> Result<bool, FfiError> {
+        let loc: Locale = locale.into();
+        let provider = self
+            .registry
+            .provider(mode.into())
+            .map_err(|e| FfiError::from_domain(e, loc))?;
+        provider
+            .check_booking_session_alive(loc)
+            .await
+            .map_err(|e| FfiError::from_domain(e, loc))
+    }
+
+    pub async fn request_otp(
+        &self,
+        mode: FfiTransportMode,
+        phone_digits: String,
+        locale: FfiLocale,
+    ) -> Result<(), FfiError> {
+        let loc: Locale = locale.into();
+        let res = match mode {
+            FfiTransportMode::Rail => self.railway.request_otp(&phone_digits, loc).await,
+            FfiTransportMode::Air => self.aviation.request_otp(&phone_digits, loc).await,
+        };
+        res.map_err(|e| FfiError::from_domain(e, loc))
+    }
+
+    pub async fn verify_login(
+        &self,
+        mode: FfiTransportMode,
+        phone_digits: String,
+        secret_or_otp: String,
+        locale: FfiLocale,
+    ) -> Result<(), FfiError> {
+        let loc: Locale = locale.into();
+        match mode {
+            FfiTransportMode::Rail => {
+                self.railway
+                    .verify_otp(&phone_digits, &secret_or_otp, loc)
+                    .await
+                    .map_err(|e| FfiError::from_domain(e, loc))?;
+                let cookies = self
+                    .rail_pool
+                    .export_cookies_json()
+                    .map_err(|e| FfiError::from_domain(e, loc))?;
+                self.storage
+                    .set_kv(KV_RAIL_COOKIES, &cookies)
+                    .map_err(|e| FfiError::from_domain(e, loc))?;
+            }
+            FfiTransportMode::Air => {
+                let tok = self
+                    .aviation
+                    .verify_otp(&phone_digits, &secret_or_otp, loc)
+                    .await
+                    .map_err(|e| FfiError::from_domain(e, loc))?;
+                self.storage
+                    .set_kv(KV_AIR_CUSTOMER_TOKEN, &tok)
+                    .map_err(|e| FfiError::from_domain(e, loc))?;
+            }
+        }
+        Ok(())
+    }
+
+    pub async fn logout(&self, mode: FfiTransportMode, locale: FfiLocale) -> Result<(), FfiError> {
+        let loc: Locale = locale.into();
+        match mode {
+            FfiTransportMode::Rail => {
+                self.railway
+                    .logout(loc)
+                    .await
+                    .map_err(|e| FfiError::from_domain(e, loc))?;
+                let _ = self.storage.delete_kv(KV_RAIL_COOKIES);
+            }
+            FfiTransportMode::Air => {
+                self.aviation
+                    .logout(loc)
+                    .await
+                    .map_err(|e| FfiError::from_domain(e, loc))?;
+                let _ = self.storage.delete_kv(KV_AIR_CUSTOMER_TOKEN);
+            }
+        }
+        Ok(())
+    }
+
+    pub async fn refresh_airports(&self, locale: FfiLocale) -> Result<Vec<FfiAirport>, FfiError> {
+        let loc: Locale = locale.into();
+        let raw = self
+            .aviation
+            .client()
+            .fetch_internal_ports(None, loc)
+            .await
+            .map_err(|e| FfiError::from_domain(e, loc))?;
+        let merged = AirportCatalog::global().merge_remote(&raw, loc);
+        Ok(merged.iter().map(FfiAirport::from).collect())
+    }
+
+    pub async fn search_schedules(
+        &self,
+        mode: FfiTransportMode,
+        origin: String,
+        destination: String,
+        departure_date: String,
+        return_date: Option<String>,
+        locale: FfiLocale,
+    ) -> Result<Vec<FfiScheduleEntry>, FfiError> {
+        let loc: Locale = locale.into();
+        let query = RouteQuery {
+            mode: mode.into(),
+            origin: LocationId::new(origin),
+            destination: LocationId::new(destination),
+            departure_date,
+            return_date,
+        };
+        let list = self
+            .search
+            .search_schedules(&query, loc)
+            .await
+            .map_err(|e| FfiError::from_domain(e, loc))?;
+        Ok(list.into_iter().map(Into::into).collect())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub async fn search_availability(
+        &self,
+        mode: FfiTransportMode,
+        origin: String,
+        destination: String,
+        travel_date: String,
+        return_date: Option<String>,
+        adult_count: u8,
+        child_count: u8,
+        infant_count: u8,
+        locale: FfiLocale,
+    ) -> Result<Vec<FfiTripOffer>, FfiError> {
+        let loc: Locale = locale.into();
+        let query = AvailabilityQuery {
+            mode: mode.into(),
+            origin: LocationId::new(origin),
+            destination: LocationId::new(destination),
+            travel_date,
+            return_date,
+            adult_count,
+            child_count,
+            infant_count,
+        };
+        let offers = self
+            .search
+            .search_availability(&query, loc)
+            .await
+            .map_err(|e| FfiError::from_domain(e, loc))?;
+        Ok(offers.into_iter().map(Into::into).collect())
+    }
+
+    pub async fn create_task(
+        &self,
+        name: String,
+        config: FfiSniperTaskConfig,
+    ) -> Result<FfiSniperTask, FfiError> {
+        let loc: Locale = config.locale.into();
+        let task = self
+            .storage
+            .create_task(&name, &config.into())
+            .await
+            .map_err(|e| FfiError::from_domain(e, loc))?;
+        Ok(task.into())
+    }
+
+    pub async fn get_task(&self, task_id: i64) -> Result<Option<FfiSniperTask>, FfiError> {
+        let task = self.storage.get_task(task_id).await?;
+        Ok(task.map(Into::into))
+    }
+
+    pub async fn list_tasks(&self) -> Result<Vec<FfiSniperTask>, FfiError> {
+        let tasks = self.storage.list_tasks().await?;
+        Ok(tasks.into_iter().map(Into::into).collect())
+    }
+
+    pub async fn cancel_task(&self, task_id: i64) -> Result<(), FfiError> {
+        self.signal_cancel_task(task_id);
+        self.storage
+            .mark_cancelled(task_id)
+            .await
+            .map_err(Into::into)
+    }
+
+    pub async fn run_task(
+        &self,
+        task_id: i64,
+        host: Box<dyn FfiCheckoutHost>,
+        listener: Box<dyn FfiTaskEventListener>,
+    ) -> Result<FfiTaskOutcome, FfiError> {
+        self.license.ensure_licensed()?;
+        let token = CancellationToken::new();
+        {
+            self.active_cancels.lock().insert(task_id, token.clone());
+        }
+        let host_adapter: Arc<dyn CheckoutHostBridge> =
+            Arc::new(CheckoutHostAdapter::new(Arc::from(host)));
+        let sink: Arc<dyn TaskEventSink> = Arc::new(ListenerBridge::new(Arc::from(listener)));
+
+        let result = self
+            .runner
+            .run_task(task_id, host_adapter, sink, token)
+            .await;
+        self.active_cancels.lock().remove(&task_id);
+        result.map(Into::into).map_err(Into::into)
+    }
+
+    pub async fn list_tickets(
+        &self,
+        mode: FfiTransportMode,
+        locale: FfiLocale,
+    ) -> Result<Vec<FfiTicketPass>, FfiError> {
+        let loc: Locale = locale.into();
+        let provider = self
+            .registry
+            .provider(mode.into())
+            .map_err(|e| FfiError::from_domain(e, loc))?;
+        let tickets = provider
+            .list_tickets(loc)
+            .await
+            .map_err(|e| FfiError::from_domain(e, loc))?;
+        Ok(tickets.into_iter().map(Into::into).collect())
+    }
+
+    pub async fn cancel_booking_hold(
+        &self,
+        mode: FfiTransportMode,
+        hold: FfiBookingHold,
+        locale: FfiLocale,
+    ) -> Result<(), FfiError> {
+        let loc: Locale = locale.into();
+        let provider = self
+            .registry
+            .provider(mode.into())
+            .map_err(|e| FfiError::from_domain(e, loc))?;
+        provider
+            .cancel_booking(&hold.into(), loc)
+            .await
+            .map_err(|e| FfiError::from_domain(e, loc))
+    }
+
+    pub async fn submit_card_payment(
+        &self,
+        hold: FfiBookingHold,
+        card: FfiCardCredentials,
+        locale: FfiLocale,
+    ) -> Result<FfiPaymentOutcome, FfiError> {
+        let loc: Locale = locale.into();
+        let gw = self
+            .registry
+            .gateway(hold.bank.into())
+            .map_err(|e| FfiError::from_domain(e, loc))?;
+        let out = gw
+            .submit_card_payment(&hold.into(), &card.into(), loc)
+            .await
+            .map_err(|e| FfiError::from_domain(e, loc))?;
+        Ok(out.into())
+    }
+
+    pub async fn submit_acs_otp(
+        &self,
+        bank: FfiBankKind,
+        action_url: String,
+        hidden_fields: Vec<FfiAcsHiddenField>,
+        otp_field_name: String,
+        otp_code: String,
+    ) -> Result<FfiPaymentOutcome, FfiError> {
+        let gw = self.registry.gateway(bank.into())?;
+        let pairs: Vec<(String, String)> = hidden_fields
+            .into_iter()
+            .map(|f| (f.name, f.value))
+            .collect();
+        let out = gw
+            .submit_acs_otp(&action_url, &pairs, &otp_field_name, &otp_code)
+            .await?;
+        Ok(out.into())
+    }
+
+    pub async fn get_payment_session_info(
+        &self,
+        bank: FfiBankKind,
+        md_order: String,
+        locale: FfiLocale,
+    ) -> Result<FfiPaymentSessionInfo, FfiError> {
+        let loc: Locale = locale.into();
+        let gw = self
+            .registry
+            .gateway(bank.into())
+            .map_err(|e| FfiError::from_domain(e, loc))?;
+        let info = gw
+            .get_session_info(&md_order, loc)
+            .await
+            .map_err(|e| FfiError::from_domain(e, loc))?;
+        Ok(info.into())
+    }
+}

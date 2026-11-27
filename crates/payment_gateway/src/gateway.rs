@@ -43,18 +43,35 @@ impl TurkmenBankGateway {
         }
     }
 
-    async fn post_paygw_form<T: DeserializeOwned>(
+    fn resolve_rest_base(&self, checkout_url: &str) -> (String, bool) {
+        if checkout_url.trim().is_empty() || checkout_url.contains("/paygw/") {
+            return (
+                format!("{}{}", self.proxy_origin, paygw_proxy_base(self.bank)),
+                true,
+            );
+        }
+        if let Ok(parsed) = Url::parse(checkout_url) {
+            if let Some(host) = parsed.host_str() {
+                return (
+                    format!("{}://{}/payment/rest", parsed.scheme(), host),
+                    false,
+                );
+            }
+        }
+        (
+            format!("{}{}", self.proxy_origin, paygw_proxy_base(self.bank)),
+            true,
+        )
+    }
+
+    async fn post_paygw_form_at<T: DeserializeOwned>(
         &self,
+        rest_base: &str,
         endpoint: &str,
         params: &[(&str, &str)],
     ) -> Result<T, DomainError> {
         self.pool.governor().acquire(RequestPriority::High).await?;
-        let url = format!(
-            "{}{}/{}",
-            self.proxy_origin,
-            paygw_proxy_base(self.bank),
-            endpoint
-        );
+        let url = format!("{}/{}", rest_base.trim_end_matches('/'), endpoint);
         let resp = self
             .pool
             .http()
@@ -90,13 +107,15 @@ impl TurkmenBankGateway {
         })
     }
 
-    async fn fetch_session_status(
+    async fn fetch_session_status_at(
         &self,
+        rest_base: &str,
         md_order: &str,
         locale: Locale,
     ) -> Result<PaymentSessionStatus, DomainError> {
         let status: PaymentSessionStatus = self
-            .post_paygw_form(
+            .post_paygw_form_at(
+                rest_base,
                 "getSessionStatus.do",
                 &[
                     ("MDORDER", md_order),
@@ -117,13 +136,14 @@ impl TurkmenBankGateway {
         Ok(status)
     }
 
-    async fn run_threeds2_if_needed(&self, md_order: &str) {
+    async fn run_threeds2_if_needed_at(&self, rest_base: &str, md_order: &str) {
         if self.bank != BankKind::AltynAsyr {
             return;
         }
         for _ in 0..4 {
             let Ok(res) = self
-                .post_paygw_form::<ThreeDs2UrlsResponse>(
+                .post_paygw_form_at::<ThreeDs2UrlsResponse>(
+                    rest_base,
                     "threeds2/getUrls.do",
                     &[("mdOrder", md_order)],
                 )
@@ -173,7 +193,10 @@ impl PaymentGateway for TurkmenBankGateway {
             return Err(DomainError::InvalidCard);
         }
 
-        let session = self.fetch_session_status(md_order, locale).await?;
+        let (rest_base, is_proxied) = self.resolve_rest_base(&hold.checkout_url);
+        let session = self
+            .fetch_session_status_at(&rest_base, md_order, locale)
+            .await?;
         if session.order_status == Some(2) {
             return Ok(PaymentOutcome::Redirected {
                 target_url: session.redirect.unwrap_or_default(),
@@ -192,7 +215,7 @@ impl PaymentGateway for TurkmenBankGateway {
         let maestro_fut = async {
             if self.bank == BankKind::AltynAsyr && is_maestro {
                 let _: serde_json::Value = self
-                    .post_paygw_form("isMaestroCard.do", &[("pan", &pan)])
+                    .post_paygw_form_at(&rest_base, "isMaestroCard.do", &[("pan", &pan)])
                     .await
                     .unwrap_or(serde_json::Value::Null);
             }
@@ -200,12 +223,16 @@ impl PaymentGateway for TurkmenBankGateway {
         let fee_fut = async {
             if session.fee_enabled.unwrap_or(false) {
                 let _: serde_json::Value = self
-                    .post_paygw_form("getFee.do", &[("mdOrder", md_order), ("pan", &pan)])
+                    .post_paygw_form_at(
+                        &rest_base,
+                        "getFee.do",
+                        &[("mdOrder", md_order), ("pan", &pan)],
+                    )
                     .await
                     .unwrap_or(serde_json::Value::Null);
             }
         };
-        let threeds_fut = self.run_threeds2_if_needed(md_order);
+        let threeds_fut = self.run_threeds2_if_needed_at(&rest_base, md_order);
         tokio::join!(maestro_fut, fee_fut, threeds_fut);
 
         let raw_y = card.expiry_year.trim();
@@ -242,7 +269,9 @@ impl PaymentGateway for TurkmenBankGateway {
             form_params.push(("streetAddress", ""));
         }
 
-        let res: ProcessFormResponse = self.post_paygw_form("processform.do", &form_params).await?;
+        let res: ProcessFormResponse = self
+            .post_paygw_form_at(&rest_base, "processform.do", &form_params)
+            .await?;
 
         let res_code = json_value_as_code(res.error_code.as_ref());
         if let Some(err) = res.error {
@@ -275,11 +304,17 @@ impl PaymentGateway for TurkmenBankGateway {
             .ok()
             .map(|u| format!("{}://{}", u.scheme(), u.host_str().unwrap_or("")));
 
-        let Some(proxy_rel) = rewrite_acs_proxy_url(self.bank, &acs_url, acs_origin.as_deref())
-        else {
-            return Ok(PaymentOutcome::AcsFallbackRequired {
-                action_url: acs_url,
-            });
+        let (acs_action_rel, full_acs_url) = if is_proxied {
+            let Some(proxy_rel) = rewrite_acs_proxy_url(self.bank, &acs_url, acs_origin.as_deref())
+            else {
+                return Ok(PaymentOutcome::AcsFallbackRequired {
+                    action_url: acs_url,
+                });
+            };
+            let full = format!("{}{}", self.proxy_origin, proxy_rel);
+            (proxy_rel, full)
+        } else {
+            (acs_url.clone(), acs_url.clone())
         };
 
         let mut acs_init_params: Vec<(&str, &str)> = Vec::new();
@@ -294,11 +329,10 @@ impl PaymentGateway for TurkmenBankGateway {
             acs_init_params.push(("TermUrl", term_url_val.as_str()));
         }
 
-        let full_proxy_url = format!("{}{}", self.proxy_origin, proxy_rel);
         let html = self
             .pool
             .http()
-            .post(&full_proxy_url)
+            .post(&full_acs_url)
             .form(&acs_init_params)
             .send()
             .await
@@ -307,7 +341,7 @@ impl PaymentGateway for TurkmenBankGateway {
             .await
             .map_err(|e| DomainError::PaymentError(format!("ACS read failed: {e}")))?;
 
-        match parse_acs_html(self.bank, &proxy_rel, acs_origin.as_deref(), &html) {
+        match parse_acs_html(self.bank, &acs_action_rel, acs_origin.as_deref(), &html) {
             AcsParsedPage::OtpChallenge { challenge } => {
                 Ok(PaymentOutcome::AcsOtpRequired { challenge })
             }
@@ -440,7 +474,10 @@ impl PaymentGateway for TurkmenBankGateway {
         md_order: &str,
         locale: Locale,
     ) -> Result<PaymentSessionInfo, DomainError> {
-        let status = self.fetch_session_status(md_order, locale).await?;
+        let rest_base = format!("{}{}", self.proxy_origin, paygw_proxy_base(self.bank));
+        let status = self
+            .fetch_session_status_at(&rest_base, md_order, locale)
+            .await?;
         let amount_dirham = status
             .amount
             .as_deref()
