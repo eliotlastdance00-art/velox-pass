@@ -239,8 +239,11 @@ mod tests {
             DomainError::SessionExpired
         );
         assert_eq!(
-            parse_search_trips("https://railway.gov.tm/en/booking", r#"1:{"error":"errRateLimit"}"#)
-                .unwrap_err(),
+            parse_search_trips(
+                "https://railway.gov.tm/en/booking",
+                r#"1:{"error":"errRateLimit"}"#
+            )
+            .unwrap_err(),
             DomainError::RateLimited {
                 retry_after_sec: None
             }

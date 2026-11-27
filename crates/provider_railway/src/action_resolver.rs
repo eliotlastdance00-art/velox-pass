@@ -33,8 +33,14 @@ impl ActionRegistry {
             ("requestOtp", "401a4c579932453c6b27db8010990a6a5ccf5f177a"),
             ("verifyOtp", "6011f8f654eea408a4133bc1d8b5c2b0baa50a42a0"),
             ("logout", "00d2fef4ac33f3e8235a7eaaf3201c462a78c613a6"),
-            ("createBooking", "40005915b00b1ff03b947184d934a64645d2c68c1e"),
-            ("fetchMyTickets", "40745eb41c919aedb4784e20cc8e429fe5a471184e"),
+            (
+                "createBooking",
+                "40005915b00b1ff03b947184d934a64645d2c68c1e",
+            ),
+            (
+                "fetchMyTickets",
+                "40745eb41c919aedb4784e20cc8e429fe5a471184e",
+            ),
             (
                 "listPassengersAction",
                 "006a3bd34a284e6315c3805ff1b7c73740f9986c89",
@@ -55,13 +61,22 @@ impl ActionRegistry {
                 "importPassengersAction",
                 "4040461268d86a5f84d28f0f53fbb1ee821f84e0b7",
             ),
-            ("updateProfile", "40f55ae0b31888cbc9fcc5755090ffbc01cf9f6769"),
-            ("lookupBooking", "4003512e2621c8bb6349ae3ae5af263d744214f1a7"),
+            (
+                "updateProfile",
+                "40f55ae0b31888cbc9fcc5755090ffbc01cf9f6769",
+            ),
+            (
+                "lookupBooking",
+                "4003512e2621c8bb6349ae3ae5af263d744214f1a7",
+            ),
             (
                 "requestRefundOtp",
                 "4002adc82c69da8f679c3a54440736d828a144014b",
             ),
-            ("confirmRefund", "401e1c53a32363a06d45a97abb616ebf548c271412"),
+            (
+                "confirmRefund",
+                "401e1c53a32363a06d45a97abb616ebf548c271412",
+            ),
         ];
         for (name, id) in defaults {
             actions.insert(name.to_string(), id.to_string());

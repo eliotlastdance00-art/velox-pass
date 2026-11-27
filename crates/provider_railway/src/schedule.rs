@@ -44,11 +44,7 @@ impl ScheduleRoute {
         let dep = date
             .and_then(|d| self.departure_on(d))
             .map(str::to_string)
-            .or_else(|| {
-                self.weekly
-                    .iter()
-                    .find_map(|w| w.departure_time.clone())
-            })
+            .or_else(|| self.weekly.iter().find_map(|w| w.departure_time.clone()))
             .unwrap_or_else(|| "--:--".to_string());
 
         let operating_days: Vec<String> = self
@@ -146,14 +142,14 @@ fn parse_weekday_from_title(title: &str) -> Option<(u8, Option<String>)> {
 
 pub fn parse_schedule_html(html: &str) -> Result<Vec<ScheduleRoute>, DomainError> {
     let doc = Html::parse_document(html);
-    let li_sel = Selector::parse("li")
-        .map_err(|_| DomainError::Internal("invalid li selector".into()))?;
-    let h2_sel = Selector::parse("h2")
-        .map_err(|_| DomainError::Internal("invalid h2 selector".into()))?;
+    let li_sel =
+        Selector::parse("li").map_err(|_| DomainError::Internal("invalid li selector".into()))?;
+    let h2_sel =
+        Selector::parse("h2").map_err(|_| DomainError::Internal("invalid h2 selector".into()))?;
     let badge_sel = Selector::parse("[data-slot='badge']")
         .map_err(|_| DomainError::Internal("invalid badge selector".into()))?;
-    let p_sel = Selector::parse("p")
-        .map_err(|_| DomainError::Internal("invalid p selector".into()))?;
+    let p_sel =
+        Selector::parse("p").map_err(|_| DomainError::Internal("invalid p selector".into()))?;
     let title_sel = Selector::parse("[title]")
         .map_err(|_| DomainError::Internal("invalid title selector".into()))?;
 
@@ -220,7 +216,10 @@ pub fn parse_schedule_html(html: &str) -> Result<Vec<ScheduleRoute>, DomainError
         }
         weekly.sort_by_key(|w| w.day_index);
 
-        let source_id = catalog.search(&source_name, Locale::Tk).first().map(|s| s.id);
+        let source_id = catalog
+            .search(&source_name, Locale::Tk)
+            .first()
+            .map(|s| s.id);
         let destination_id = catalog
             .search(&destination_name, Locale::Tk)
             .first()
@@ -278,7 +277,13 @@ mod tests {
         assert_eq!(r.source_id, Some(17));
         assert_eq!(r.destination_id, Some(4));
         assert_eq!(r.distance_km, Some(557));
-        assert_eq!(r.departure_on(NaiveDate::from_ymd_opt(2026, 11, 24).unwrap()), Some("17:50"));
-        assert_eq!(r.departure_on(NaiveDate::from_ymd_opt(2026, 11, 25).unwrap()), None);
+        assert_eq!(
+            r.departure_on(NaiveDate::from_ymd_opt(2026, 11, 24).unwrap()),
+            Some("17:50")
+        );
+        assert_eq!(
+            r.departure_on(NaiveDate::from_ymd_opt(2026, 11, 25).unwrap()),
+            None
+        );
     }
 }

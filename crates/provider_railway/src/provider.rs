@@ -91,7 +91,12 @@ impl RailwayProvider {
         } else {
             format!("/{path}")
         };
-        format!("{}{}{}", self.base_url, Self::locale_prefix(locale), clean_path)
+        format!(
+            "{}{}{}",
+            self.base_url,
+            Self::locale_prefix(locale),
+            clean_path
+        )
     }
 
     async fn refresh_actions_from_page(
@@ -99,7 +104,10 @@ impl RailwayProvider {
         locale: Locale,
         page_path: &str,
     ) -> Result<usize, DomainError> {
-        self.pool.governor().acquire(RequestPriority::Normal).await?;
+        self.pool
+            .governor()
+            .acquire(RequestPriority::Normal)
+            .await?;
         let url = self.localized_url(locale, page_path);
         let resp = self
             .pool
@@ -267,7 +275,10 @@ impl RailwayProvider {
         checkout_path: &str,
         locale: Locale,
     ) -> Result<CheckoutPageData, DomainError> {
-        self.pool.governor().acquire(RequestPriority::Normal).await?;
+        self.pool
+            .governor()
+            .acquire(RequestPriority::Normal)
+            .await?;
         let url = self.localized_url(locale, checkout_path);
         let resp = self
             .pool
@@ -313,7 +324,9 @@ impl RailwayProvider {
             .join(pdf_url.trim())
             .map_err(|e| DomainError::Protocol(format!("invalid pdf url: {e}")))?;
         if target.scheme() != "https" {
-            return Err(DomainError::Protocol("refusing non-HTTPS ticket PDF URL".into()));
+            return Err(DomainError::Protocol(
+                "refusing non-HTTPS ticket PDF URL".into(),
+            ));
         }
         let allowed_host = base.host_str().unwrap_or("railway.gov.tm");
         let target_host = target.host_str().unwrap_or("");
@@ -321,7 +334,10 @@ impl RailwayProvider {
             return Err(DomainError::Protocol("refusing untrusted PDF host".into()));
         }
 
-        self.pool.governor().acquire(RequestPriority::Normal).await?;
+        self.pool
+            .governor()
+            .acquire(RequestPriority::Normal)
+            .await?;
         let resp = self
             .pool
             .http()
@@ -487,7 +503,10 @@ impl TransportProvider for RailwayProvider {
     }
 
     async fn check_session_alive(&self, locale: Locale) -> Result<bool, DomainError> {
-        self.pool.governor().acquire(RequestPriority::Normal).await?;
+        self.pool
+            .governor()
+            .acquire(RequestPriority::Normal)
+            .await?;
         let url = self.localized_url(locale, "/me");
         let resp = self
             .pool
@@ -520,7 +539,10 @@ impl TransportProvider for RailwayProvider {
         query: &RouteQuery,
         locale: Locale,
     ) -> Result<Vec<ScheduleEntry>, DomainError> {
-        self.pool.governor().acquire(RequestPriority::Normal).await?;
+        self.pool
+            .governor()
+            .acquire(RequestPriority::Normal)
+            .await?;
         let url = self.localized_url(locale, "/schedule");
         let resp = self
             .pool
@@ -568,7 +590,10 @@ impl TransportProvider for RailwayProvider {
         locale: Locale,
     ) -> Result<Vec<TripOffer>, DomainError> {
         let _fetch_guard = self.availability_fetch_lock.lock().await;
-        self.pool.governor().acquire(RequestPriority::Normal).await?;
+        self.pool
+            .governor()
+            .acquire(RequestPriority::Normal)
+            .await?;
 
         let source_id = query.origin.0.parse::<u64>().unwrap_or(0);
         let destination_id = query.destination.0.parse::<u64>().unwrap_or(0);
@@ -741,12 +766,8 @@ impl TransportProvider for RailwayProvider {
             let mut total_dirham = leg_price_dirham(outbound_leg, wagon_type_id).unwrap_or(0);
             let (inbound_journeys, inbound_extras) =
                 if let Some(inbound_leg) = checkout.legs.iter().find(|l| l.key == "inbound") {
-                    let in_alloc = allocate_seats_for_leg(
-                        inbound_leg,
-                        passengers.len(),
-                        rc,
-                        &excluded_seats,
-                    )?;
+                    let in_alloc =
+                        allocate_seats_for_leg(inbound_leg, passengers.len(), rc, &excluded_seats)?;
                     total_dirham += leg_price_dirham(inbound_leg, wagon_type_id).unwrap_or(0);
                     (
                         Some(in_alloc.journey_selections),
