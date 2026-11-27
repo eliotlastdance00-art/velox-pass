@@ -1,0 +1,95 @@
+use serde::{Deserialize, Serialize};
+
+/// Supported UI and provider locales.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Locale {
+    #[default]
+    Tk,
+    Ru,
+    En,
+}
+
+impl Locale {
+    pub fn as_code(self) -> &'static str {
+        match self {
+            Self::Tk => "tk",
+            Self::Ru => "ru",
+            Self::En => "en",
+        }
+    }
+
+    pub fn paygw_language(self) -> &'static str {
+        match self {
+            Self::En => "en",
+            Self::Tk | Self::Ru => "ru",
+        }
+    }
+}
+
+/// Supported transport verticals.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum TransportMode {
+    #[default]
+    Rail,
+    Air,
+}
+
+impl TransportMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Rail => "rail",
+            Self::Air => "air",
+        }
+    }
+}
+
+/// Provider-agnostic route endpoint identifier (station ID for Rail, IATA code for Air).
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct LocationId(pub String);
+
+impl LocationId {
+    pub fn new(raw: impl Into<String>) -> Self {
+        Self(raw.into().trim().to_string())
+    }
+}
+
+/// Schedule / radar query across any transport vertical.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RouteQuery {
+    pub mode: TransportMode,
+    pub origin: LocationId,
+    pub destination: LocationId,
+    /// `YYYY-MM-DD`
+    pub departure_date: String,
+    pub return_date: Option<String>,
+}
+
+/// Live availability query for a specific date & passenger count.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AvailabilityQuery {
+    pub mode: TransportMode,
+    pub origin: LocationId,
+    pub destination: LocationId,
+    /// `YYYY-MM-DD`
+    pub travel_date: String,
+    pub return_date: Option<String>,
+    pub adult_count: u8,
+    pub child_count: u8,
+}
+
+/// Lightweight schedule / radar entry for UI exploration.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScheduleEntry {
+    pub mode: TransportMode,
+    /// Train number (`606`) or flight number (`T5-101`).
+    pub service_number: String,
+    pub origin_label: String,
+    pub destination_label: String,
+    pub departure_time: String,
+    pub arrival_time: String,
+    pub duration_label: String,
+    pub operating_days: Vec<String>,
+    pub summary_note: Option<String>,
+}
