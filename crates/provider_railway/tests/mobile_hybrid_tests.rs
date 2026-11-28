@@ -321,7 +321,7 @@ async fn round_trip_inventory_taken_excludes_both_outbound_and_inbound_seats_on_
                 if n == 0 {
                     (
                         400,
-                        r#"{"success":false,"error":{"id":"booking.seatTaken","message":"Seat taken"}}"#
+                        r#"{"success":false,"error":{"id":"seat.notAvailable","message":"Seat taken"}}"#
                             .into(),
                     )
                 } else {
