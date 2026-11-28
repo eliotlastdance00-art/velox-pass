@@ -16,6 +16,7 @@ import tm.veloxpass.core.data.classifyFfiError
 import tm.veloxpass.core.designsystem.LocationChoice
 import tm.veloxpass.core.model.AirCabinDomain
 import tm.veloxpass.core.model.AirportItem
+import tm.veloxpass.core.model.AppLanguage
 import tm.veloxpass.core.model.BerthPreferenceDomain
 import tm.veloxpass.core.model.PassengerDraft
 import tm.veloxpass.core.model.PassengerGroupRecord
@@ -46,6 +47,9 @@ class TaskBuilderViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(initialState())
     val uiState: StateFlow<TaskBuilderUiState> = _uiState.asStateFlow()
+    val language: StateFlow<AppLanguage> = repo.language
+
+    fun currentServerNowMs(): Long = repo.estimatedServerNowMs()
 
     private fun defaultRailRoute(): List<String> {
         val ash = stations.firstOrNull { it.id == 17L }

@@ -83,4 +83,27 @@
     <string name="vault_save_passenger_btn">Ýolagçyny Sakla</string>
     <string name="biometric_title">Şahsyýeti Tassykla</string>
     <string name="biometric_subtitle">Goragly kart maglumatlary üçin biometrik tassyklama gerek</string>
+    <string name="err_offline_title">Internet Baglanyşygy Ýok</string>
+    <string name="err_offline_desc">Wi-Fi, mobil internet ýa-da VPN-i barlap täzeden synanyşyň.</string>
+    <string name="err_rate_limit_title">Örän Köp Synanyşyk</string>
+    <string name="err_rate_limit_desc">Serwer biraz garaşmagy sorady. Biraz soň täzeden barlaň.</string>
+    <string name="err_auth_title">Sessiýa Möhleti Gutardy</string>
+    <string name="err_auth_desc">Hasap / Seýf bölüminden täzeden içeri giriň.</string>
+    <string name="err_service_title">Hyzmat Wagtlaýyn Elýeterli Däl</string>
+    <string name="err_retry_btn">Täzeden Synanyş</string>
+    <string name="sniper_detail_title">Mesele #%1$d</string>
+    <string name="sniper_hold_expires_in">Bron möhleti: %1$s</string>
+    <string name="sniper_delete_confirm_title">Mesele #%1$d pozulsynmy?</string>
+    <string name="sniper_delete_confirm_desc">Bu mesele we onuň ýazgylary hemişelik pozular.</string>
+    <string name="sniper_clone">Klonla</string>
+    <string name="sniper_book_return">Yzyna Bilet</string>
+    <string name="sniper_retry">Gaýtala</string>
+    <string name="sniper_verify_session">Sessiýany Barla</string>
+    <string name="sniper_no_logs">Ilkinji wakanyň ýazgysyna garaşylýar…</string>
+    <string name="perm_onboarding_title">Arka Fon we OTP Sazlamasy</string>
+    <string name="perm_onboarding_desc">00:00 awto-tutma we 3DS bank OTP koduny çalt almak üçin arka fon hem bildiriş rugsatlaryny beriň.</string>
+    <string name="perm_onboarding_open">Rugsatlary Aç</string>
+    <string name="perm_onboarding_later">Soňra</string>
+    <string name="ticket_reminder_set">Ugradan 2 sagat öň duýduryş goýuldy</string>
+    <string name="ticket_reminder_btn">2s Ýatlat</string>
 </resources>

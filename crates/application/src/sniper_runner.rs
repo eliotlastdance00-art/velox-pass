@@ -7,7 +7,7 @@ use velox_domain::model::task::{LogLevel, SniperTaskConfig, TaskOutcome, TaskSta
 use velox_domain::model::transport::TransportMode;
 use velox_domain::policy::trigger::{
     adaptive_poll_interval_ms, compute_midnight_release_ms, compute_trigger_wait_ms,
-    AIR_RELEASE_ADVANCE_DAYS, RAIL_RELEASE_ADVANCE_DAYS,
+    AIR_RELEASE_ADVANCE_DAYS, MIDNIGHT_FAST_INTERVAL_MS, RAIL_RELEASE_ADVANCE_DAYS,
 };
 use velox_domain::ports::{
     CheckoutHostBridge, Clock, TaskEventSink, TaskRepository, TransportProvider,
@@ -16,6 +16,10 @@ use velox_domain::ports::{
 use crate::auth_coordinator::AuthCoordinator;
 use crate::payment_coordinator::finalize_hold_payment;
 use crate::registry::ProviderRegistry;
+use crate::sniper_logs::{
+    log_armed, log_burst_armed, log_midnight_expired, log_prewarmed, log_rate_limited,
+    log_reauthed, log_transient_backoff,
+};
 
 pub(crate) const NON_MATCHING_COOLDOWN_MS: i64 = 60_000;
 pub(crate) const EVAL_BATCH_CONCURRENCY: usize = 3;
@@ -154,8 +158,12 @@ impl SniperRunner {
             .await?;
         self.prewarm_session(task_id, cfg, &provider, host, sink)
             .await?;
+        self.wait_for_midnight_fire(task_id, cfg, release_ms, sink, cancel)
+            .await?;
 
         let mut non_matching_cache: HashMap<String, i64> = HashMap::new();
+        let mut burst_disabled = false;
+        let mut consecutive_errors: u32 = 0;
 
         loop {
             if cancel.is_cancelled() {
@@ -167,10 +175,14 @@ impl SniperRunner {
                 .collect_matching_offers(task_id, cfg, &provider, host, sink, cancel)
                 .await?;
 
+            if rate_limit_wait_sec.is_some() {
+                burst_disabled = true;
+            }
+
             let now_ms = self.clock.now_unix_ms();
             non_matching_cache.retain(|_, exp| *exp > now_ms);
 
-            if let Some(outcome) = self
+            let extra_backoff_ms = match self
                 .process_candidates(
                     task_id,
                     cfg,
@@ -181,19 +193,67 @@ impl SniperRunner {
                     host,
                     sink,
                 )
-                .await?
+                .await
             {
-                return Ok(outcome);
-            }
-
-            let base_sleep_ms =
-                adaptive_poll_interval_ms(&cfg.trigger, release_ms, self.clock.now_unix_ms());
-            let sleep_ms = match rate_limit_wait_sec {
-                Some(sec) => base_sleep_ms.max(sec.saturating_mul(1000)),
-                None => base_sleep_ms,
+                Ok(Some(outcome)) => return Ok(outcome),
+                Ok(None) => {
+                    consecutive_errors = 0;
+                    None
+                }
+                Err(DomainError::RateLimited { retry_after_sec }) => {
+                    burst_disabled = true;
+                    let wait_s = retry_after_sec.unwrap_or(30).max(15);
+                    let msg = log_rate_limited(cfg.locale, wait_s);
+                    self.emit_log(task_id, LogLevel::Warn, &msg, sink).await;
+                    Some(wait_s.saturating_mul(1000))
+                }
+                Err(e) if e.is_retryable() => {
+                    burst_disabled = true;
+                    consecutive_errors = consecutive_errors.saturating_add(1);
+                    let wait_s = u64::from(consecutive_errors.min(6)) * 5;
+                    let msg = log_transient_backoff(cfg.locale, wait_s, &e.to_string());
+                    self.emit_log(task_id, LogLevel::Warn, &msg, sink).await;
+                    Some(wait_s.saturating_mul(1000))
+                }
+                Err(e) => return Err(e),
             };
+
+            let sleep_ms = self.compute_next_poll_sleep_ms(
+                cfg,
+                release_ms,
+                burst_disabled,
+                rate_limit_wait_sec,
+                extra_backoff_ms,
+            );
             self.cancellable_sleep(sleep_ms, cancel).await?;
         }
+    }
+
+    fn compute_next_poll_sleep_ms(
+        &self,
+        cfg: &SniperTaskConfig,
+        release_ms: Option<i64>,
+        burst_disabled: bool,
+        rate_limit_wait_sec: Option<u64>,
+        extra_backoff_ms: Option<u64>,
+    ) -> u64 {
+        let now_ms = self.clock.now_unix_ms();
+        let mut base_ms = adaptive_poll_interval_ms(&cfg.trigger, release_ms, now_ms);
+        if matches!(cfg.trigger, TriggerMode::MidnightRelease { .. }) && burst_disabled {
+            base_ms = base_ms.max(MIDNIGHT_FAST_INTERVAL_MS);
+        } else if !matches!(cfg.trigger, TriggerMode::MidnightRelease { .. }) {
+            // +/- 20% jitter on standard polling cadence (minimum 500ms).
+            let step = (now_ms.unsigned_abs() % 41) as i64 - 20;
+            let jittered = ((base_ms as i64) * (100 + step)) / 100;
+            base_ms = (jittered.max(500)) as u64;
+        }
+        if let Some(sec) = rate_limit_wait_sec {
+            base_ms = base_ms.max(sec.saturating_mul(1000));
+        }
+        if let Some(extra) = extra_backoff_ms {
+            base_ms = base_ms.max(extra);
+        }
+        base_ms
     }
 
     async fn wait_for_trigger_window(
@@ -210,13 +270,30 @@ impl SniperRunner {
             self.clock.now_unix_ms(),
             advance_days,
         ) {
-            self.emit_log(
-                task_id,
-                LogLevel::Info,
-                &format!("Armed; waiting {}s before pre-warm/poll", wait_ms / 1000),
-                sink,
-            )
-            .await;
+            let msg = log_armed(cfg.locale, wait_ms / 1000);
+            self.emit_log(task_id, LogLevel::Info, &msg, sink).await;
+            self.cancellable_sleep(wait_ms, cancel).await?;
+        }
+        Ok(())
+    }
+
+    async fn wait_for_midnight_fire(
+        &self,
+        task_id: i64,
+        cfg: &SniperTaskConfig,
+        release_ms: Option<i64>,
+        sink: &Arc<dyn TaskEventSink>,
+        cancel: &CancellationToken,
+    ) -> Result<(), DomainError> {
+        let Some(rel) = release_ms else {
+            return Ok(());
+        };
+        let fire_at = rel - 300;
+        let now_ms = self.clock.now_unix_ms();
+        if fire_at > now_ms {
+            let wait_ms = (fire_at - now_ms) as u64;
+            let msg = log_burst_armed(cfg.locale, wait_ms);
+            self.emit_log(task_id, LogLevel::Info, &msg, sink).await;
             self.cancellable_sleep(wait_ms, cancel).await?;
         }
         Ok(())
@@ -232,7 +309,7 @@ impl SniperRunner {
             let deadline = rel + (*window_sec as i64) * 1000;
             if self.clock.now_unix_ms() > deadline {
                 return Err(DomainError::Protocol(
-                    "Midnight release window expired with no matching availability".into(),
+                    log_midnight_expired(cfg.locale).to_string(),
                 ));
             }
         }
@@ -252,13 +329,8 @@ impl SniperRunner {
             .await
             .unwrap_or(false);
         if alive {
-            self.emit_log(
-                task_id,
-                LogLevel::Info,
-                "Session & connection pre-warmed",
-                sink,
-            )
-            .await;
+            self.emit_log(task_id, LogLevel::Info, log_prewarmed(cfg.locale), sink)
+                .await;
             return Ok(());
         }
         if self
@@ -266,13 +338,8 @@ impl SniperRunner {
             .ensure_authenticated(task_id, cfg.locale, provider, host)
             .await?
         {
-            self.emit_log(
-                task_id,
-                LogLevel::Info,
-                "Session refreshed automatically before sniper burst",
-                sink,
-            )
-            .await;
+            self.emit_log(task_id, LogLevel::Info, log_reauthed(cfg.locale), sink)
+                .await;
             return Ok(());
         }
         Err(DomainError::SessionExpired)

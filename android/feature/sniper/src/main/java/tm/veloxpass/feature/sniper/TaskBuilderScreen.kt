@@ -1,5 +1,6 @@
 package tm.veloxpass.feature.sniper
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -42,6 +43,11 @@ fun TaskBuilderScreen(
     viewModel: TaskBuilderViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val language by viewModel.language.collectAsStateWithLifecycle()
+
+    BackHandler(enabled = state.step > 0) {
+        viewModel.setStep(state.step - 1)
+    }
 
     LaunchedEffect(prefill) {
         if (prefill != null) {
@@ -91,10 +97,10 @@ fun TaskBuilderScreen(
         state.errorMessage?.let { ErrorBanner(it) }
 
         when (state.step) {
-            0 -> StepRouteContent(state, viewModel, railLabel, airLabel)
+            0 -> StepRouteContent(state, viewModel, language, railLabel, airLabel)
             1 -> StepPassengersContent(state, viewModel)
             2 -> StepCriteriaContent(state, viewModel)
-            else -> StepTriggerPaymentContent(state, viewModel)
+            else -> StepTriggerPaymentContent(state, viewModel, language)
         }
 
         Row(

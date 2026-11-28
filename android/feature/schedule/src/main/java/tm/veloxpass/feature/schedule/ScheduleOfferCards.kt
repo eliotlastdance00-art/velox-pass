@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import tm.veloxpass.core.designsystem.CyberCard
 import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.CyberStatusChip
+import tm.veloxpass.core.designsystem.formatShortDate
 import tm.veloxpass.core.model.RailLiveTripAvailabilityDomain
 import tm.veloxpass.core.model.ScheduleEntryDomain
 import tm.veloxpass.core.model.TransportVertical
@@ -197,7 +198,7 @@ fun FiveDaySeatRadarStrip(
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Text(
-                                text = day.dateIso.takeLast(5),
+                                text = formatShortDate(day.dateIso),
                                 color = CyberPalette.TextPrimary,
                                 fontFamily = FontFamily.Monospace,
                                 style = MaterialTheme.typography.labelSmall,

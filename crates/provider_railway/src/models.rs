@@ -170,6 +170,14 @@ impl BookingExtras {
             has_hygienic_supplies: wagon_type_id == 5,
         }
     }
+
+    pub fn standard(wagon_type_id: u64) -> Self {
+        Self {
+            bedding_type: "bedding".to_string(),
+            has_media_wifi: true,
+            has_hygienic_supplies: wagon_type_id >= 4,
+        }
+    }
 }
 
 pub fn railway_api_client_for_bank(bank: BankKind) -> &'static str {

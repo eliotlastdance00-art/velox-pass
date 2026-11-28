@@ -83,4 +83,27 @@
     <string name="vault_save_passenger_btn">Сохранить пассажира</string>
     <string name="biometric_title">Подтвердите личность</string>
     <string name="biometric_subtitle">Пройдите биометрию для доступа к данным карты</string>
+    <string name="err_offline_title">Нет подключения к интернету</string>
+    <string name="err_offline_desc">Проверьте Wi-Fi, мобильную сеть или VPN и повторите.</string>
+    <string name="err_rate_limit_title">Слишком много запросов</string>
+    <string name="err_rate_limit_desc">Сервер просит снизить частоту. Повторите через пару секунд.</string>
+    <string name="err_auth_title">Сессия истекла</string>
+    <string name="err_auth_desc">Войдите заново в разделе Сейф / Аккаунт.</string>
+    <string name="err_service_title">Сервис временно недоступен</string>
+    <string name="err_retry_btn">Повторить</string>
+    <string name="sniper_detail_title">Задача #%1$d</string>
+    <string name="sniper_hold_expires_in">Бронь истекает через %1$s</string>
+    <string name="sniper_delete_confirm_title">Удалить задачу #%1$d?</string>
+    <string name="sniper_delete_confirm_desc">Задача и её журнал будут удалены безвозвратно.</string>
+    <string name="sniper_clone">Клон</string>
+    <string name="sniper_book_return">Обратный билет</string>
+    <string name="sniper_retry">Повтор</string>
+    <string name="sniper_verify_session">Проверить сессию</string>
+    <string name="sniper_no_logs">Ожидание первого события…</string>
+    <string name="perm_onboarding_title">Фоновая работа и OTP</string>
+    <string name="perm_onboarding_desc">Для надёжной ловли в 00:00 и автозахвата 3DS-кодов разрешите фоновый режим и уведомления.</string>
+    <string name="perm_onboarding_open">Настройки разрешений</string>
+    <string name="perm_onboarding_later">Позже</string>
+    <string name="ticket_reminder_set">Напоминание за 2ч до отправления</string>
+    <string name="ticket_reminder_btn">Напомнить 2ч</string>
 </resources>

@@ -1,0 +1,210 @@
+package tm.veloxpass.core.designsystem
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import tm.veloxpass.core.model.AppLanguage
+
+@Composable
+fun VeloxBrandHeader(
+    railAlive: Boolean,
+    airAlive: Boolean,
+    telemetry: HudTelemetry,
+    hudOpen: Boolean,
+    hudLabels: HudLabels,
+    currentLanguage: AppLanguage,
+    ghostCloak: Boolean,
+    authOnlineLabel: String,
+    authOfflineLabel: String,
+    onToggleHud: () -> Unit,
+    onLanguageChange: (AppLanguage) -> Unit,
+    onAuthBadgeClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var langMenuOpen by remember { mutableStateOf(false) }
+    val authed = railAlive || airAlive
+    val pillColor = if (authed) CyberPalette.Emerald else CyberPalette.Coral
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(CyberPalette.Obsidian)
+            .statusBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        VeloxMaskBrandTitle(
+            telemetry = telemetry,
+            ghostCloak = ghostCloak,
+            hudOpen = hudOpen,
+            labels = hudLabels,
+            onToggleHud = onToggleHud,
+        )
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(CyberPalette.CardSurface)
+                        .border(1.dp, CyberPalette.Hairline, RoundedCornerShape(10.dp))
+                        .clickable { langMenuOpen = true }
+                        .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Text(
+                        text = currentLanguage.tag.uppercase(),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = CyberPalette.TextPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Icon(
+                        imageVector = Icons.Outlined.KeyboardArrowDown,
+                        contentDescription = null,
+                        tint = CyberPalette.TextSecondary,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+                DropdownMenu(
+                    expanded = langMenuOpen,
+                    onDismissRequest = { langMenuOpen = false },
+                    containerColor = CyberPalette.CardSurface,
+                ) {
+                    AppLanguage.entries.forEach { lang ->
+                        val selected = lang == currentLanguage
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = lang.label,
+                                    color = if (selected) CyberPalette.Cyan else CyberPalette.TextPrimary,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                )
+                            },
+                            trailingIcon = if (selected) {
+                                {
+                                    Icon(
+                                        Icons.Outlined.Check,
+                                        contentDescription = null,
+                                        tint = CyberPalette.Cyan,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            } else null,
+                            onClick = {
+                                langMenuOpen = false
+                                onLanguageChange(lang)
+                            },
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(pillColor.copy(alpha = 0.14f))
+                    .border(1.dp, pillColor.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
+                    .clickable(enabled = !authed, onClick = onAuthBadgeClick)
+                    .padding(
+                        start = 11.dp,
+                        end = if (!authed) 8.dp else 12.dp,
+                        top = 6.dp,
+                        bottom = 6.dp,
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(pillColor),
+                )
+                Text(
+                    text = if (authed) authOnlineLabel else authOfflineLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = pillColor,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (!authed) {
+                    Icon(
+                        imageVector = Icons.Outlined.ChevronRight,
+                        contentDescription = null,
+                        tint = pillColor,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ServerClockPill(
+    serverNowMs: Long,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(999.dp),
+        color = CyberPalette.ElevatedSurface,
+        border = BorderStroke(1.dp, CyberPalette.Cyan.copy(alpha = 0.35f)),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Schedule,
+                contentDescription = null,
+                tint = CyberPalette.Cyan,
+                modifier = Modifier.size(13.dp),
+            )
+            Text(
+                text = formatServerClockHms(serverNowMs),
+                color = CyberPalette.Cyan,
+                fontFamily = FontFamily.Monospace,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+}

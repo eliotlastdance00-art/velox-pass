@@ -39,18 +39,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import tm.veloxpass.core.designsystem.CyberCard
 import tm.veloxpass.core.designsystem.CyberIcons
 import tm.veloxpass.core.designsystem.CyberPalette
-import tm.veloxpass.core.designsystem.ErrorBanner
 import tm.veloxpass.core.designsystem.LocationPickerDialog
+import tm.veloxpass.core.designsystem.OfflineErrorCard
 import tm.veloxpass.core.designsystem.TransportModeSwitcher
+import tm.veloxpass.core.designsystem.classifyUiMessage
+import tm.veloxpass.core.designsystem.formatDisplayDateWithWeekday
 import tm.veloxpass.core.model.SchedulePrefill
 import tm.veloxpass.core.model.TransportVertical
 import java.time.Instant
@@ -81,6 +83,8 @@ fun ScheduleScreen(
     viewModel: ScheduleViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val language by viewModel.language.collectAsStateWithLifecycle()
+    val ctx = LocalContext.current
     var showDatePicker by remember { mutableStateOf(false) }
 
     state.pickerTarget?.let {
@@ -195,7 +199,7 @@ fun ScheduleScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = state.travelDateIso,
+                                text = formatDisplayDateWithWeekday(state.travelDateIso, language),
                                 color = CyberPalette.TextPrimary,
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.Bold,
@@ -300,7 +304,12 @@ fun ScheduleScreen(
         }
 
         state.errorMessage?.let { msg ->
-            item { ErrorBanner(msg) }
+            item {
+                OfflineErrorCard(
+                    error = classifyUiMessage(ctx, msg),
+                    onRetry = viewModel::search,
+                )
+            }
         }
 
         if (state.tab == ScheduleTabKind.AVAILABILITY && state.mode == TransportVertical.RAIL) {

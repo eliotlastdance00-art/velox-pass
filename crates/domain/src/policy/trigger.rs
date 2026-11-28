@@ -6,7 +6,10 @@ pub const ASHGABAT_OFFSET_SECS: i32 = 5 * 3600;
 pub const RAIL_RELEASE_ADVANCE_DAYS: i64 = 14;
 pub const AIR_RELEASE_ADVANCE_DAYS: i64 = 30;
 pub const MIDNIGHT_PREWARM_LEAD_MS: i64 = 30_000;
-pub const MIDNIGHT_BURST_MS: i64 = 45_000;
+pub const MIDNIGHT_BURST_LEAD_MS: i64 = 350;
+pub const MIDNIGHT_BURST_MS: i64 = 4_000;
+pub const MIDNIGHT_BURST_INTERVAL_MS: u64 = 850;
+pub const MIDNIGHT_FAST_INTERVAL_MS: u64 = 1_500;
 
 /// Compute Ashgabat `00:00:00` release timestamp in Unix milliseconds for the earliest travel date
 /// (`travel_date - advance_days` at `00:00:00+05:00`).
@@ -70,17 +73,17 @@ pub fn adaptive_poll_interval_ms(
         TriggerMode::MidnightRelease { .. } => {
             if let Some(target_ms) = release_ms {
                 let elapsed_from_midnight = now_unix_ms - target_ms;
-                if elapsed_from_midnight < 0 {
-                    // Pre-warm window before 00:00: wake right at 00:00:00.
-                    ((-elapsed_from_midnight) as u64).min(MIDNIGHT_PREWARM_LEAD_MS as u64)
+                if elapsed_from_midnight < -MIDNIGHT_BURST_LEAD_MS {
+                    // Pre-warm window before 00:00: wake right at 00:00:00 - 300ms.
+                    ((-elapsed_from_midnight - 300).max(50) as u64).min(MIDNIGHT_PREWARM_LEAD_MS as u64)
                 } else if elapsed_from_midnight <= MIDNIGHT_BURST_MS {
-                    // First 45 seconds after 00:00: aggressive 400ms cadence.
-                    400
+                    // Burst window [-350ms .. +4s] around 00:00: ~850ms cadence.
+                    MIDNIGHT_BURST_INTERVAL_MS
                 } else {
-                    1_500
+                    MIDNIGHT_FAST_INTERVAL_MS
                 }
             } else {
-                1_500
+                MIDNIGHT_FAST_INTERVAL_MS
             }
         }
     }
@@ -103,17 +106,17 @@ mod tests {
     }
 
     #[test]
-    fn burst_cadence_is_400ms_within_first_45s() {
+    fn burst_cadence_is_850ms_within_first_4s() {
         let dates = vec!["2026-12-14".to_string()];
         let release_ms = compute_midnight_release_ms(&dates, RAIL_RELEASE_ADVANCE_DAYS).unwrap();
         let trig = TriggerMode::MidnightRelease { window_sec: 240 };
         assert_eq!(
-            adaptive_poll_interval_ms(&trig, Some(release_ms), release_ms + 5_000),
-            400
+            adaptive_poll_interval_ms(&trig, Some(release_ms), release_ms + 2_000),
+            MIDNIGHT_BURST_INTERVAL_MS
         );
         assert_eq!(
-            adaptive_poll_interval_ms(&trig, Some(release_ms), release_ms + 60_000),
-            1_500
+            adaptive_poll_interval_ms(&trig, Some(release_ms), release_ms + 6_000),
+            MIDNIGHT_FAST_INTERVAL_MS
         );
     }
 }

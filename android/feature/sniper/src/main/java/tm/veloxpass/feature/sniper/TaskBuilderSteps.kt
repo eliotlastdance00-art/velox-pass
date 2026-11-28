@@ -4,42 +4,61 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Checkbox
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import tm.veloxpass.core.designsystem.CyberCard
 import tm.veloxpass.core.designsystem.CyberIcons
 import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.designsystem.TransportModeSwitcher
-import tm.veloxpass.core.model.AirCabinDomain
-import tm.veloxpass.core.model.BerthPreferenceDomain
+import tm.veloxpass.core.designsystem.formatDisplayDateWithWeekday
+import tm.veloxpass.core.designsystem.formatShortDate
+import tm.veloxpass.core.model.AppLanguage
 import tm.veloxpass.core.model.TransportVertical
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StepRouteContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel, railLabel: String, airLabel: String) {
+fun StepRouteContent(
+    state: TaskBuilderUiState,
+    vm: TaskBuilderViewModel,
+    language: AppLanguage,
+    railLabel: String,
+    airLabel: String,
+) {
     val today = vm.todayAshgabat()
     val lead = if (state.mode == TransportVertical.RAIL) 14L else 30L
     val datePresets = listOf(
@@ -49,6 +68,70 @@ fun StepRouteContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel, railLa
         today.plusDays(7),
         today.plusDays(lead),
     )
+
+    var showTravelDatePicker by remember { mutableStateOf(false) }
+    var showReturnDatePicker by remember { mutableStateOf(false) }
+
+    if (showTravelDatePicker) {
+        val initMs = runCatching {
+            LocalDate.parse(state.travelDateIso).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        }.getOrNull()
+        val picker = rememberDatePickerState(initialSelectedDateMillis = initMs)
+        DatePickerDialog(
+            onDismissRequest = { showTravelDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        picker.selectedDateMillis?.let { ms ->
+                            val picked = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()
+                            vm.updateDate(picked.toString())
+                        }
+                        showTravelDatePicker = false
+                    },
+                ) {
+                    Text("OK", color = CyberPalette.Cyan)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTravelDatePicker = false }) {
+                    Text(stringResource(R.string.sniper_cancel), color = CyberPalette.TextSecondary)
+                }
+            },
+        ) {
+            DatePicker(state = picker)
+        }
+    }
+
+    if (showReturnDatePicker) {
+        val initMs = runCatching {
+            val base = state.returnDateIso.takeIf { it.isNotBlank() } ?: state.travelDateIso
+            LocalDate.parse(base).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        }.getOrNull()
+        val picker = rememberDatePickerState(initialSelectedDateMillis = initMs)
+        DatePickerDialog(
+            onDismissRequest = { showReturnDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        picker.selectedDateMillis?.let { ms ->
+                            val picked = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()
+                            vm.updateReturnDate(picked.toString())
+                        }
+                        showReturnDatePicker = false
+                    },
+                ) {
+                    Text("OK", color = CyberPalette.Cyan)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showReturnDatePicker = false }) {
+                    Text(stringResource(R.string.sniper_cancel), color = CyberPalette.TextSecondary)
+                }
+            },
+        ) {
+            DatePicker(state = picker)
+        }
+    }
 
     CyberCard {
         TransportModeSwitcher(
@@ -71,7 +154,7 @@ fun StepRouteContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel, railLa
                 border = BorderStroke(1.dp, CyberPalette.Hairline),
             ) {
                 Column(modifier = Modifier.padding(10.dp)) {
-                    Text(state.originId, color = CyberPalette.TextSecondary, style = MaterialTheme.typography.labelSmall)
+                    Text(state.originId, color = CyberPalette.Cyan, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall)
                     Text(state.originLabel, color = CyberPalette.TextPrimary, fontWeight = FontWeight.Bold)
                 }
             }
@@ -87,28 +170,49 @@ fun StepRouteContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel, railLa
                 border = BorderStroke(1.dp, CyberPalette.Hairline),
             ) {
                 Column(modifier = Modifier.padding(10.dp)) {
-                    Text(state.destinationId, color = CyberPalette.TextSecondary, style = MaterialTheme.typography.labelSmall)
+                    Text(state.destinationId, color = CyberPalette.Cyan, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall)
                     Text(state.destinationLabel, color = CyberPalette.TextPrimary, fontWeight = FontWeight.Bold)
                 }
             }
         }
-        OutlinedTextField(
-            value = state.travelDateIso,
-            onValueChange = vm::updateDate,
-            label = { Text(stringResource(R.string.sniper_travel_date)) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
+
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = CyberPalette.ElevatedSurface,
+            border = BorderStroke(1.dp, CyberPalette.Cyan.copy(alpha = 0.45f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { showTravelDatePicker = true },
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column {
+                    Text(stringResource(R.string.sniper_travel_date), color = CyberPalette.TextSecondary, style = MaterialTheme.typography.labelSmall)
+                    Text(
+                        text = formatDisplayDateWithWeekday(state.travelDateIso, language),
+                        color = CyberPalette.TextPrimary,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                Icon(Icons.Outlined.CalendarMonth, contentDescription = null, tint = CyberPalette.Cyan, modifier = Modifier.size(20.dp))
+            }
+        }
+
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(datePresets) { d ->
                 val iso = d.toString()
                 FilterChip(
                     selected = state.travelDateIso == iso,
                     onClick = { vm.updateDate(iso) },
-                    label = { Text(iso) },
+                    label = { Text(formatShortDate(iso)) },
                 )
             }
         }
+
         Text(
             text = "Backup Dates (optional fallback)",
             color = CyberPalette.TextSecondary,
@@ -121,18 +225,44 @@ fun StepRouteContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel, railLa
                     FilterChip(
                         selected = state.extraDates.contains(iso),
                         onClick = { vm.toggleExtraDate(iso) },
-                        label = { Text("+ ${iso.takeLast(5)}") },
+                        label = { Text("+ ${formatShortDate(iso)}") },
                     )
                 }
             }
         }
-        OutlinedTextField(
-            value = state.returnDateIso,
-            onValueChange = vm::updateReturnDate,
-            label = { Text("Return Date (optional YYYY-MM-DD)") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
+
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = CyberPalette.ElevatedSurface,
+            border = BorderStroke(1.dp, CyberPalette.Hairline),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { showReturnDatePicker = true },
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column {
+                    Text("Return Date (optional)", color = CyberPalette.TextSecondary, style = MaterialTheme.typography.labelSmall)
+                    Text(
+                        text = if (state.returnDateIso.isBlank()) "One-way" else formatDisplayDateWithWeekday(state.returnDateIso, language),
+                        color = if (state.returnDateIso.isBlank()) CyberPalette.TextSecondary else CyberPalette.TextPrimary,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                if (state.returnDateIso.isNotBlank()) {
+                    IconButton(onClick = { vm.updateReturnDate("") }) {
+                        Icon(Icons.Outlined.Close, contentDescription = null, tint = CyberPalette.Coral, modifier = Modifier.size(18.dp))
+                    }
+                } else {
+                    Icon(Icons.Outlined.CalendarMonth, contentDescription = null, tint = CyberPalette.TextSecondary, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+
         OutlinedTextField(
             value = state.serviceFilter,
             onValueChange = vm::updateServiceFilter,
@@ -146,118 +276,5 @@ fun StepRouteContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel, railLa
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun StepCriteriaContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel) {
-    CyberCard {
-        if (state.mode == TransportVertical.RAIL) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(stringResource(R.string.sniper_rail_prefs), color = CyberPalette.TextPrimary, fontWeight = FontWeight.Bold)
-                OutlinedButton(onClick = { vm.setShowWagonMap(true) }) {
-                    Text("Seat Map", color = CyberPalette.Cyan)
-                }
-            }
-            // Correct Rail Wagon Type IDs: 2=Kupe, 3=Plaskart, 4=SW, 5=VIP
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(
-                    2L to stringResource(R.string.sniper_coupe),
-                    3L to stringResource(R.string.sniper_plazkart),
-                    4L to stringResource(R.string.sniper_lux),
-                    5L to "VIP",
-                ).forEach { (code, label) ->
-                    FilterChip(
-                        selected = state.railWagonTypes.contains(code),
-                        onClick = { vm.toggleRailWagonType(code) },
-                        label = { Text(label) },
-                    )
-                }
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(
-                    BerthPreferenceDomain.ANY to stringResource(R.string.sniper_berth_any),
-                    BerthPreferenceDomain.LOWER_PREFERRED to stringResource(R.string.sniper_berth_lower_pref),
-                    BerthPreferenceDomain.LOWER_ONLY to stringResource(R.string.sniper_berth_lower_only),
-                ).forEach { (pref, label) ->
-                    FilterChip(
-                        selected = state.railBerthPref == pref,
-                        onClick = { vm.setBerthPref(pref) },
-                        label = { Text(label) },
-                    )
-                }
-            }
-            OutlinedTextField(
-                value = state.allowedWagonNumbersText,
-                onValueChange = vm::updateAllowedWagons,
-                label = { Text("Allowed Wagon #s (optional, e.g. 3, 4)") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = state.railSameCompartment, onCheckedChange = vm::setSameCompartment)
-                Text(stringResource(R.string.sniper_same_compartment), color = CyberPalette.TextPrimary)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = state.preferMiddleCompartments, onCheckedChange = vm::setPreferMiddle)
-                Text("Prefer middle compartments (away from toilets)", color = CyberPalette.TextPrimary)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = state.departureTimeMin,
-                    onValueChange = vm::updateTimeMin,
-                    label = { Text("Dep >= HH:MM") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                )
-                OutlinedTextField(
-                    value = state.departureTimeMax,
-                    onValueChange = vm::updateTimeMax,
-                    label = { Text("Dep <= HH:MM") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            OutlinedTextField(
-                value = state.maxTotalTmtText,
-                onValueChange = vm::updateMaxBudgetTmt,
-                label = { Text("Max Total Budget (TMT, optional)") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        } else {
-            Text(stringResource(R.string.sniper_air_prefs), color = CyberPalette.TextPrimary, fontWeight = FontWeight.Bold)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(
-                    AirCabinDomain.ECONOMY to stringResource(R.string.sniper_cabin_economy),
-                    AirCabinDomain.COMFORT to stringResource(R.string.sniper_cabin_comfort),
-                    AirCabinDomain.BUSINESS to stringResource(R.string.sniper_cabin_business),
-                ).forEach { (cabin, label) ->
-                    FilterChip(
-                        selected = state.airCabinPriority.contains(cabin),
-                        onClick = { vm.toggleAirCabin(cabin) },
-                        label = { Text(label) },
-                    )
-                }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = state.airDirectOnly, onCheckedChange = vm::setAirDirectOnly)
-                Text(stringResource(R.string.sniper_air_direct), color = CyberPalette.TextPrimary)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = state.airRequireBaggage, onCheckedChange = vm::setAirBaggage)
-                Text(stringResource(R.string.sniper_air_baggage), color = CyberPalette.TextPrimary)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = state.airRefundableOnly, onCheckedChange = vm::setAirRefundable)
-                Text(stringResource(R.string.sniper_air_refundable), color = CyberPalette.TextPrimary)
-            }
-        }
     }
 }

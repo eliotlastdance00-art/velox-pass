@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -46,11 +47,12 @@ import com.google.zxing.qrcode.QRCodeWriter
 import tm.veloxpass.core.designsystem.CyberCard
 import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.CyberStatusChip
-import tm.veloxpass.core.designsystem.ErrorBanner
 import tm.veloxpass.core.designsystem.LocalGhostCloak
+import tm.veloxpass.core.designsystem.OfflineErrorCard
 import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.designsystem.SecureScreenEffect
 import tm.veloxpass.core.designsystem.TransportModeSwitcher
+import tm.veloxpass.core.designsystem.classifyUiMessage
 import tm.veloxpass.core.model.SchedulePrefill
 import tm.veloxpass.core.model.TicketPassDomain
 import tm.veloxpass.core.model.formatDirhamAsTmt
@@ -65,6 +67,7 @@ fun TicketsScreen(
     viewModel: TicketsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val ctx = LocalContext.current
     val cloak = LocalGhostCloak.current
     SecureScreenEffect(alwaysSecure = true)
 
@@ -151,7 +154,14 @@ fun TicketsScreen(
         if (state.loading) {
             item { LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = CyberPalette.Cyan) }
         }
-        state.errorMessage?.let { item { ErrorBanner(it) } }
+        state.errorMessage?.let { raw ->
+            item {
+                OfflineErrorCard(
+                    error = classifyUiMessage(ctx, raw),
+                    onRetry = viewModel::refresh,
+                )
+            }
+        }
 
         if (visibleTickets.isEmpty() && !state.loading) {
             item {

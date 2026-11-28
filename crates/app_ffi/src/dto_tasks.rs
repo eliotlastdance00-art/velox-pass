@@ -163,6 +163,15 @@ pub struct FfiSniperTaskConfig {
 
 impl From<FfiSniperTaskConfig> for SniperTaskConfig {
     fn from(c: FfiSniperTaskConfig) -> Self {
+        let mut criteria: velox_domain::model::offer::BookingCriteria = c.criteria.into();
+        if let velox_domain::model::offer::BookingCriteria::Rail(ref mut rc) = criteria {
+            if rc.departure_time_min.is_none() {
+                rc.departure_time_min = c.departure_time_min.clone();
+            }
+            if rc.departure_time_max.is_none() {
+                rc.departure_time_max = c.departure_time_max.clone();
+            }
+        }
         Self {
             mode: c.mode.into(),
             origin: LocationId::new(c.origin),
@@ -171,7 +180,7 @@ impl From<FfiSniperTaskConfig> for SniperTaskConfig {
             return_date: c.return_date,
             passengers: c.passengers.into_iter().map(Into::into).collect(),
             contact: c.contact.into(),
-            criteria: c.criteria.into(),
+            criteria,
             departure_time_min: c.departure_time_min,
             departure_time_max: c.departure_time_max,
             max_total_dirham: c.max_total_dirham,

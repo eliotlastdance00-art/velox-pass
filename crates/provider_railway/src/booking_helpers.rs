@@ -1,11 +1,16 @@
 use std::collections::HashMap;
 
+use chrono::{NaiveDate, Utc};
+use velox_domain::model::offer::RailCriteria;
 use velox_domain::model::ticket::{HoldSummary, TicketPass};
-use velox_domain::model::transport::TransportMode;
+use velox_domain::model::transport::{AvailabilityQuery, RouteQuery, ScheduleEntry, TransportMode};
 
 use crate::models::{BookingExtras, BookingRecord, CheckoutLeg, TripOption};
 use crate::rsc_parser::{calculate_leg_total, tmt_to_dirham};
+use crate::schedule::ScheduleRoute;
 use crate::seat_allocator::LegAllocation;
+
+const RAIL_HOLD_TTL_SECS: i64 = 180;
 
 /// Group `TripOption` rows by `trip_id` and interleave across trains so multiple trains
 /// get fair representation when exploring or probing offers.
@@ -48,9 +53,17 @@ pub(crate) fn wagon_type_label(wagon_type_id: u64) -> &'static str {
     }
 }
 
-pub(crate) fn leg_price_dirham(leg: &CheckoutLeg, wagon_type_id: u64) -> Option<u64> {
+pub(crate) fn leg_price_dirham(
+    leg: &CheckoutLeg,
+    wagon_type_id: u64,
+    extras_minimal: bool,
+) -> Option<u64> {
     let pricing = leg.pricing.as_ref()?;
-    let extras = BookingExtras::minimal(wagon_type_id);
+    let extras = if extras_minimal {
+        BookingExtras::minimal(wagon_type_id)
+    } else {
+        BookingExtras::standard(wagon_type_id)
+    };
     let calculated = calculate_leg_total(pricing, &extras);
     let tmt = if calculated > 0.0 {
         calculated
@@ -58,6 +71,55 @@ pub(crate) fn leg_price_dirham(leg: &CheckoutLeg, wagon_type_id: u64) -> Option<
         pricing.grand_total
     };
     Some(tmt_to_dirham(tmt))
+}
+
+pub(crate) fn inbound_criteria(rc: &RailCriteria) -> RailCriteria {
+    let mut out = rc.clone();
+    out.allowed_train_numbers.clear();
+    out.departure_time_min = None;
+    out.departure_time_max = None;
+    out
+}
+
+pub(crate) fn booking_extras_for(rc: &RailCriteria, wagon_type_id: u64) -> BookingExtras {
+    if rc.extras_minimal {
+        BookingExtras::minimal(wagon_type_id)
+    } else {
+        BookingExtras::standard(wagon_type_id)
+    }
+}
+
+pub(crate) fn leg_matches_rail_criteria(leg: &CheckoutLeg, rc: &RailCriteria) -> bool {
+    if leg.trip.journeys.is_empty() {
+        return false;
+    }
+    leg.trip.journeys.iter().any(|j| {
+        let train_ok = rc.allowed_train_numbers.is_empty()
+            || rc.allowed_train_numbers.iter().any(|allowed| {
+                let a = allowed.trim();
+                let actual = j.train_run_number.trim();
+                !a.is_empty()
+                    && (actual.eq_ignore_ascii_case(a)
+                        || actual.trim_start_matches('0') == a.trim_start_matches('0'))
+            });
+        if !train_ok {
+            return false;
+        }
+        let hhmm = extract_hhmm(&j.departure_time);
+        if hhmm != "--:--" {
+            if let Some(ref min_t) = rc.departure_time_min {
+                if !min_t.trim().is_empty() && hhmm.as_str() < min_t.trim() {
+                    return false;
+                }
+            }
+            if let Some(ref max_t) = rc.departure_time_max {
+                if !max_t.trim().is_empty() && hhmm.as_str() > max_t.trim() {
+                    return false;
+                }
+            }
+        }
+        true
+    })
 }
 
 pub(crate) fn parse_wagon_type_from_offer_id(offer_id: &str) -> u64 {
@@ -148,7 +210,7 @@ pub(crate) fn map_trip_options_to_offers(
         .map(|opt| TripOffer {
             offer_id: format!("{}:{}", opt.trip_id, opt.wagon_type_id),
             mode: TransportMode::Rail,
-            service_number: opt.trip_id.to_string(),
+            service_number: String::new(),
             travel_date: opt.date,
             departure_time: String::new(),
             arrival_time: String::new(),
@@ -187,7 +249,7 @@ pub(crate) fn build_hold_from_form_url(
         bank,
         md_order,
         total_dirham,
-        expires_at_unix: None,
+        expires_at_unix: Some(Utc::now().timestamp() + RAIL_HOLD_TTL_SECS),
         summary,
     }
 }
@@ -264,3 +326,38 @@ pub fn map_records_to_passes(records: Vec<BookingRecord>) -> Vec<TicketPass> {
     }
     passes
 }
+
+pub(crate) fn filter_schedule_entries(
+    routes: Vec<ScheduleRoute>,
+    query: &RouteQuery,
+) -> Vec<ScheduleEntry> {
+    let src_id = query.origin.0.parse::<u64>().ok();
+    let dst_id = query.destination.0.parse::<u64>().ok();
+    let target_date = NaiveDate::parse_from_str(&query.departure_date, "%Y-%m-%d").ok();
+
+    routes
+        .into_iter()
+        .filter(|r| {
+            src_id.is_none_or(|s| r.source_id == Some(s))
+                && dst_id.is_none_or(|d| r.destination_id == Some(d))
+                && target_date.is_none_or(|d| r.departure_on(d).is_some())
+        })
+        .map(|r| r.to_schedule_entry(target_date))
+        .collect()
+}
+
+pub(crate) fn build_booking_search_path(
+    query: &AvailabilityQuery,
+    source_id: u64,
+    destination_id: u64,
+) -> String {
+    let mut path = format!(
+        "/booking?source={source_id}&destination={destination_id}&date={}&adult={}&child={}",
+        query.travel_date, query.adult_count, query.child_count
+    );
+    if let Some(ref ret) = query.return_date {
+        path.push_str(&format!("&inbound_date={ret}"));
+    }
+    path
+}
+

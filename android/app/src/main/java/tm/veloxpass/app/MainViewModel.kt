@@ -19,11 +19,15 @@ import tm.veloxpass.core.model.BookingHoldDomain
 import tm.veloxpass.core.model.CaptchaPromptRequest
 import tm.veloxpass.core.model.LicenseStatusKind
 import tm.veloxpass.core.model.LicenseUiState
+import tm.veloxpass.core.model.PaymentPolicyKind
 import tm.veloxpass.core.model.SchedulePrefill
 import tm.veloxpass.core.model.TaskStatusDomain
+import tm.veloxpass.core.security.PermissionStatusHelper
 import tm.veloxpass.core.security.SecureVault
 import tm.veloxpass.core.security.TicketAlarmPlayer
+import tm.veloxpass.feature.sniper.SniperEventBus
 import tm.veloxpass.feature.sniper.SniperForegroundService
+import tm.veloxpass.feature.sniper.SniperLiveEvent
 import javax.inject.Inject
 
 @HiltViewModel
@@ -60,8 +64,28 @@ class MainViewModel @Inject constructor(
     private val _activeHold = MutableStateFlow<BookingHoldDomain?>(null)
     val activeHold: StateFlow<BookingHoldDomain?> = _activeHold.asStateFlow()
 
+    private val _showPermissionsOnboarding = MutableStateFlow(false)
+    val showPermissionsOnboarding: StateFlow<Boolean> = _showPermissionsOnboarding.asStateFlow()
+
+    private val autoOpenedHoldTaskIds = mutableSetOf<Long>()
+
     init {
         refreshStartup()
+        viewModelScope.launch(Dispatchers.IO) {
+            val needOnboarding = !vault.isPermissionsOnboardingAcked() &&
+                !PermissionStatusHelper.evaluate(appContext).allCoreReady
+            _showPermissionsOnboarding.value = needOnboarding
+        }
+        viewModelScope.launch {
+            SniperEventBus.events.collect { event ->
+                if (event is SniperLiveEvent.BookingLocked && autoOpenedHoldTaskIds.add(event.taskId)) {
+                    val task = repo.listTasks().getOrDefault(emptyList()).firstOrNull { it.id == event.taskId }
+                    if (task == null || task.paymentPolicyMode != PaymentPolicyKind.AUTO_PAY) {
+                        _activeHold.value = event.hold
+                    }
+                }
+            }
+        }
         viewModelScope.launch(Dispatchers.IO) {
             while (isActive) {
                 val cooldown = repo.rateLimitCooldownSec().toInt()
@@ -152,6 +176,11 @@ class MainViewModel @Inject constructor(
 
     fun setActiveHold(hold: BookingHoldDomain?) {
         _activeHold.value = hold
+    }
+
+    fun dismissPermissionsOnboarding() {
+        vault.setPermissionsOnboardingAcked(true)
+        _showPermissionsOnboarding.value = false
     }
 
     fun submitCaptcha(code: String) = repo.captchaBridge.submitSolution(code)

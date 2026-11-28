@@ -86,6 +86,7 @@ impl BookingCriteria {
         match (self, &offer.details) {
             (Self::Rail(rc), OfferDetails::Rail(_)) => {
                 rc.allowed_train_numbers.is_empty()
+                    || offer.service_number.trim().is_empty()
                     || rc
                         .allowed_train_numbers
                         .iter()
@@ -115,7 +116,11 @@ impl BookingCriteria {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+fn default_extras_minimal() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RailCriteria {
     pub allowed_train_numbers: Vec<String>,
     /// Priority wagon type codes (e.g. `2` = Kupe, `3` = Plaskart, `5` = VIP).
@@ -126,6 +131,29 @@ pub struct RailCriteria {
     pub prefer_middle_compartments: bool,
     #[serde(default)]
     pub preferred_bank: Option<crate::model::ticket::BankKind>,
+    #[serde(default)]
+    pub departure_time_min: Option<String>,
+    #[serde(default)]
+    pub departure_time_max: Option<String>,
+    #[serde(default = "default_extras_minimal")]
+    pub extras_minimal: bool,
+}
+
+impl Default for RailCriteria {
+    fn default() -> Self {
+        Self {
+            allowed_train_numbers: Vec::new(),
+            wagon_type_priority: Vec::new(),
+            allowed_wagon_numbers: Vec::new(),
+            berth_preference: BerthPreference::default(),
+            require_same_compartment: false,
+            prefer_middle_compartments: false,
+            preferred_bank: None,
+            departure_time_min: None,
+            departure_time_max: None,
+            extras_minimal: true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]

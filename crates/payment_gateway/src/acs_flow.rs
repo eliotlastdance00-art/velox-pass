@@ -59,7 +59,11 @@ pub(crate) async fn run_acs_challenge(
             Ok(PaymentOutcome::AcsOtpRequired { challenge })
         }
         AcsParsedPage::AutoSubmit(auto_form) => {
-            let next_url = format!("{proxy_origin}{}", auto_form.action);
+            let next_url = if auto_form.action.starts_with("http") {
+                auto_form.action.clone()
+            } else {
+                format!("{proxy_origin}{}", auto_form.action)
+            };
             let html2 = pool
                 .http()
                 .post(&next_url)

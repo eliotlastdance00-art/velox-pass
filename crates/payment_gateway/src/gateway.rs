@@ -136,7 +136,7 @@ impl TurkmenBankGateway {
     }
 
     async fn run_threeds2_if_needed_at(&self, rest_base: &str, md_order: &str) {
-        if self.bank != BankKind::AltynAsyr {
+        if self.bank != BankKind::SenagatBank {
             return;
         }
         for _ in 0..4 {

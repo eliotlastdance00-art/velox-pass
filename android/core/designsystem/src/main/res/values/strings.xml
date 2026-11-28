@@ -83,4 +83,27 @@
     <string name="vault_save_passenger_btn">Save Passenger</string>
     <string name="biometric_title">Confirm Identity</string>
     <string name="biometric_subtitle">Verify biometrics to access protected card data</string>
+    <string name="err_offline_title">No Internet Connection</string>
+    <string name="err_offline_desc">Check Wi-Fi, mobile data, or VPN and try again.</string>
+    <string name="err_rate_limit_title">Too Many Requests</string>
+    <string name="err_rate_limit_desc">Server asked to slow down. Wait a moment and retry.</string>
+    <string name="err_auth_title">Session Expired</string>
+    <string name="err_auth_desc">Please sign in again in Account / Vault.</string>
+    <string name="err_service_title">Service Temporarily Unavailable</string>
+    <string name="err_retry_btn">Retry</string>
+    <string name="sniper_detail_title">Task #%1$d</string>
+    <string name="sniper_hold_expires_in">Hold expires in %1$s</string>
+    <string name="sniper_delete_confirm_title">Delete Task #%1$d?</string>
+    <string name="sniper_delete_confirm_desc">This removes the task and its execution logs permanently.</string>
+    <string name="sniper_clone">Clone</string>
+    <string name="sniper_book_return">Book Return</string>
+    <string name="sniper_retry">Retry</string>
+    <string name="sniper_verify_session">Verify Session</string>
+    <string name="sniper_no_logs">Waiting for first engine event…</string>
+    <string name="perm_onboarding_title">Background &amp; OTP Setup</string>
+    <string name="perm_onboarding_desc">For reliable 00:00 ticket sniping and instant 3DS bank OTP capture, allow background execution and notifications.</string>
+    <string name="perm_onboarding_open">Open Permissions</string>
+    <string name="perm_onboarding_later">Later</string>
+    <string name="ticket_reminder_set">Reminder set 2h before departure</string>
+    <string name="ticket_reminder_btn">Remind 2h</string>
 </resources>

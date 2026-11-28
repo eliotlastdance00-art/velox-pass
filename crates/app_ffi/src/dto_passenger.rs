@@ -202,6 +202,7 @@ impl From<FfiRailCriteria> for RailCriteria {
             require_same_compartment: c.require_same_compartment,
             prefer_middle_compartments: c.prefer_middle_compartments,
             preferred_bank: c.preferred_bank.map(Into::into),
+            ..Self::default()
         }
     }
 }

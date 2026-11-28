@@ -4,9 +4,9 @@ use std::sync::Arc;
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 use velox_domain::error::DomainError;
-use velox_domain::model::offer::TripOffer;
+use velox_domain::model::offer::{BookingCriteria, TripOffer};
 use velox_domain::model::task::{
-    LogLevel, PaymentPolicy, SniperTaskConfig, TaskOutcome, TaskStatus,
+    LogLevel, PaymentPolicy, SniperTaskConfig, TaskOutcome, TaskStatus, TriggerMode,
 };
 use velox_domain::model::ticket::{BookingHold, HoldSummary};
 use velox_domain::model::transport::AvailabilityQuery;
@@ -14,6 +14,7 @@ use velox_domain::ports::{CheckoutHostBridge, TaskEventSink, TransportProvider};
 
 use crate::payment_coordinator::finalize_hold_payment;
 use crate::sniper_filters::{compute_query_counts, departure_within_window, offer_matches_filters};
+use crate::sniper_logs::{log_price_skipped, log_rate_limited};
 use crate::sniper_runner::{SniperRunner, EVAL_BATCH_CONCURRENCY, NON_MATCHING_COOLDOWN_MS};
 
 impl SniperRunner {
@@ -66,7 +67,7 @@ impl SniperRunner {
                     self.emit_log(
                         task_id,
                         LogLevel::Warn,
-                        &format!("Rate limited; pausing {wait_s}s"),
+                        &log_rate_limited(cfg.locale, wait_s),
                         sink,
                     )
                     .await;
@@ -165,12 +166,30 @@ impl SniperRunner {
         host: &Arc<dyn CheckoutHostBridge>,
         sink: &Arc<dyn TaskEventSink>,
     ) -> Result<Option<TaskOutcome>, DomainError> {
-        let active: Vec<(String, TripOffer)> = candidates
+        let is_midnight = matches!(cfg.trigger, TriggerMode::MidnightRelease { .. });
+        let mut active: Vec<(String, TripOffer)> = candidates
             .into_iter()
             .filter(|(date, offer)| {
                 !non_matching_cache.contains_key(&format!("{date}:{}", offer.offer_id))
             })
             .collect();
+
+        if let BookingCriteria::Rail(ref rc) = cfg.criteria {
+            if !rc.wagon_type_priority.is_empty() {
+                active.sort_by_key(|(_, offer)| {
+                    let wid = offer
+                        .offer_id
+                        .split(':')
+                        .nth(1)
+                        .and_then(|s| s.parse::<i64>().ok())
+                        .unwrap_or(-1);
+                    rc.wagon_type_priority
+                        .iter()
+                        .position(|&p| p == wid)
+                        .unwrap_or(usize::MAX)
+                });
+            }
+        }
 
         for batch in active.chunks(EVAL_BATCH_CONCURRENCY) {
             let estimates = self
@@ -179,7 +198,9 @@ impl SniperRunner {
             for ((date, offer), estimated) in batch.iter().cloned().zip(estimates) {
                 let cache_key = format!("{date}:{}", offer.offer_id);
                 let Some(est_dirham) = estimated else {
-                    non_matching_cache.insert(cache_key, now_ms + NON_MATCHING_COOLDOWN_MS);
+                    if !is_midnight {
+                        non_matching_cache.insert(cache_key, now_ms + NON_MATCHING_COOLDOWN_MS);
+                    }
                     continue;
                 };
 
@@ -188,9 +209,12 @@ impl SniperRunner {
                         self.emit_log(
                             task_id,
                             LogLevel::Info,
-                            &format!(
-                                "Skipped {} ({}): {} > max {}",
-                                offer.service_number, date, est_dirham, max_dirham
+                            &log_price_skipped(
+                                cfg.locale,
+                                &offer.service_number,
+                                &date,
+                                est_dirham,
+                                max_dirham,
                             ),
                             sink,
                         )

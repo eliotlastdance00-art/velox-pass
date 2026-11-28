@@ -13,11 +13,13 @@ import kotlinx.coroutines.launch
 import tm.veloxpass.core.data.ExactTaskAlarmScheduler
 import tm.veloxpass.core.data.VeloxRepository
 import tm.veloxpass.core.data.classifyFfiError
+import tm.veloxpass.core.model.AppLanguage
 import tm.veloxpass.core.model.SchedulePrefill
 import tm.veloxpass.core.model.SniperTaskDomain
 import tm.veloxpass.core.model.TaskLogDomain
 import tm.veloxpass.core.model.TransportVertical
 import tm.veloxpass.core.security.OtpCaptureBus
+import java.time.LocalDate
 import javax.inject.Inject
 
 data class TasksMonitorUiState(
@@ -40,6 +42,9 @@ class TasksMonitorViewModel @Inject constructor(
 
     val runningTaskIds: StateFlow<Set<Long>> = SniperEventBus.runningTaskIds
     val awaitingOtpTaskId: StateFlow<Long?> = SniperEventBus.awaitingOtpTaskId
+    val language: StateFlow<AppLanguage> = repo.language
+
+    fun currentServerNowMs(): Long = repo.estimatedServerNowMs()
 
     private val stationNames: Map<String, String> by lazy {
         val lang = repo.language.value
@@ -132,6 +137,17 @@ class TasksMonitorViewModel @Inject constructor(
         viewModelScope.launch { loadLogs(task.id) }
     }
 
+    fun openLogsById(taskId: Long) {
+        val existing = _uiState.value.tasks.firstOrNull { it.id == taskId }
+        if (existing != null) {
+            _uiState.update { it.copy(selectedTaskForLogs = existing) }
+        }
+        viewModelScope.launch {
+            if (existing == null) refresh()
+            loadLogs(taskId)
+        }
+    }
+
     fun closeLogs() {
         _uiState.update { it.copy(selectedTaskForLogs = null, selectedLogs = emptyList()) }
     }
@@ -155,6 +171,23 @@ class TasksMonitorViewModel @Inject constructor(
             destinationLabel = dLbl,
             travelDateIso = task.travelDates.firstOrNull().orEmpty(),
             serviceNumber = task.allowedServiceNumbers.joinToString(","),
+        )
+    }
+
+    fun buildReturnPrefill(task: SniperTaskDomain): SchedulePrefill {
+        val oLbl = if (task.mode == TransportVertical.RAIL) stationNames[task.destinationId] ?: task.destinationId else task.destinationId
+        val dLbl = if (task.mode == TransportVertical.RAIL) stationNames[task.originId] ?: task.originId else task.originId
+        val nextDay = task.travelDates.firstOrNull()
+            ?.let { runCatching { LocalDate.parse(it).plusDays(1).toString() }.getOrNull() }
+            ?: LocalDate.now().plusDays(2).toString()
+        return SchedulePrefill(
+            mode = task.mode,
+            originId = task.destinationId,
+            originLabel = oLbl,
+            destinationId = task.originId,
+            destinationLabel = dLbl,
+            travelDateIso = nextDay,
+            serviceNumber = "",
         )
     }
 }

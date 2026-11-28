@@ -2,7 +2,6 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use chrono::NaiveDate;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use tokio::sync::Mutex as AsyncMutex;
@@ -18,15 +17,16 @@ use velox_domain::ports::{AuthProvider, TransportProvider};
 use velox_infra_http::{HttpSessionPool, RequestPriority};
 
 use crate::booking_helpers::{
-    build_hold_from_form_url, leg_price_dirham, map_records_to_passes, map_trip_options_to_offers,
-    parse_wagon_type_from_offer_id,
+    booking_extras_for, build_booking_search_path, build_hold_from_form_url,
+    filter_schedule_entries, inbound_criteria, leg_matches_rail_criteria, leg_price_dirham,
+    map_records_to_passes, map_trip_options_to_offers, parse_wagon_type_from_offer_id,
 };
 use crate::client::RailwayClient;
 use crate::live_availability::{check_rail_live_availability, RailLiveTripAvailability};
 use crate::models::{
-    railway_api_client_for_bank, BookingExtras, BookingRecord, CheckoutPageData,
-    CreateBookingRequest, RailwayContactWire, RailwayPassengerWire, RawCreateBookingData,
-    RequestOtpResult, SavedPassenger,
+    railway_api_client_for_bank, BookingRecord, CheckoutPageData, CreateBookingRequest,
+    RailwayContactWire, RailwayPassengerWire, RawCreateBookingData, RequestOtpResult,
+    SavedPassenger,
 };
 use crate::rsc_parser::{is_login_redirect, parse_search_trips};
 use crate::schedule::parse_schedule_html;
@@ -130,21 +130,8 @@ impl TransportProvider for RailwayProvider {
             .get_text(&url, RequestPriority::Normal, false)
             .await?;
 
-        let src_id = query.origin.0.parse::<u64>().ok();
-        let dst_id = query.destination.0.parse::<u64>().ok();
-        let target_date = NaiveDate::parse_from_str(&query.departure_date, "%Y-%m-%d").ok();
-
         let routes = parse_schedule_html(&html)?;
-        let entries = routes
-            .into_iter()
-            .filter(|r| {
-                src_id.is_none_or(|s| r.source_id == Some(s))
-                    && dst_id.is_none_or(|d| r.destination_id == Some(d))
-                    && target_date.is_none_or(|d| r.departure_on(d).is_some())
-            })
-            .map(|r| r.to_schedule_entry(target_date))
-            .collect();
-        Ok(entries)
+        Ok(filter_schedule_entries(routes, query))
     }
 
     async fn search_availability(
@@ -156,13 +143,7 @@ impl TransportProvider for RailwayProvider {
 
         let source_id = query.origin.0.parse::<u64>().unwrap_or(0);
         let destination_id = query.destination.0.parse::<u64>().unwrap_or(0);
-        let mut path = format!(
-            "/booking?source={source_id}&destination={destination_id}&date={}&adult={}&child={}",
-            query.travel_date, query.adult_count, query.child_count
-        );
-        if let Some(ref ret) = query.return_date {
-            path.push_str(&format!("&inbound_date={ret}"));
-        }
+        let path = build_booking_search_path(query, source_id, destination_id);
 
         let url = self.client.localized_url(locale, &path);
         let (final_url, body) = self
@@ -217,16 +198,24 @@ impl TransportProvider for RailwayProvider {
         let Some(outbound_leg) = checkout.legs.iter().find(|l| l.key == "outbound") else {
             return Ok(None);
         };
+        if !leg_matches_rail_criteria(outbound_leg, rc) {
+            return Ok(None);
+        }
         if allocate_seats_for_leg(outbound_leg, passengers.len(), rc, &HashSet::new()).is_err() {
             return Ok(None);
         }
 
-        let mut total_dirham = leg_price_dirham(outbound_leg, wagon_type_id).unwrap_or(0);
+        let mut total_dirham =
+            leg_price_dirham(outbound_leg, wagon_type_id, rc.extras_minimal).unwrap_or(0);
         if let Some(inbound_leg) = checkout.legs.iter().find(|l| l.key == "inbound") {
-            if allocate_seats_for_leg(inbound_leg, passengers.len(), rc, &HashSet::new()).is_err() {
+            let inbound_rc = inbound_criteria(rc);
+            if allocate_seats_for_leg(inbound_leg, passengers.len(), &inbound_rc, &HashSet::new())
+                .is_err()
+            {
                 return Ok(None);
             }
-            total_dirham += leg_price_dirham(inbound_leg, wagon_type_id).unwrap_or(0);
+            total_dirham +=
+                leg_price_dirham(inbound_leg, wagon_type_id, rc.extras_minimal).unwrap_or(0);
         }
 
         let mut cache = self.checkout_cache.lock().await;
@@ -271,19 +260,28 @@ impl TransportProvider for RailwayProvider {
                 .iter()
                 .find(|l| l.key == "outbound")
                 .ok_or(DomainError::InventoryTaken)?;
+            if !leg_matches_rail_criteria(outbound_leg, rc) {
+                return Err(DomainError::InventoryMismatch);
+            }
             let out_alloc =
                 allocate_seats_for_leg(outbound_leg, passengers.len(), rc, &excluded_seats)?;
 
-            let mut total_dirham = leg_price_dirham(outbound_leg, wagon_type_id).unwrap_or(0);
+            let mut total_dirham =
+                leg_price_dirham(outbound_leg, wagon_type_id, rc.extras_minimal).unwrap_or(0);
+            let extras = booking_extras_for(rc, wagon_type_id);
             let (inbound_journeys, inbound_extras) =
                 if let Some(inbound_leg) = checkout.legs.iter().find(|l| l.key == "inbound") {
-                    let in_alloc =
-                        allocate_seats_for_leg(inbound_leg, passengers.len(), rc, &excluded_seats)?;
-                    total_dirham += leg_price_dirham(inbound_leg, wagon_type_id).unwrap_or(0);
-                    (
-                        Some(in_alloc.journey_selections),
-                        Some(BookingExtras::minimal(wagon_type_id)),
-                    )
+                    let inbound_rc = inbound_criteria(rc);
+                    let in_alloc = allocate_seats_for_leg(
+                        inbound_leg,
+                        passengers.len(),
+                        &inbound_rc,
+                        &excluded_seats,
+                    )?;
+                    total_dirham +=
+                        leg_price_dirham(inbound_leg, wagon_type_id, rc.extras_minimal)
+                            .unwrap_or(0);
+                    (Some(in_alloc.journey_selections), Some(extras.clone()))
                 } else {
                     (None, None)
                 };
@@ -295,7 +293,7 @@ impl TransportProvider for RailwayProvider {
                 inbound_journeys,
                 wagon_type_id,
                 api_client: railway_api_client_for_bank(bank).to_string(),
-                outbound_extras: BookingExtras::minimal(wagon_type_id),
+                outbound_extras: extras,
                 inbound_extras,
             };
 

@@ -13,6 +13,7 @@ import tm.veloxpass.core.data.VeloxRepository
 import tm.veloxpass.core.data.classifyFfiError
 import tm.veloxpass.core.designsystem.LocationChoice
 import tm.veloxpass.core.model.AirportItem
+import tm.veloxpass.core.model.AppLanguage
 import tm.veloxpass.core.model.RailLiveTripAvailabilityDomain
 import tm.veloxpass.core.model.RecentRouteRecord
 import tm.veloxpass.core.model.ScheduleEntryDomain
@@ -78,6 +79,7 @@ class ScheduleViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(createInitialState())
     val uiState: StateFlow<ScheduleUiState> = _uiState.asStateFlow()
+    val language: StateFlow<AppLanguage> = repo.language
 
     init {
         pingSite()

@@ -43,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -347,4 +348,42 @@ fun StartupFailureScreen(
             }
         }
     }
+}
+
+@Composable
+fun PermissionsOnboardingDialog(
+    onOpenPermissions: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = CyberPalette.CardSurface,
+        title = {
+            Text(
+                text = stringResource(R.string.perm_onboarding_title),
+                color = CyberPalette.TextPrimary,
+                fontWeight = FontWeight.Bold,
+            )
+        },
+        text = {
+            Text(
+                text = stringResource(R.string.perm_onboarding_desc),
+                color = CyberPalette.TextSecondary,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = onOpenPermissions,
+                colors = ButtonDefaults.buttonColors(containerColor = CyberPalette.Cyan),
+            ) {
+                Text(stringResource(R.string.perm_onboarding_open), color = CyberPalette.Obsidian, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.perm_onboarding_later), color = CyberPalette.TextSecondary)
+            }
+        },
+    )
 }

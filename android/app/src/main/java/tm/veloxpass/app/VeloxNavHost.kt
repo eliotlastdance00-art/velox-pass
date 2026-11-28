@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -26,10 +28,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import tm.veloxpass.core.designsystem.CyberIcons
 import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.HudLabels
@@ -42,11 +46,13 @@ import tm.veloxpass.feature.auth.AuthAccountCard
 import tm.veloxpass.feature.auth.AuthStrings
 import tm.veloxpass.feature.auth.CaptchaPromptDialog
 import tm.veloxpass.feature.auth.LicenseGateScreen
+import tm.veloxpass.feature.auth.PermissionsOnboardingDialog
 import tm.veloxpass.feature.auth.StartupFailureScreen
 import tm.veloxpass.feature.checkout.CheckoutScreen
 import tm.veloxpass.feature.schedule.ScheduleScreen
 import tm.veloxpass.feature.schedule.ScheduleStrings
 import tm.veloxpass.feature.sniper.TaskBuilderScreen
+import tm.veloxpass.feature.sniper.TaskDetailScreen
 import tm.veloxpass.feature.sniper.TasksMonitorScreen
 import tm.veloxpass.feature.tickets.TicketsScreen
 import tm.veloxpass.feature.vault.VaultScreen
@@ -73,12 +79,21 @@ fun VeloxRootScreen(vm: MainViewModel) {
     val captchaPrompt by vm.activeCaptcha.collectAsStateWithLifecycle()
     val prefill by vm.pendingPrefill.collectAsStateWithLifecycle()
     val activeHold by vm.activeHold.collectAsStateWithLifecycle()
+    val showPermDialog by vm.showPermissionsOnboarding.collectAsStateWithLifecycle()
 
     var hudOpen by remember { mutableStateOf(false) }
 
     val navController = rememberNavController()
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
+
+    LaunchedEffect(activeHold?.holdId, license.status) {
+        if (activeHold != null && license.status == LicenseStatusKind.ACTIVE && currentRoute != "checkout") {
+            navController.navigate("checkout") {
+                launchSingleTop = true
+            }
+        }
+    }
 
     val railLabel = stringResource(R.string.mode_rail)
     val airLabel = stringResource(R.string.mode_air)
@@ -158,7 +173,22 @@ fun VeloxRootScreen(vm: MainViewModel) {
             )
         }
 
+        if (showPermDialog) {
+            PermissionsOnboardingDialog(
+                onOpenPermissions = {
+                    vm.dismissPermissionsOnboarding()
+                    navController.navigate(TopRoute.VAULT.route) {
+                        popUpTo(TopRoute.SCHEDULE.route) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                },
+                onDismiss = vm::dismissPermissionsOnboarding,
+            )
+        }
+
         val showBottomBar = TopRoute.entries.any { it.route == currentRoute }
+        val sniperBadgeCount = hudTelemetry.activeTasks + hudTelemetry.lockedTasks
 
         Scaffold(
             containerColor = CyberPalette.Obsidian,
@@ -172,8 +202,17 @@ fun VeloxRootScreen(vm: MainViewModel) {
                         hudLabels = hudLabels,
                         currentLanguage = language,
                         ghostCloak = ghostCloak,
+                        authOnlineLabel = stringResource(R.string.session_active),
+                        authOfflineLabel = stringResource(R.string.session_offline),
                         onToggleHud = { hudOpen = !hudOpen },
                         onLanguageChange = vm::setLanguage,
+                        onAuthBadgeClick = {
+                            navController.navigate(TopRoute.VAULT.route) {
+                                popUpTo(TopRoute.SCHEDULE.route) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        },
                     )
                     StealthCommandHudDrawer(
                         visible = hudOpen,
@@ -202,7 +241,22 @@ fun VeloxRootScreen(vm: MainViewModel) {
                                     }
                                 },
                                 icon = {
-                                    Icon(dest.icon, contentDescription = null, modifier = Modifier.size(22.dp))
+                                    if (dest == TopRoute.SNIPER && sniperBadgeCount > 0) {
+                                        BadgedBox(
+                                            badge = {
+                                                Badge(
+                                                    containerColor = if (hudTelemetry.lockedTasks > 0) CyberPalette.Emerald else CyberPalette.Cyan,
+                                                    contentColor = CyberPalette.Obsidian,
+                                                ) {
+                                                    Text("$sniperBadgeCount")
+                                                }
+                                            },
+                                        ) {
+                                            Icon(dest.icon, contentDescription = null, modifier = Modifier.size(22.dp))
+                                        }
+                                    } else {
+                                        Icon(dest.icon, contentDescription = null, modifier = Modifier.size(22.dp))
+                                    }
                                 },
                                 label = { Text(stringResource(dest.labelRes)) },
                                 colors = NavigationBarItemDefaults.colors(
@@ -240,18 +294,37 @@ fun VeloxRootScreen(vm: MainViewModel) {
                     }
                     composable(TopRoute.SNIPER.route) {
                         TasksMonitorScreen(
-                            createLabel = stringResource(R.string.btn_new_task),
                             emptyMessage = stringResource(R.string.empty_tasks),
-                            closeLabel = closeLabel,
                             onCreateNew = {
                                 vm.setPendingPrefill(null)
                                 navController.navigate("task_builder")
+                            },
+                            onOpenDetail = { taskId ->
+                                navController.navigate("task_detail/$taskId")
                             },
                             onOpenCheckout = { hold ->
                                 vm.setActiveHold(hold)
                                 navController.navigate("checkout")
                             },
+                        )
+                    }
+                    composable(
+                        route = "task_detail/{taskId}",
+                        arguments = listOf(navArgument("taskId") { type = NavType.LongType }),
+                    ) { entry ->
+                        val taskId = entry.arguments?.getLong("taskId") ?: 0L
+                        TaskDetailScreen(
+                            taskId = taskId,
+                            onBack = { navController.popBackStack() },
+                            onOpenCheckout = { hold ->
+                                vm.setActiveHold(hold)
+                                navController.navigate("checkout")
+                            },
                             onCloneTask = { p ->
+                                vm.setPendingPrefill(p)
+                                navController.navigate("task_builder")
+                            },
+                            onBookReturn = { p ->
                                 vm.setPendingPrefill(p)
                                 navController.navigate("task_builder")
                             },

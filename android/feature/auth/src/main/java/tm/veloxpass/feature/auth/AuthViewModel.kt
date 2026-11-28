@@ -176,6 +176,17 @@ class AuthViewModel @Inject constructor(
         }
     }
 
+    fun verifySession(mode: TransportVertical) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(busy = true, errorMessage = null, statusMessage = null) }
+            val ok = repo.checkSession(mode)
+            _uiState.update {
+                if (ok) it.copy(busy = false, statusMessage = "Session verified")
+                else it.copy(busy = false, errorMessage = "Session expired")
+            }
+        }
+    }
+
     fun logout(mode: TransportVertical) {
         viewModelScope.launch {
             _uiState.update { it.copy(busy = true, errorMessage = null) }
