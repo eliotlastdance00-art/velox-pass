@@ -1,23 +1,24 @@
 package tm.veloxpass.feature.sniper
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -25,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -32,6 +34,7 @@ import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.ErrorBanner
 import tm.veloxpass.core.designsystem.LocationPickerDialog
 import tm.veloxpass.core.designsystem.R
+import tm.veloxpass.core.designsystem.StepProgressHeader
 import tm.veloxpass.core.model.SchedulePrefill
 
 @Composable
@@ -84,92 +87,97 @@ fun TaskBuilderScreen(
         stringResource(R.string.task_step_confirm),
     )
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .imePadding()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(
-            text = stringResource(R.string.task_builder_title),
-            color = CyberPalette.TextPrimary,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold,
-        )
-
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+    Scaffold(
+        containerColor = CyberPalette.Obsidian,
+        bottomBar = {
+            Surface(
+                color = CyberPalette.CardSurface,
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                stepTitles.forEachIndexed { idx, label ->
-                    FilterChip(
-                        selected = state.step == idx,
-                        onClick = { viewModel.setStep(idx) },
-                        label = { Text("${idx + 1}. $label", maxLines = 1) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = CyberPalette.Cyan.copy(alpha = 0.18f),
-                            selectedLabelColor = CyberPalette.Cyan,
-                        ),
-                    )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .imePadding(),
+                ) {
+                    HorizontalDivider(color = CyberPalette.Hairline)
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        state.errorMessage?.let { ErrorBanner(it) }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    if (state.step == 0) onCancel() else viewModel.setStep(state.step - 1)
+                                },
+                                enabled = !state.saving,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(
+                                    text = stringResource(if (state.step == 0) R.string.sniper_cancel else R.string.sniper_back),
+                                    color = CyberPalette.TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Button(
+                                onClick = {
+                                    if (state.step < 2) viewModel.setStep(state.step + 1)
+                                    else viewModel.submitTask(onDone)
+                                },
+                                enabled = !state.saving,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = CyberPalette.Cyan,
+                                    contentColor = CyberPalette.Obsidian,
+                                ),
+                                modifier = Modifier.weight(1.3f),
+                            ) {
+                                Text(
+                                    text = stringResource(if (state.step < 2) R.string.sniper_next else R.string.sniper_launch),
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
                 }
             }
-            LinearProgressIndicator(
-                progress = { (state.step + 1) / 3f },
-                modifier = Modifier.fillMaxWidth(),
-                color = CyberPalette.Cyan,
-                trackColor = CyberPalette.CardSurface,
-            )
-        }
-
-        if (state.saving) {
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = CyberPalette.Cyan)
-        }
-
-        when (state.step) {
-            0 -> StepRouteContent(state, viewModel, language, railLabel, airLabel)
-            1 -> StepPassengersContent(state, viewModel)
-            else -> StepTriggerPaymentContent(state, viewModel, language)
-        }
-
-        state.errorMessage?.let { ErrorBanner(it) }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            OutlinedButton(
-                onClick = {
-                    if (state.step == 0) onCancel() else viewModel.setStep(state.step - 1)
-                },
-                enabled = !state.saving,
-                modifier = Modifier.weight(1f),
-            ) {
-                Text(
-                    text = stringResource(if (state.step == 0) R.string.sniper_cancel else R.string.sniper_back),
-                    color = CyberPalette.TextSecondary,
-                )
+            Text(
+                text = stringResource(R.string.task_builder_title),
+                color = CyberPalette.TextPrimary,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+
+            StepProgressHeader(
+                currentStep = state.step,
+                stepLabels = stepTitles,
+                onStepClick = viewModel::setStep,
+            )
+
+            if (state.saving) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = CyberPalette.Cyan)
             }
-            Button(
-                onClick = {
-                    if (state.step < 2) viewModel.setStep(state.step + 1)
-                    else viewModel.submitTask(onDone)
-                },
-                enabled = !state.saving,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = CyberPalette.Cyan,
-                    contentColor = CyberPalette.Obsidian,
-                ),
-                modifier = Modifier.weight(1f),
-            ) {
-                Text(
-                    text = stringResource(if (state.step < 2) R.string.sniper_next else R.string.sniper_launch),
-                    fontWeight = FontWeight.Bold,
-                )
+
+            when (state.step) {
+                0 -> StepRouteContent(state, viewModel, language, railLabel, airLabel)
+                1 -> StepPassengersContent(state, viewModel)
+                else -> StepTriggerPaymentContent(state, viewModel, language)
             }
         }
     }

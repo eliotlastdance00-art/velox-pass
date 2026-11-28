@@ -5,6 +5,7 @@ import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
 private val ASHGABAT_ZONE: ZoneId = ZoneId.of("Asia/Ashgabat")
@@ -25,6 +26,19 @@ fun formatShortDate(isoDate: String): String {
 
 fun formatServerClockHms(serverNowMs: Long): String =
     "${HMS_FMT.format(Instant.ofEpochMilli(serverNowMs))} TMT"
+
+fun formatCountdownMmSs(seconds: Long): String {
+    val clamped = seconds.coerceAtLeast(0L)
+    val mins = clamped / 60L
+    val secs = clamped % 60L
+    return "${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}"
+}
+
+fun isDateTodayOrFutureAshgabat(utcTimeMillis: Long): Boolean {
+    val picked = Instant.ofEpochMilli(utcTimeMillis).atZone(ZoneOffset.UTC).toLocalDate()
+    val todayAshgabat = LocalDate.now(ASHGABAT_ZONE)
+    return !picked.isBefore(todayAshgabat)
+}
 
 fun localizedWeekdayShort(dow: DayOfWeek, language: AppLanguage): String = when (language) {
     AppLanguage.TK -> when (dow) {

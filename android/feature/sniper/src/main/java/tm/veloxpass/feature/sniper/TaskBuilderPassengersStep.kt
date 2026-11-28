@@ -2,6 +2,8 @@ package tm.veloxpass.feature.sniper
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,6 +13,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BookmarkAdd
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -34,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import tm.veloxpass.core.designsystem.CyberCard
 import tm.veloxpass.core.designsystem.CyberPalette
@@ -42,10 +47,12 @@ import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.model.PassengerRules
 import tm.veloxpass.core.model.TransportVertical
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StepPassengersContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel) {
     var showGroupDialog by remember { mutableStateOf(false) }
     var groupNameInput by remember { mutableStateOf("") }
+    var lastSavedIndex by remember { mutableStateOf<Int?>(null) }
 
     if (showGroupDialog) {
         AlertDialog(
@@ -76,7 +83,7 @@ fun StepPassengersContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel) {
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = CyberPalette.Cyan),
                 ) {
-                    Text("OK", color = CyberPalette.Obsidian, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.btn_ok), color = CyberPalette.Obsidian, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -88,28 +95,33 @@ fun StepPassengersContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel) {
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (state.mode == TransportVertical.RAIL) {
                 OutlinedButton(
                     onClick = vm::syncCloudPassengers,
                     enabled = !state.syncingCloudPassengers,
-                    modifier = Modifier.weight(1f),
                 ) {
                     if (state.syncingCloudPassengers) {
                         CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = CyberPalette.Cyan)
                         Spacer(Modifier.width(6.dp))
                     }
-                    Text(stringResource(R.string.task_sync_pax), color = CyberPalette.Cyan, maxLines = 1)
+                    Text(
+                        text = stringResource(R.string.task_sync_pax),
+                        color = CyberPalette.Cyan,
+                        textAlign = TextAlign.Center,
+                    )
                 }
             }
-            OutlinedButton(
-                onClick = { showGroupDialog = true },
-                modifier = Modifier.weight(1f),
-            ) {
-                Text(stringResource(R.string.task_save_group), color = CyberPalette.Emerald, maxLines = 1)
+            OutlinedButton(onClick = { showGroupDialog = true }) {
+                Text(
+                    text = stringResource(R.string.task_save_group),
+                    color = CyberPalette.Emerald,
+                    textAlign = TextAlign.Center,
+                )
             }
         }
 
@@ -155,21 +167,55 @@ fun StepPassengersContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel) {
         state.passengers.forEachIndexed { idx, p ->
             val ageGroup = PassengerRules.airAgeGroup(p.dobIso)
             val isChildRail = PassengerRules.isChildForMode(p.dobIso, TransportVertical.RAIL)
+            val isBirthCert = p.identityType == "birth_certificate"
+
             CyberCard {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(stringResource(R.string.sniper_passenger_n, idx + 1), color = CyberPalette.TextPrimary, fontWeight = FontWeight.Bold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.sniper_passenger_n, idx + 1),
+                        color = CyberPalette.TextPrimary,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         if (state.mode == TransportVertical.AIR && ageGroup != null) {
-                            CyberStatusChip(ageGroup.name, CyberPalette.SkyAccent)
+                            val badgeText = when (ageGroup) {
+                                tm.veloxpass.core.model.AirAgeGroup.INFANT ->
+                                    stringResource(R.string.sniper_tariff_child_fmt, 5)
+                                tm.veloxpass.core.model.AirAgeGroup.CHILD ->
+                                    stringResource(R.string.sniper_tariff_child_fmt, 12)
+                                tm.veloxpass.core.model.AirAgeGroup.ADULT ->
+                                    stringResource(R.string.sniper_tariff_adult)
+                            }
+                            CyberStatusChip(badgeText, CyberPalette.SkyAccent)
                         } else if (state.mode == TransportVertical.RAIL && isChildRail != null) {
-                            CyberStatusChip(if (isChildRail) "CHILD <10" else "ADULT", CyberPalette.Cyan)
+                            CyberStatusChip(
+                                label = if (isChildRail) stringResource(R.string.sniper_tariff_child_fmt, 10)
+                                else stringResource(R.string.sniper_tariff_adult),
+                                color = CyberPalette.Cyan,
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                if (vm.savePassengerToVault(idx)) lastSavedIndex = idx
+                            },
+                            modifier = Modifier.size(32.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (lastSavedIndex == idx) Icons.Outlined.CheckCircle else Icons.Outlined.BookmarkAdd,
+                                contentDescription = stringResource(R.string.sniper_save_pax_quick),
+                                tint = if (lastSavedIndex == idx) CyberPalette.Emerald else CyberPalette.Cyan,
+                                modifier = Modifier.size(18.dp),
+                            )
                         }
                         if (state.passengers.size > 1) {
-                            IconButton(onClick = { vm.removePassenger(idx) }, modifier = Modifier.size(28.dp)) {
+                            IconButton(onClick = { vm.removePassenger(idx) }, modifier = Modifier.size(32.dp)) {
                                 Icon(Icons.Outlined.Close, contentDescription = null, tint = CyberPalette.Coral, modifier = Modifier.size(18.dp))
                             }
                         }
@@ -207,45 +253,63 @@ fun StepPassengersContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel) {
                     item {
                         FilterChip(
                             selected = p.identityType == "passport",
-                            onClick = { vm.updatePassenger(idx) { it.copy(identityType = "passport") } },
+                            onClick = {
+                                vm.updatePassenger(idx) {
+                                    it.copy(
+                                        identityType = "passport",
+                                        identityPrefix = it.identityPrefix.ifBlank { "I-AS" },
+                                    )
+                                }
+                            },
                             label = { Text(stringResource(R.string.sniper_doc_passport)) },
                         )
                     }
                     item {
                         FilterChip(
                             selected = p.identityType == "birth_certificate",
-                            onClick = { vm.updatePassenger(idx) { it.copy(identityType = "birth_certificate") } },
+                            onClick = { vm.updatePassenger(idx) { it.copy(identityType = "birth_certificate", identityPrefix = "") } },
                             label = { Text(stringResource(R.string.sniper_doc_birth)) },
                         )
                     }
                     item {
                         FilterChip(
                             selected = p.identityType == "military_card",
-                            onClick = { vm.updatePassenger(idx) { it.copy(identityType = "military_card") } },
+                            onClick = {
+                                vm.updatePassenger(idx) {
+                                    it.copy(
+                                        identityType = "military_card",
+                                        identityPrefix = it.identityPrefix.ifBlank { "I-AS" },
+                                    )
+                                }
+                            },
                             label = { Text(stringResource(R.string.sniper_doc_military)) },
                         )
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!isBirthCert) {
+                        OutlinedTextField(
+                            value = p.identityPrefix,
+                            onValueChange = { v -> vm.updatePassenger(idx) { it.copy(identityPrefix = v) } },
+                            label = { Text(stringResource(R.string.sniper_doc_series)) },
+                            placeholder = { Text("I-AS") },
+                            singleLine = true,
+                            modifier = Modifier.weight(0.45f),
+                        )
+                    }
                     OutlinedTextField(
-                        value = p.dobIso,
-                        onValueChange = { v -> vm.updatePassenger(idx) { it.copy(dobIso = v) } },
-                        label = { Text(stringResource(R.string.sniper_dob)) },
+                        value = p.identityNumber,
+                        onValueChange = { v -> vm.updatePassenger(idx) { it.copy(identityNumber = v) } },
+                        label = { Text(stringResource(R.string.sniper_doc_number)) },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
-                    OutlinedTextField(
-                        value = p.identityPrefix,
-                        onValueChange = { v -> vm.updatePassenger(idx) { it.copy(identityPrefix = v) } },
-                        label = { Text(stringResource(R.string.sniper_doc_series)) },
-                        singleLine = true,
-                        modifier = Modifier.weight(0.55f),
-                    )
                 }
                 OutlinedTextField(
-                    value = p.identityNumber,
-                    onValueChange = { v -> vm.updatePassenger(idx) { it.copy(identityNumber = v) } },
-                    label = { Text(stringResource(R.string.sniper_doc_number)) },
+                    value = p.dobIso,
+                    onValueChange = { v -> vm.updatePassenger(idx) { it.copy(dobIso = v) } },
+                    label = { Text(stringResource(R.string.sniper_dob)) },
+                    placeholder = { Text(stringResource(R.string.sniper_date_hint)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -254,6 +318,7 @@ fun StepPassengersContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel) {
                         value = p.passportExpiryIso,
                         onValueChange = { v -> vm.updatePassenger(idx) { it.copy(passportExpiryIso = v) } },
                         label = { Text(stringResource(R.string.sniper_passport_expiry)) },
+                        placeholder = { Text(stringResource(R.string.sniper_date_hint)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -266,6 +331,12 @@ fun StepPassengersContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel) {
         }
 
         CyberCard {
+            Text(
+                text = stringResource(R.string.sniper_contact_header),
+                color = CyberPalette.TextPrimary,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+            )
             OutlinedTextField(
                 value = state.contactPhone,
                 onValueChange = vm::setContactPhone,

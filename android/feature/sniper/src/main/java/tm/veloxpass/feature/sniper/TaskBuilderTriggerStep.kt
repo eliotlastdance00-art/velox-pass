@@ -21,6 +21,7 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -38,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -45,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import tm.veloxpass.core.designsystem.CyberCard
 import tm.veloxpass.core.designsystem.CyberPalette
+import tm.veloxpass.core.designsystem.FutureOrTodaySelectableDates
 import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.designsystem.ServerClockPill
 import tm.veloxpass.core.designsystem.formatDisplayDateWithWeekday
@@ -79,7 +82,10 @@ fun StepTriggerPaymentContent(
         val initMs = runCatching {
             LocalDate.parse(state.scheduledDateIso).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
         }.getOrNull()
-        val picker = rememberDatePickerState(initialSelectedDateMillis = initMs)
+        val picker = rememberDatePickerState(
+            initialSelectedDateMillis = initMs,
+            selectableDates = FutureOrTodaySelectableDates,
+        )
         DatePickerDialog(
             onDismissRequest = { showSchedDatePicker = false },
             confirmButton = {
@@ -92,7 +98,7 @@ fun StepTriggerPaymentContent(
                         showSchedDatePicker = false
                     },
                 ) {
-                    Text("OK", color = CyberPalette.Cyan)
+                    Text(stringResource(R.string.btn_ok), color = CyberPalette.Cyan)
                 }
             },
             dismissButton = {
@@ -112,7 +118,12 @@ fun StepTriggerPaymentContent(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(stringResource(R.string.sniper_trigger_pay), color = CyberPalette.TextPrimary, fontWeight = FontWeight.Bold)
+                Text(
+                    text = stringResource(R.string.sniper_trigger_pay),
+                    color = CyberPalette.TextPrimary,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
                 ServerClockPill(serverNowMs = serverNowMs)
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -167,17 +178,26 @@ fun StepTriggerPaymentContent(
                         value = state.scheduledTimeHm,
                         onValueChange = vm::updateScheduledTime,
                         label = { Text("HH:MM TMT") },
+                        placeholder = { Text("23:55") },
                         singleLine = true,
                         modifier = Modifier.weight(0.75f),
                     )
                 }
             }
             if (state.triggerChoice == TriggerChoice.MIDNIGHT_RELEASE) {
-                Text(
-                    text = stringResource(R.string.task_midnight_window),
-                    color = CyberPalette.TextSecondary,
-                    style = MaterialTheme.typography.labelMedium,
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = stringResource(R.string.task_midnight_window),
+                        color = CyberPalette.TextPrimary,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = stringResource(R.string.sniper_midnight_window_hint),
+                        color = CyberPalette.TextSecondary,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(240L to 4, 900L to 15, 1800L to 30, 3600L to 60).forEach { (sec, mins) ->
                         FilterChip(
@@ -199,8 +219,17 @@ fun StepTriggerPaymentContent(
 
         CyberCard {
             if (state.mode == TransportVertical.RAIL) {
-                Text(stringResource(R.string.sniper_rail_prefs), color = CyberPalette.TextPrimary, fontWeight = FontWeight.Bold)
-                val selectedList = state.railWagonTypes.toList()
+                Text(
+                    text = stringResource(R.string.sniper_rail_prefs),
+                    color = CyberPalette.TextPrimary,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = stringResource(R.string.sniper_wagon_priority_hint),
+                    color = CyberPalette.TextSecondary,
+                    style = MaterialTheme.typography.labelSmall,
+                )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(
                         2L to stringResource(R.string.sniper_coupe),
@@ -208,7 +237,7 @@ fun StepTriggerPaymentContent(
                         4L to stringResource(R.string.sniper_lux),
                         5L to "VIP",
                     ).forEach { (code, label) ->
-                        val priorityIdx = selectedList.indexOf(code)
+                        val priorityIdx = state.railWagonTypes.indexOf(code)
                         val chipText = if (priorityIdx >= 0) "#${priorityIdx + 1} $label" else label
                         FilterChip(
                             selected = priorityIdx >= 0,
@@ -217,6 +246,12 @@ fun StepTriggerPaymentContent(
                         )
                     }
                 }
+                HorizontalDivider(color = CyberPalette.Hairline)
+                Text(
+                    text = stringResource(R.string.sniper_berth_title),
+                    color = CyberPalette.TextSecondary,
+                    style = MaterialTheme.typography.labelMedium,
+                )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(
                         BerthPreferenceDomain.ANY to stringResource(R.string.sniper_berth_any),
@@ -231,36 +266,51 @@ fun StepTriggerPaymentContent(
                     }
                 }
             } else {
-                Text(stringResource(R.string.sniper_air_prefs), color = CyberPalette.TextPrimary, fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(R.string.sniper_air_prefs),
+                    color = CyberPalette.TextPrimary,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(
                         AirCabinDomain.ECONOMY to stringResource(R.string.sniper_cabin_economy),
                         AirCabinDomain.COMFORT to stringResource(R.string.sniper_cabin_comfort),
                         AirCabinDomain.BUSINESS to stringResource(R.string.sniper_cabin_business),
                     ).forEach { (cabin, label) ->
+                        val idx = state.airCabinPriority.indexOf(cabin)
                         FilterChip(
-                            selected = state.airCabinPriority.contains(cabin),
+                            selected = idx >= 0,
                             onClick = { vm.toggleAirCabin(cabin) },
-                            label = { Text(label) },
+                            label = { Text(if (idx >= 0) "#${idx + 1} $label" else label) },
                         )
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = state.airDirectOnly, onCheckedChange = vm::setAirDirectOnly)
-                    Text(stringResource(R.string.sniper_air_direct), color = CyberPalette.TextPrimary)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = state.airRequireBaggage, onCheckedChange = vm::setAirBaggage)
-                    Text(stringResource(R.string.sniper_air_baggage), color = CyberPalette.TextPrimary)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = state.airRefundableOnly, onCheckedChange = vm::setAirRefundable)
-                    Text(stringResource(R.string.sniper_air_refundable), color = CyberPalette.TextPrimary)
-                }
+                ClickableCheckRow(
+                    checked = state.airDirectOnly,
+                    label = stringResource(R.string.sniper_air_direct),
+                    onCheckedChange = vm::setAirDirectOnly,
+                )
+                ClickableCheckRow(
+                    checked = state.airRequireBaggage,
+                    label = stringResource(R.string.sniper_air_baggage),
+                    onCheckedChange = vm::setAirBaggage,
+                )
+                ClickableCheckRow(
+                    checked = state.airRefundableOnly,
+                    label = stringResource(R.string.sniper_air_refundable),
+                    onCheckedChange = vm::setAirRefundable,
+                )
             }
         }
 
         CyberCard {
+            Text(
+                text = stringResource(R.string.sniper_payment_policy_title),
+                color = CyberPalette.TextPrimary,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+            )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
                     selected = state.paymentChoice == PaymentPolicyKind.NOTIFY_ONLY,
@@ -280,7 +330,11 @@ fun StepTriggerPaymentContent(
                 )
             }
             if (state.savedCards.isEmpty()) {
-                Text(stringResource(R.string.sniper_no_cards_autopay), color = CyberPalette.TextSecondary, style = MaterialTheme.typography.labelSmall)
+                Text(
+                    text = stringResource(R.string.sniper_no_cards_autopay),
+                    color = CyberPalette.TextSecondary,
+                    style = MaterialTheme.typography.labelSmall,
+                )
             }
             if (state.paymentChoice == PaymentPolicyKind.AUTO_PAY && state.savedCards.isNotEmpty()) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -297,12 +351,12 @@ fun StepTriggerPaymentContent(
                     FilterChip(
                         selected = state.bank == VaultBankKind.ALTYN_ASYR,
                         onClick = { vm.setBank(VaultBankKind.ALTYN_ASYR) },
-                        label = { Text("Altyn Asyr") },
+                        label = { Text(stringResource(R.string.vault_bank_altyn_asyr)) },
                     )
                     FilterChip(
                         selected = state.bank == VaultBankKind.SENAGAT_BANK,
                         onClick = { vm.setBank(VaultBankKind.SENAGAT_BANK) },
-                        label = { Text("Senagat") },
+                        label = { Text(stringResource(R.string.vault_bank_senagat)) },
                     )
                 }
             }
@@ -322,5 +376,28 @@ fun StepTriggerPaymentContent(
         AnimatedVisibility(visible = state.showAdvanced) {
             TaskBuilderAdvancedCard(state = state, vm = vm, language = language)
         }
+    }
+}
+
+@Composable
+private fun ClickableCheckRow(
+    checked: Boolean,
+    label: String,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked = checked, onCheckedChange = onCheckedChange)
+        Text(
+            text = label,
+            color = CyberPalette.TextPrimary,
+            style = MaterialTheme.typography.bodyMedium,
+        )
     }
 }

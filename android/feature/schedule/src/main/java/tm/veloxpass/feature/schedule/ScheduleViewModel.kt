@@ -12,7 +12,9 @@ import kotlinx.coroutines.launch
 import tm.veloxpass.core.data.VeloxRepository
 import tm.veloxpass.core.data.classifyFfiError
 import tm.veloxpass.core.designsystem.LocationChoice
+import tm.veloxpass.core.designsystem.errorToken
 import tm.veloxpass.core.model.AirportItem
+import tm.veloxpass.core.model.AppErrorCode
 import tm.veloxpass.core.model.AppLanguage
 import tm.veloxpass.core.model.RailLiveTripAvailabilityDomain
 import tm.veloxpass.core.model.RecentRouteRecord
@@ -53,8 +55,6 @@ data class ScheduleUiState(
     val railLiveTrips: List<RailLiveTripAvailabilityDomain> = emptyList(),
     val radarDays: List<SeatRadarDay> = emptyList(),
     val radarScanning: Boolean = false,
-    val siteLatencyMs: Long? = null,
-    val sitePingChecking: Boolean = false,
     val hasSearched: Boolean = false,
     val loading: Boolean = false,
     val errorMessage: String? = null,
@@ -80,10 +80,6 @@ class ScheduleViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(createInitialState())
     val uiState: StateFlow<ScheduleUiState> = _uiState.asStateFlow()
     val language: StateFlow<AppLanguage> = repo.language
-
-    init {
-        pingSite()
-    }
 
     private fun defaultRailRoute(): Quad {
         val ash = stations.firstOrNull { it.id == 17L }
@@ -123,14 +119,6 @@ class ScheduleViewModel @Inject constructor(
                 destinationLabel = dLbl,
                 recentRoutes = recent,
             )
-        }
-    }
-
-    fun pingSite() {
-        viewModelScope.launch {
-            _uiState.update { it.copy(sitePingChecking = true) }
-            val ms = repo.pingRailSiteLatencyMs()
-            _uiState.update { it.copy(siteLatencyMs = ms, sitePingChecking = false) }
         }
     }
 
@@ -321,7 +309,7 @@ class ScheduleViewModel @Inject constructor(
         val s = _uiState.value
         if (s.originId.isBlank() || s.destinationId.isBlank()) return
         if (s.originId == s.destinationId) {
-            _uiState.update { it.copy(errorMessage = "Origin and destination must differ") }
+            _uiState.update { it.copy(errorMessage = errorToken(AppErrorCode.ROUTE_SAME)) }
             return
         }
         vault.pushRecentRoute(

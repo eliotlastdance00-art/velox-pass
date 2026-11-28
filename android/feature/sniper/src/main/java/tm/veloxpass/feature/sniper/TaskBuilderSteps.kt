@@ -1,5 +1,6 @@
 package tm.veloxpass.feature.sniper
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,10 +18,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import tm.veloxpass.core.designsystem.CyberCard
 import tm.veloxpass.core.designsystem.CyberIcons
 import tm.veloxpass.core.designsystem.CyberPalette
+import tm.veloxpass.core.designsystem.FutureOrTodaySelectableDates
 import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.designsystem.TransportModeSwitcher
 import tm.veloxpass.core.designsystem.formatDisplayDateWithWeekday
@@ -73,12 +77,16 @@ fun StepRouteContent(
         today.plusDays(lead),
     )
     var showTravelDatePicker by remember { mutableStateOf(false) }
+    var showBackupDatePicker by remember { mutableStateOf(false) }
 
     if (showTravelDatePicker) {
         val initMs = runCatching {
             LocalDate.parse(state.travelDateIso).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
         }.getOrNull()
-        val picker = rememberDatePickerState(initialSelectedDateMillis = initMs)
+        val picker = rememberDatePickerState(
+            initialSelectedDateMillis = initMs,
+            selectableDates = FutureOrTodaySelectableDates,
+        )
         DatePickerDialog(
             onDismissRequest = { showTravelDatePicker = false },
             confirmButton = {
@@ -91,11 +99,44 @@ fun StepRouteContent(
                         showTravelDatePicker = false
                     },
                 ) {
-                    Text("OK", color = CyberPalette.Cyan)
+                    Text(stringResource(R.string.btn_ok), color = CyberPalette.Cyan)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showTravelDatePicker = false }) {
+                    Text(stringResource(R.string.sniper_cancel), color = CyberPalette.TextSecondary)
+                }
+            },
+        ) {
+            DatePicker(state = picker)
+        }
+    }
+
+    if (showBackupDatePicker) {
+        val initMs = runCatching {
+            LocalDate.parse(state.travelDateIso).plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        }.getOrNull()
+        val picker = rememberDatePickerState(
+            initialSelectedDateMillis = initMs,
+            selectableDates = FutureOrTodaySelectableDates,
+        )
+        DatePickerDialog(
+            onDismissRequest = { showBackupDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        picker.selectedDateMillis?.let { ms ->
+                            val picked = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()
+                            vm.toggleExtraDate(picked.toString())
+                        }
+                        showBackupDatePicker = false
+                    },
+                ) {
+                    Text(stringResource(R.string.btn_ok), color = CyberPalette.Cyan)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBackupDatePicker = false }) {
                     Text(stringResource(R.string.sniper_cancel), color = CyberPalette.TextSecondary)
                 }
             },
@@ -137,85 +178,62 @@ fun StepRouteContent(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(
+            RouteEndpointBox(
+                title = stringResource(R.string.task_label_from),
+                label = state.originLabel,
+                code = if (state.mode == TransportVertical.AIR) state.originId else "",
+                onClick = { vm.openPicker("origin") },
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(
+                onClick = vm::swapLocations,
                 modifier = Modifier
-                    .weight(1f)
+                    .size(42.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(CyberPalette.ElevatedSurface)
-                    .border(1.dp, CyberPalette.Hairline, RoundedCornerShape(10.dp))
-                    .clickable { vm.openPicker("origin") }
-                    .padding(horizontal = 10.dp, vertical = 12.dp),
+                    .border(1.dp, CyberPalette.Hairline, RoundedCornerShape(10.dp)),
             ) {
-                Column {
-                    Text(
-                        text = stringResource(R.string.task_label_from),
-                        color = CyberPalette.TextSecondary,
-                        style = MaterialTheme.typography.labelSmall,
-                    )
-                    Text(
-                        text = state.originLabel,
-                        color = CyberPalette.TextPrimary,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                Icon(CyberIcons.Swap, contentDescription = null, tint = CyberPalette.Cyan, modifier = Modifier.size(20.dp))
             }
-            IconButton(onClick = vm::swapLocations, modifier = Modifier.size(36.dp)) {
-                Icon(CyberIcons.Swap, contentDescription = null, tint = CyberPalette.Cyan)
-            }
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(CyberPalette.ElevatedSurface)
-                    .border(1.dp, CyberPalette.Hairline, RoundedCornerShape(10.dp))
-                    .clickable { vm.openPicker("destination") }
-                    .padding(horizontal = 10.dp, vertical = 12.dp),
-            ) {
-                Column {
-                    Text(
-                        text = stringResource(R.string.task_label_to),
-                        color = CyberPalette.TextSecondary,
-                        style = MaterialTheme.typography.labelSmall,
-                    )
-                    Text(
-                        text = state.destinationLabel,
-                        color = CyberPalette.TextPrimary,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+            RouteEndpointBox(
+                title = stringResource(R.string.task_label_to),
+                label = state.destinationLabel,
+                code = if (state.mode == TransportVertical.AIR) state.destinationId else "",
+                onClick = { vm.openPicker("destination") },
+                modifier = Modifier.weight(1f),
+            )
         }
 
         if (state.serviceFilter.isNotBlank()) {
+            val suffix = state.prefillDepartureTime.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
             FilterChip(
                 selected = true,
                 onClick = { vm.updateServiceFilter("") },
-                label = { Text("#${state.serviceFilter} ×") },
+                label = {
+                    Text(stringResource(R.string.sniper_filter_badge_fmt, "${state.serviceFilter}$suffix"))
+                },
+                trailingIcon = {
+                    Icon(Icons.Outlined.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                },
             )
         }
 
         Surface(
             shape = RoundedCornerShape(10.dp),
             color = CyberPalette.ElevatedSurface,
-            border = androidx.compose.foundation.BorderStroke(1.dp, CyberPalette.Cyan.copy(alpha = 0.45f)),
+            border = BorderStroke(1.dp, CyberPalette.Cyan.copy(alpha = 0.45f)),
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable { showTravelDatePicker = true },
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = stringResource(R.string.sniper_travel_date),
                         color = CyberPalette.TextSecondary,
@@ -238,10 +256,12 @@ fun StepRouteContent(
                 FilterChip(
                     selected = state.travelDateIso == iso,
                     onClick = { vm.updateDate(iso) },
-                    label = { Text(formatShortDate(iso)) },
+                    label = { Text(formatShortDate(iso), fontFamily = FontFamily.Monospace) },
                 )
             }
         }
+
+        HorizontalDivider(color = CyberPalette.Hairline)
 
         Text(
             text = stringResource(R.string.task_backup_dates),
@@ -249,16 +269,75 @@ fun StepRouteContent(
             style = MaterialTheme.typography.labelSmall,
         )
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(datePresets) { d ->
-                val iso = d.toString()
-                if (iso != state.travelDateIso) {
+            val extraCandidates = (state.extraDates + datePresets.map { it.toString() })
+                .filter { it != state.travelDateIso }
+                .distinct()
+            items(extraCandidates) { iso ->
+                val active = state.extraDates.contains(iso)
+                FilterChip(
+                    selected = active,
+                    onClick = { vm.toggleExtraDate(iso) },
+                    label = { Text("+ ${formatShortDate(iso)}", fontFamily = FontFamily.Monospace) },
+                )
+            }
+            if (state.extraDates.size < 6) {
+                item {
                     FilterChip(
-                        selected = state.extraDates.contains(iso),
-                        onClick = { vm.toggleExtraDate(iso) },
-                        label = { Text("+ ${formatShortDate(iso)}") },
+                        selected = false,
+                        onClick = { showBackupDatePicker = true },
+                        label = { Text(stringResource(R.string.sniper_add_backup_date), color = CyberPalette.Cyan) },
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun RouteEndpointBox(
+    title: String,
+    label: String,
+    code: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(CyberPalette.ElevatedSurface)
+            .border(1.dp, CyberPalette.Hairline, RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = title,
+                    color = CyberPalette.TextSecondary,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+                if (code.isNotBlank()) {
+                    Text(
+                        text = code,
+                        color = CyberPalette.Cyan,
+                        fontFamily = FontFamily.Monospace,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+            Text(
+                text = label,
+                color = CyberPalette.TextPrimary,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

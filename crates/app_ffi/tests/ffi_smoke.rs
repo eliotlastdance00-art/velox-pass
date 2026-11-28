@@ -3,8 +3,9 @@
 async fn engine_catalogs_validation_and_task_crud_work() {
     use velox_app_ffi::{
         get_airports, get_all_stations, get_wagon_layout, normalize_phone, search_stations,
-        FfiBankKind, FfiBerthPreference, FfiBookingCriteria, FfiContactInfo, FfiLocale,
-        FfiPaymentPolicy, FfiRailCriteria, FfiSniperTaskConfig, FfiTaskStatus, FfiTransportMode,
+        FfiBankKind, FfiBerthPreference, FfiBookingCriteria, FfiContactInfo, FfiError,
+        FfiGender, FfiIdentityType, FfiLocale, FfiPassengerInput, FfiPaymentPolicy,
+        FfiRailCriteria, FfiSniperTaskConfig, FfiTariff, FfiTaskStatus, FfiTransportMode,
         FfiTriggerMode, VeloxEngine,
     };
 
@@ -23,13 +24,25 @@ async fn engine_catalogs_validation_and_task_crud_work() {
     );
 
     let engine = VeloxEngine::new_in_memory(None, None).unwrap();
+    let sample_pax = FfiPassengerInput {
+        name: "MERDAN".into(),
+        surname: "AMANOW".into(),
+        dob: "1995-05-15".into(),
+        gender: FfiGender::Male,
+        tariff: FfiTariff::Adult,
+        identity_type: FfiIdentityType::Passport,
+        identity_prefix: "I-AS".into(),
+        identity_number: "123456".into(),
+        nationality: Some("TM".into()),
+        passport_expiry: None,
+    };
     let cfg = FfiSniperTaskConfig {
         mode: FfiTransportMode::Rail,
         origin: "17".into(),
         destination: "6".into(),
         travel_dates: vec!["2026-12-10".into()],
         return_date: None,
-        passengers: vec![],
+        passengers: vec![sample_pax.clone()],
         contact: FfiContactInfo {
             phone_digits: "63123456".into(),
             email: "test@velox.tm".into(),
@@ -57,6 +70,22 @@ async fn engine_catalogs_validation_and_task_crud_work() {
         locale: FfiLocale::Tk,
         dry_run: true,
     };
+
+    // Validation rejects empty passengers or identical origin/destination
+    let mut bad_cfg = cfg.clone();
+    bad_cfg.passengers.clear();
+    let bad_err = engine
+        .create_task("Invalid".into(), bad_cfg)
+        .await
+        .unwrap_err();
+    assert!(matches!(bad_err, FfiError::InvalidForm { .. }));
+
+    let mut same_route = cfg.clone();
+    same_route.destination = "17".into();
+    assert!(matches!(
+        engine.create_task("Same".into(), same_route).await,
+        Err(FfiError::InvalidForm { .. })
+    ));
 
     let created = engine
         .create_task("Test Rail 606".into(), cfg)

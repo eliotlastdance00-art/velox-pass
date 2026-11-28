@@ -1,6 +1,8 @@
 package tm.veloxpass.feature.vault
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
@@ -40,15 +42,21 @@ internal fun AddCardForm(vm: VaultViewModel, onAuthorize: (() -> Unit) -> Unit) 
             FilterChip(
                 selected = bank == VaultBankKind.ALTYN_ASYR,
                 onClick = { bank = VaultBankKind.ALTYN_ASYR },
-                label = { Text("Altyn Asyr") },
+                label = { Text(stringResource(R.string.vault_bank_altyn_asyr)) },
             )
             FilterChip(
                 selected = bank == VaultBankKind.SENAGAT_BANK,
                 onClick = { bank = VaultBankKind.SENAGAT_BANK },
-                label = { Text("Senagat") },
+                label = { Text(stringResource(R.string.vault_bank_senagat)) },
             )
         }
-        OutlinedTextField(value = label, onValueChange = { label = it }, label = { Text(stringResource(R.string.vault_card_label)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(
+            value = label,
+            onValueChange = { label = it },
+            label = { Text(stringResource(R.string.vault_card_label)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
         OutlinedTextField(
             value = pan,
             onValueChange = { pan = it.filter(Char::isDigit).take(19) },
@@ -58,11 +66,38 @@ internal fun AddCardForm(vm: VaultViewModel, onAuthorize: (() -> Unit) -> Unit) 
             modifier = Modifier.fillMaxWidth(),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(value = month, onValueChange = { month = it.filter(Char::isDigit).take(2) }, label = { Text("MM") }, singleLine = true, modifier = Modifier.weight(1f))
-            OutlinedTextField(value = year, onValueChange = { year = it.filter(Char::isDigit).take(4) }, label = { Text("YY/YYYY") }, singleLine = true, modifier = Modifier.weight(1f))
-            OutlinedTextField(value = cvc, onValueChange = { cvc = it.filter(Char::isDigit).take(4) }, label = { Text(stringResource(R.string.checkout_cvc)) }, singleLine = true, modifier = Modifier.weight(1f))
+            OutlinedTextField(
+                value = month,
+                onValueChange = { month = it.filter(Char::isDigit).take(2) },
+                label = { Text("MM") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+            )
+            OutlinedTextField(
+                value = year,
+                onValueChange = { year = it.filter(Char::isDigit).take(4) },
+                label = { Text("YY/YYYY") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+            )
+            OutlinedTextField(
+                value = cvc,
+                onValueChange = { cvc = it.filter(Char::isDigit).take(4) },
+                label = { Text(stringResource(R.string.checkout_cvc)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+            )
         }
-        OutlinedTextField(value = holder, onValueChange = { holder = it }, label = { Text(stringResource(R.string.vault_card_holder)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(
+            value = holder,
+            onValueChange = { holder = it },
+            label = { Text(stringResource(R.string.vault_card_holder)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
         Button(
             onClick = {
                 onAuthorize {
@@ -79,6 +114,7 @@ internal fun AddCardForm(vm: VaultViewModel, onAuthorize: (() -> Unit) -> Unit) 
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AddPassengerForm(vm: VaultViewModel) {
     var name by remember { mutableStateOf("") }
@@ -100,21 +136,50 @@ internal fun AddPassengerForm(vm: VaultViewModel) {
             FilterChip(selected = gender == "male", onClick = { gender = "male" }, label = { Text(stringResource(R.string.sniper_gender_male)) })
             FilterChip(selected = gender == "female", onClick = { gender = "female" }, label = { Text(stringResource(R.string.sniper_gender_female)) })
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             FilterChip(selected = docType == "passport", onClick = { docType = "passport" }, label = { Text(stringResource(R.string.sniper_doc_passport)) })
             FilterChip(selected = docType == "birth_certificate", onClick = { docType = "birth_certificate" }, label = { Text(stringResource(R.string.sniper_doc_birth)) })
             FilterChip(selected = docType == "military_card", onClick = { docType = "military_card" }, label = { Text(stringResource(R.string.sniper_doc_military)) })
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(value = dob, onValueChange = { dob = it }, label = { Text(stringResource(R.string.sniper_dob)) }, singleLine = true, modifier = Modifier.weight(1f))
-            OutlinedTextField(value = prefix, onValueChange = { prefix = it }, label = { Text(stringResource(R.string.sniper_doc_series)) }, singleLine = true, modifier = Modifier.weight(0.55f))
+            OutlinedTextField(
+                value = dob,
+                onValueChange = { dob = it },
+                label = { Text(stringResource(R.string.sniper_dob)) },
+                placeholder = { Text(stringResource(R.string.sniper_date_hint)) },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+            )
+            if (docType != "birth_certificate") {
+                OutlinedTextField(
+                    value = prefix,
+                    onValueChange = { prefix = it },
+                    label = { Text(stringResource(R.string.sniper_doc_series)) },
+                    singleLine = true,
+                    modifier = Modifier.weight(0.55f),
+                )
+            }
         }
-        OutlinedTextField(value = number, onValueChange = { number = it }, label = { Text(stringResource(R.string.sniper_doc_number)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = expiry, onValueChange = { expiry = it }, label = { Text(stringResource(R.string.sniper_passport_expiry)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(
+            value = number,
+            onValueChange = { number = it },
+            label = { Text(stringResource(R.string.sniper_doc_number)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = expiry,
+            onValueChange = { expiry = it },
+            label = { Text(stringResource(R.string.sniper_passport_expiry)) },
+            placeholder = { Text(stringResource(R.string.sniper_date_hint)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
         Button(
             onClick = {
-                vm.addPassenger(name, surname, dob, gender, docType, prefix, number, expiry)
-                name = ""; surname = ""; dob = ""; number = ""; expiry = ""
+                if (vm.addPassenger(name, surname, dob, gender, docType, prefix, number, expiry)) {
+                    name = ""; surname = ""; dob = ""; number = ""; expiry = ""
+                }
             },
             colors = ButtonDefaults.buttonColors(containerColor = CyberPalette.Cyan),
             modifier = Modifier.fillMaxWidth(),

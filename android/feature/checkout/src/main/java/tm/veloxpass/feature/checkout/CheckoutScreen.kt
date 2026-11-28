@@ -29,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -46,6 +47,7 @@ import tm.veloxpass.core.designsystem.CyberStatusChip
 import tm.veloxpass.core.designsystem.ErrorBanner
 import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.designsystem.SecureScreenEffect
+import tm.veloxpass.core.designsystem.formatCountdownMmSs
 import tm.veloxpass.core.model.BookingHoldDomain
 import tm.veloxpass.core.model.formatDirhamAsTmt
 import tm.veloxpass.core.security.BiometricHelper
@@ -90,11 +92,16 @@ fun CheckoutScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         CyberCard(borderColor = CyberPalette.Emerald.copy(alpha = 0.5f)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
                     text = "${hold.summary.serviceNumber} · ${hold.summary.origin} → ${hold.summary.destination}",
                     color = CyberPalette.TextPrimary,
                     fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
                 )
                 CyberStatusChip(formatDirhamAsTmt(hold.totalDirham), CyberPalette.Emerald)
             }
@@ -105,7 +112,7 @@ fun CheckoutScreen(
             )
             state.remainingSecs?.let { secs ->
                 Text(
-                    text = stringResource(R.string.checkout_timer, secs),
+                    text = stringResource(R.string.checkout_timer, formatCountdownMmSs(secs)),
                     color = CyberPalette.Amber,
                     style = MaterialTheme.typography.labelMedium,
                 )
@@ -227,10 +234,19 @@ private fun InAppThreeDsWebCard(
     onVerifyStatus: () -> Unit,
 ) {
     CyberCard(borderColor = CyberPalette.Amber) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(stringResource(R.string.checkout_3ds_webview), color = CyberPalette.Amber, fontWeight = FontWeight.Bold)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(R.string.checkout_3ds_webview),
+                color = CyberPalette.Amber,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
+            )
             OutlinedButton(onClick = onOpenFullScreen) {
-                Text("Full Screen", color = CyberPalette.Cyan)
+                Text(stringResource(R.string.btn_fullscreen), color = CyberPalette.Cyan)
             }
         }
         AndroidView(

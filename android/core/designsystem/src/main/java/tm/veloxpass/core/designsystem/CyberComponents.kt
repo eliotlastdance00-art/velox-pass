@@ -22,8 +22,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -180,6 +182,8 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 
 @Composable
 fun ErrorBanner(message: String, modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    val resolved = formatErrorBannerText(ctx, message)
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(10.dp),
@@ -187,7 +191,7 @@ fun ErrorBanner(message: String, modifier: Modifier = Modifier) {
         border = BorderStroke(1.dp, CyberPalette.Coral.copy(alpha = 0.55f)),
     ) {
         Text(
-            text = message,
+            text = resolved,
             color = CyberPalette.Coral,
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -195,37 +199,69 @@ fun ErrorBanner(message: String, modifier: Modifier = Modifier) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+object FutureOrTodaySelectableDates : SelectableDates {
+    override fun isSelectableDate(utcTimeMillis: Long): Boolean =
+        isDateTodayOrFutureAshgabat(utcTimeMillis)
+}
+
 @Composable
 fun StepProgressHeader(
     currentStep: Int,
     stepLabels: List<String>,
+    onStepClick: ((Int) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            stepLabels.forEachIndexed { idx, _ ->
-                val doneOrActive = idx <= currentStep
-                Box(
+            stepLabels.forEachIndexed { idx, label ->
+                val active = idx == currentStep
+                val passed = idx < currentStep
+                val accent = when {
+                    active -> CyberPalette.Cyan
+                    passed -> CyberPalette.Emerald
+                    else -> CyberPalette.TextSecondary
+                }
+                Column(
                     modifier = Modifier
                         .weight(1f)
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(
-                            if (doneOrActive) CyberPalette.Cyan else CyberPalette.Hairline,
-                        ),
-                )
+                        .clip(RoundedCornerShape(8.dp))
+                        .then(
+                            if (onStepClick != null && idx <= currentStep) {
+                                Modifier.clickable { onStepClick(idx) }
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .padding(vertical = 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(
+                                when {
+                                    active -> CyberPalette.Cyan
+                                    passed -> CyberPalette.Emerald
+                                    else -> CyberPalette.Hairline
+                                },
+                            ),
+                    )
+                    Text(
+                        text = "${idx + 1}. $label",
+                        color = accent,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
-        }
-        if (currentStep in stepLabels.indices) {
-            Text(
-                text = "${currentStep + 1}/${stepLabels.size} · ${stepLabels[currentStep]}",
-                color = CyberPalette.Cyan,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-            )
         }
     }
 }

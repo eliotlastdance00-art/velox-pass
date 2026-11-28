@@ -3,6 +3,8 @@ package tm.veloxpass.core.model
 import kotlinx.serialization.Serializable
 import java.time.LocalDate
 import java.time.Period
+import java.time.format.DateTimeFormatter
+import java.time.format.ResolverStyle
 
 @Serializable
 enum class AppLanguage(val tag: String, val label: String) {
@@ -30,8 +32,34 @@ data class SchedulePrefill(
     val destinationId: String = "",
     val destinationLabel: String = "",
     val travelDateIso: String = "",
+    val extraDates: List<String> = emptyList(),
+    val returnDateIso: String = "",
     val serviceNumber: String = "",
     val departureTime: String = "",
+    val passengers: List<PassengerDraft> = emptyList(),
+    val contactPhone: String = "",
+    val contactEmail: String = "",
+    val railWagonTypes: List<Long> = emptyList(),
+    val allowedWagonNumbers: List<Int> = emptyList(),
+    val railBerthPref: BerthPreferenceDomain = BerthPreferenceDomain.ANY,
+    val railSameCompartment: Boolean = false,
+    val preferMiddleCompartments: Boolean = true,
+    val airCabins: List<AirCabinDomain> = emptyList(),
+    val airDirectOnly: Boolean = false,
+    val airRequireBaggage: Boolean = false,
+    val airRefundableOnly: Boolean = false,
+    val departureTimeMin: String = "",
+    val departureTimeMax: String = "",
+    val maxTotalDirham: Long? = null,
+    val preferredBank: VaultBankKind = VaultBankKind.ALTYN_ASYR,
+    val isMidnightRelease: Boolean = false,
+    val scheduledRunAtRfc3339: String? = null,
+    val pollIntervalSec: Long = 10L,
+    val midnightWindowSec: Long = 240L,
+    val paymentPolicyMode: PaymentPolicyKind = PaymentPolicyKind.RESERVE_ONLY,
+    val autoPayCardId: String = "",
+    val dryRun: Boolean = false,
+    val isClone: Boolean = false,
 )
 
 @Serializable
@@ -92,11 +120,69 @@ object PassengerRules {
         "I-DZ", "II-DZ", "I-LB", "II-LB", "I-MR", "II-MR",
     )
 
+    private val acceptedDateFormatters: List<DateTimeFormatter> = listOf(
+        DateTimeFormatter.ISO_LOCAL_DATE,
+        DateTimeFormatter.ofPattern("d.M.uuuu").withResolverStyle(ResolverStyle.STRICT),
+        DateTimeFormatter.ofPattern("dd.MM.uuuu").withResolverStyle(ResolverStyle.STRICT),
+        DateTimeFormatter.ofPattern("d/M/uuuu").withResolverStyle(ResolverStyle.STRICT),
+        DateTimeFormatter.ofPattern("dd/MM/uuuu").withResolverStyle(ResolverStyle.STRICT),
+        DateTimeFormatter.ofPattern("dd-MM-uuuu").withResolverStyle(ResolverStyle.STRICT),
+        DateTimeFormatter.ofPattern("uuuu/MM/dd").withResolverStyle(ResolverStyle.STRICT),
+    )
+
     fun parseIsoDate(raw: String): LocalDate? =
-        runCatching { LocalDate.parse(raw.trim()) }.getOrNull()
+        runCatching { LocalDate.parse(raw.trim(), DateTimeFormatter.ISO_LOCAL_DATE) }.getOrNull()
+
+    /** Parses `YYYY-MM-DD`, `DD.MM.YYYY`, `DD/MM/YYYY`, or `DD-MM-YYYY` into canonical `YYYY-MM-DD`. */
+    fun normalizeToIsoDate(raw: String): String? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return null
+        for (fmt in acceptedDateFormatters) {
+            val parsed = runCatching { LocalDate.parse(trimmed, fmt) }.getOrNull()
+            if (parsed != null) return parsed.format(DateTimeFormatter.ISO_LOCAL_DATE)
+        }
+        return null
+    }
+
+    fun formatDisplayDate(raw: String): String {
+        val iso = normalizeToIsoDate(raw) ?: return raw.trim()
+        val parsed = parseIsoDate(iso) ?: return raw.trim()
+        return parsed.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))
+    }
+
+    fun isDobValid(raw: String, referenceDate: LocalDate = LocalDate.now()): Boolean {
+        val iso = normalizeToIsoDate(raw) ?: return false
+        val dob = parseIsoDate(iso) ?: return false
+        return dob.year >= 1900 && !dob.isAfter(referenceDate)
+    }
+
+    fun isPassportExpiryValid(
+        raw: String,
+        required: Boolean = false,
+        referenceDate: LocalDate = LocalDate.now(),
+    ): Boolean {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return !required
+        val iso = normalizeToIsoDate(trimmed) ?: return false
+        val exp = parseIsoDate(iso) ?: return false
+        return !exp.isBefore(referenceDate)
+    }
+
+    fun normalizeTimeHm(raw: String): String? {
+        val trimmed = raw.trim()
+        val parts = trimmed.split(':')
+        if (parts.size != 2) return null
+        val h = parts[0].toIntOrNull() ?: return null
+        val m = parts[1].toIntOrNull() ?: return null
+        if (h !in 0..23 || m !in 0..59) return null
+        return "${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}"
+    }
+
+    fun isValidTimeHm(raw: String): Boolean = normalizeTimeHm(raw) != null
 
     fun ageYearsAt(dobIso: String, referenceDate: LocalDate = LocalDate.now()): Int? {
-        val dob = parseIsoDate(dobIso) ?: return null
+        val normalized = normalizeToIsoDate(dobIso) ?: return null
+        val dob = parseIsoDate(normalized) ?: return null
         if (dob.isAfter(referenceDate)) return null
         return Period.between(dob, referenceDate).years
     }

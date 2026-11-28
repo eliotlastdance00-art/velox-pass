@@ -2,8 +2,10 @@ package tm.veloxpass.feature.sniper
 
 import android.content.Context
 import tm.veloxpass.core.data.ExactTaskAlarmScheduler
+import tm.veloxpass.core.designsystem.errorToken
 import tm.veloxpass.core.model.AirCabinDomain
 import tm.veloxpass.core.model.AirportItem
+import tm.veloxpass.core.model.AppErrorCode
 import tm.veloxpass.core.model.AppLanguage
 import tm.veloxpass.core.model.BerthPreferenceDomain
 import tm.veloxpass.core.model.CreateSniperTaskRequest
@@ -16,6 +18,9 @@ import tm.veloxpass.core.model.SavedCardProfile
 import tm.veloxpass.core.model.StationItem
 import tm.veloxpass.core.model.TransportVertical
 import tm.veloxpass.core.model.VaultBankKind
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -39,14 +44,15 @@ data class TaskBuilderUiState(
     val extraDates: List<String> = emptyList(),
     val returnDateIso: String = "",
     val serviceFilter: String = "",
+    val prefillDepartureTime: String = "",
     val passengers: List<PassengerDraft> = listOf(PassengerDraft(id = "p1")),
     val savedPassengers: List<PassengerDraft> = emptyList(),
     val passengerGroups: List<PassengerGroupRecord> = emptyList(),
     val syncingCloudPassengers: Boolean = false,
     val contactPhone: String = "",
     val contactEmail: String = "",
-    // Railway wagon type IDs: 2=Kupe, 3=Plaskart, 4=SW, 5=VIP
-    val railWagonTypes: Set<Long> = setOf(2L, 3L),
+    // Ordered priority list — Railway wagon type IDs: 2=Kupe, 3=Plaskart, 4=SW, 5=VIP
+    val railWagonTypes: List<Long> = listOf(2L, 3L),
     val allowedWagonNumbersText: String = "",
     val railBerthPref: BerthPreferenceDomain = BerthPreferenceDomain.LOWER_PREFERRED,
     val railSameCompartment: Boolean = true,
@@ -54,7 +60,7 @@ data class TaskBuilderUiState(
     val departureTimeMin: String = "",
     val departureTimeMax: String = "",
     val maxTotalTmtText: String = "",
-    val airCabinPriority: Set<AirCabinDomain> = setOf(AirCabinDomain.ECONOMY),
+    val airCabinPriority: List<AirCabinDomain> = listOf(AirCabinDomain.ECONOMY),
     val airDirectOnly: Boolean = true,
     val airRequireBaggage: Boolean = false,
     val airRefundableOnly: Boolean = false,
@@ -72,6 +78,7 @@ data class TaskBuilderUiState(
     val showWagonMap: Boolean = false,
     val pickerTarget: String? = null,
     val saving: Boolean = false,
+    val infoMessage: String? = null,
     val errorMessage: String? = null,
 )
 
@@ -102,32 +109,116 @@ internal object TaskBuilderHelper {
         )
     }
 
-    fun validateRouteStep(st: TaskBuilderUiState): String? {
-        if (st.originId == st.destinationId) return "Origin and destination must differ"
-        if (PassengerRules.parseIsoDate(st.travelDateIso) == null) return "Valid YYYY-MM-DD travel date required"
+    fun parseTmtToDirham(raw: String): Long? {
+        val clean = raw.trim().replace(',', '.')
+        if (clean.isEmpty()) return null
+        val bd = runCatching { BigDecimal(clean) }.getOrNull() ?: return null
+        if (bd <= BigDecimal.ZERO) return null
+        return bd.multiply(BigDecimal(100)).setScale(0, RoundingMode.HALF_UP).toLong()
+    }
+
+    fun validateRouteStep(
+        st: TaskBuilderUiState,
+        today: LocalDate = LocalDate.now(ASHGABAT_ZONE),
+    ): String? {
+        if (st.originId.isBlank() || st.destinationId.isBlank()) {
+            return errorToken(AppErrorCode.ROUTE_REQUIRED)
+        }
+        if (st.originId == st.destinationId) {
+            return errorToken(AppErrorCode.ROUTE_SAME)
+        }
+        val travelIso = PassengerRules.normalizeToIsoDate(st.travelDateIso)
+            ?: return errorToken(AppErrorCode.INVALID_TRAVEL_DATE)
+        val travelDate = PassengerRules.parseIsoDate(travelIso)
+            ?: return errorToken(AppErrorCode.INVALID_TRAVEL_DATE)
+        if (travelDate.isBefore(today)) {
+            return errorToken(AppErrorCode.PAST_TRAVEL_DATE)
+        }
+        if (st.returnDateIso.isNotBlank()) {
+            val retIso = PassengerRules.normalizeToIsoDate(st.returnDateIso)
+                ?: return errorToken(AppErrorCode.INVALID_RETURN_DATE)
+            val retDate = PassengerRules.parseIsoDate(retIso)
+                ?: return errorToken(AppErrorCode.INVALID_RETURN_DATE)
+            if (retDate.isBefore(travelDate)) {
+                return errorToken(AppErrorCode.INVALID_RETURN_DATE)
+            }
+        }
         return null
     }
 
     fun validatePassengersStep(
         st: TaskBuilderUiState,
         phoneValid: Boolean,
+        today: LocalDate = LocalDate.now(ASHGABAT_ZONE),
     ): String? {
-        val invalidPassenger = st.passengers.any {
-            it.name.isBlank() || it.surname.isBlank() ||
-                PassengerRules.parseIsoDate(it.dobIso) == null || it.identityNumber.isBlank()
+        if (st.passengers.isEmpty()) {
+            return errorToken(AppErrorCode.PASSENGER_REQUIRED)
         }
-        if (invalidPassenger) return "Complete all required passenger fields"
-        if (!phoneValid) return "Valid +993 contact phone required"
+        for (p in st.passengers) {
+            val needsPrefix = p.identityType != "birth_certificate"
+            if (p.name.isBlank() || p.surname.isBlank() || p.identityNumber.isBlank() ||
+                (needsPrefix && p.identityPrefix.isBlank())
+            ) {
+                return errorToken(AppErrorCode.PASSENGER_INCOMPLETE)
+            }
+            if (!PassengerRules.isDobValid(p.dobIso, today)) {
+                return errorToken(AppErrorCode.PASSENGER_INVALID_DOB)
+            }
+            if (st.mode == TransportVertical.AIR && p.passportExpiryIso.isNotBlank() &&
+                !PassengerRules.isPassportExpiryValid(p.passportExpiryIso, required = false, referenceDate = today)
+            ) {
+                return errorToken(AppErrorCode.PASSENGER_INVALID_PASSPORT_EXPIRY)
+            }
+        }
+        if (!phoneValid) {
+            return errorToken(AppErrorCode.CONTACT_PHONE_INVALID)
+        }
+        return null
+    }
+
+    fun validateTriggerAndCriteriaStep(
+        st: TaskBuilderUiState,
+        nowInstant: Instant = Instant.now(),
+    ): String? {
+        val minT = st.departureTimeMin.trim()
+        val maxT = st.departureTimeMax.trim()
+        val normMin = if (minT.isEmpty()) null else (PassengerRules.normalizeTimeHm(minT) ?: return errorToken(AppErrorCode.INVALID_TIME_RANGE))
+        val normMax = if (maxT.isEmpty()) null else (PassengerRules.normalizeTimeHm(maxT) ?: return errorToken(AppErrorCode.INVALID_TIME_RANGE))
+        if (normMin != null && normMax != null && normMin > normMax) {
+            return errorToken(AppErrorCode.INVALID_TIME_RANGE)
+        }
+        if (st.maxTotalTmtText.isNotBlank() && parseTmtToDirham(st.maxTotalTmtText) == null) {
+            return errorToken(AppErrorCode.BUDGET_INVALID)
+        }
+        if (st.triggerChoice == TriggerChoice.SCHEDULED_AT) {
+            val rfc = buildScheduledRfc3339(st) ?: return errorToken(AppErrorCode.INVALID_SCHEDULED_TIME)
+            val targetInstant = runCatching { Instant.parse(rfc) }.getOrNull()
+                ?: return errorToken(AppErrorCode.INVALID_SCHEDULED_TIME)
+            if (!targetInstant.isAfter(nowInstant.minusSeconds(30L))) {
+                return errorToken(AppErrorCode.PAST_SCHEDULED_TIME)
+            }
+        }
+        if (st.paymentChoice == PaymentPolicyKind.AUTO_PAY && st.selectedCardId.isBlank()) {
+            return errorToken(AppErrorCode.AUTOPAY_CARD_REQUIRED)
+        }
         return null
     }
 
     fun buildScheduledRfc3339(st: TaskBuilderUiState): String? {
         if (st.triggerChoice != TriggerChoice.SCHEDULED_AT) return null
-        val d = PassengerRules.parseIsoDate(st.scheduledDateIso) ?: return null
-        val parts = st.scheduledTimeHm.trim().split(":")
-        val h = parts.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: return null
-        val m = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: 0
+        val iso = PassengerRules.normalizeToIsoDate(st.scheduledDateIso) ?: return null
+        val d = PassengerRules.parseIsoDate(iso) ?: return null
+        val hm = PassengerRules.normalizeTimeHm(st.scheduledTimeHm) ?: return null
+        val parts = hm.split(':')
+        val h = parts[0].toInt()
+        val m = parts[1].toInt()
         return ZonedDateTime.of(d, LocalTime.of(h, m), ASHGABAT_ZONE).toInstant().toString()
+    }
+
+    fun normalizedTravelDates(st: TaskBuilderUiState): List<String> {
+        val primary = PassengerRules.normalizeToIsoDate(st.travelDateIso) ?: st.travelDateIso.trim()
+        val extras = st.extraDates.mapNotNull { PassengerRules.normalizeToIsoDate(it) }
+        return (listOf(primary) + extras).filter { it.isNotBlank() }.distinct().take(7)
     }
 
     fun buildRequest(
@@ -138,9 +229,23 @@ internal object TaskBuilderHelper {
         val services = st.serviceFilter.split(",", " ").map { it.trim() }.filter { it.isNotEmpty() }
         val allowedWagons = st.allowedWagonNumbersText.split(",", " ")
             .mapNotNull { it.trim().toIntOrNull() }
-        val maxDirham = st.maxTotalTmtText.toLongOrNull()?.takeIf { it > 0L }?.let { it * 100L }
+        val maxDirham = parseTmtToDirham(st.maxTotalTmtText)
         val selectedCard = st.savedCards.firstOrNull { it.id == st.selectedCardId }
-        val dates = (listOf(st.travelDateIso.trim()) + st.extraDates).distinct().take(7)
+        val dates = normalizedTravelDates(st)
+        val normalizedReturn = PassengerRules.normalizeToIsoDate(st.returnDateIso)
+        val normalizedPassengers = st.passengers.map { p ->
+            val normDob = PassengerRules.normalizeToIsoDate(p.dobIso) ?: p.dobIso.trim()
+            val normExp = PassengerRules.normalizeToIsoDate(p.passportExpiryIso).orEmpty()
+            val prefix = if (p.identityType == "birth_certificate") "" else p.identityPrefix.trim()
+            p.copy(
+                name = p.name.trim(),
+                surname = p.surname.trim(),
+                dobIso = normDob,
+                identityPrefix = prefix,
+                identityNumber = p.identityNumber.trim(),
+                passportExpiryIso = normExp,
+            )
+        }
 
         return CreateSniperTaskRequest(
             name = "${if (st.mode == TransportVertical.RAIL) "Rail" else "Air"} · ${st.originLabel} → ${st.destinationLabel}",
@@ -148,27 +253,27 @@ internal object TaskBuilderHelper {
             originId = st.originId,
             destinationId = st.destinationId,
             travelDates = dates,
-            returnDateIso = st.returnDateIso.trim().takeIf { PassengerRules.parseIsoDate(it) != null },
-            passengers = st.passengers,
+            returnDateIso = normalizedReturn,
+            passengers = normalizedPassengers,
             contactPhoneDigits = normalizedPhone,
             contactEmail = st.contactEmail.trim(),
             allowedServiceNumbers = services,
-            railWagonTypes = st.railWagonTypes.toList(),
+            railWagonTypes = st.railWagonTypes,
             allowedWagonNumbers = allowedWagons,
             railBerthPref = st.railBerthPref,
             railSameCompartment = st.railSameCompartment,
             preferMiddleCompartments = st.preferMiddleCompartments,
-            departureTimeMin = st.departureTimeMin.trim().takeIf { it.contains(":") },
-            departureTimeMax = st.departureTimeMax.trim().takeIf { it.contains(":") },
+            departureTimeMin = PassengerRules.normalizeTimeHm(st.departureTimeMin),
+            departureTimeMax = PassengerRules.normalizeTimeHm(st.departureTimeMax),
             maxTotalDirham = maxDirham,
-            airCabins = st.airCabinPriority.toList(),
+            airCabins = st.airCabinPriority,
             airDirectOnly = st.airDirectOnly,
             airRequireBaggage = st.airRequireBaggage,
             airRefundableOnly = st.airRefundableOnly,
             preferredBank = selectedCard?.bank ?: st.bank,
             isMidnightRelease = st.triggerChoice == TriggerChoice.MIDNIGHT_RELEASE,
             scheduledRunAtRfc3339 = scheduledRfc,
-            pollIntervalSec = st.pollIntervalSec,
+            pollIntervalSec = st.pollIntervalSec.coerceIn(3L, 300L),
             midnightWindowSec = st.midnightWindowSec,
             paymentPolicyMode = st.paymentChoice,
             autoPayCardId = st.selectedCardId,
@@ -183,19 +288,23 @@ internal object TaskBuilderHelper {
         st: TaskBuilderUiState,
         scheduledRfc: String?,
     ) {
+        val travelDates = normalizedTravelDates(st)
         when (st.triggerChoice) {
             TriggerChoice.MIDNIGHT_RELEASE -> {
-                alarmScheduler.computeMidnightReleaseEpochMs(st.mode, st.travelDateIso, st.midnightWindowSec)
-                    ?.let { wakeupMs ->
-                        alarmScheduler.scheduleExactWakeup(
-                            taskId = taskId,
-                            triggerAtMs = wakeupMs,
-                            receiverClass = SniperTaskAlarmReceiver::class.java,
-                            action = SniperTaskAlarmReceiver.ACTION_MIDNIGHT_WAKEUP,
-                            extraTaskIdKey = SniperForegroundService.EXTRA_TASK_ID,
-                        )
-                    }
-                alarmScheduler.computePreMidnightTimeEpochMs(st.mode, st.travelDateIso, 23, 30)
+                alarmScheduler.computeMidnightReleaseEpochMs(
+                    mode = st.mode,
+                    travelDates = travelDates,
+                    prewarmLeadSeconds = ExactTaskAlarmScheduler.PREWARM_LEAD_SECONDS,
+                )?.let { wakeupMs ->
+                    alarmScheduler.scheduleExactWakeup(
+                        taskId = taskId,
+                        triggerAtMs = wakeupMs,
+                        receiverClass = SniperTaskAlarmReceiver::class.java,
+                        action = SniperTaskAlarmReceiver.ACTION_MIDNIGHT_WAKEUP,
+                        extraTaskIdKey = SniperForegroundService.EXTRA_TASK_ID,
+                    )
+                }
+                alarmScheduler.computePreMidnightTimeEpochMs(st.mode, travelDates, 23, 30)
                     ?.let { healthMs ->
                         alarmScheduler.scheduleExactWakeup(
                             taskId = taskId,

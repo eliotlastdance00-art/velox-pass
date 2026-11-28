@@ -12,7 +12,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import tm.veloxpass.core.data.VeloxRepository
 import tm.veloxpass.core.data.classifyFfiError
+import tm.veloxpass.core.designsystem.errorToken
 import tm.veloxpass.core.model.AcsChallengeDomain
+import tm.veloxpass.core.model.AppErrorCode
 import tm.veloxpass.core.model.BookingHoldDomain
 import tm.veloxpass.core.model.PaymentOutcomeDomain
 import tm.veloxpass.core.model.SavedCardProfile
@@ -102,12 +104,12 @@ class CheckoutViewModel @Inject constructor(
         val hold = st.hold ?: return
         val card = st.cards.firstOrNull { it.id == st.selectedCardId }
         if (card == null) {
-            _uiState.update { it.copy(errorMessage = "Select a bank card in Vault") }
+            _uiState.update { it.copy(errorMessage = errorToken(AppErrorCode.CARD_NOT_SELECTED)) }
             return
         }
         val finalCard = card.copy(cvc = st.cvcOverride.ifBlank { card.cvc })
         if (finalCard.cvc.length < 3) {
-            _uiState.update { it.copy(errorMessage = "Enter 3-digit CVC") }
+            _uiState.update { it.copy(errorMessage = errorToken(AppErrorCode.CVC_REQUIRED)) }
             return
         }
         viewModelScope.launch {
@@ -124,7 +126,7 @@ class CheckoutViewModel @Inject constructor(
         val st = _uiState.value
         val challenge = st.acsChallenge ?: return
         if (st.otpCode.length < 4) {
-            _uiState.update { it.copy(errorMessage = "Enter SMS OTP code") }
+            _uiState.update { it.copy(errorMessage = errorToken(AppErrorCode.OTP_CODE_REQUIRED)) }
             return
         }
         viewModelScope.launch {

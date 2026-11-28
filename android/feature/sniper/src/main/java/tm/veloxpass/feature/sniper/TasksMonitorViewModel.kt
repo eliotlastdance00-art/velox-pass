@@ -51,6 +51,14 @@ class TasksMonitorViewModel @Inject constructor(
         repo.allStations().associate { it.id.toString() to it.localizedTitle(lang) }
     }
 
+    private val airportNames: Map<String, String> by lazy {
+        val lang = repo.language.value
+        repo.allAirports().associate { it.code to it.localizedLabel(lang) }
+    }
+
+    private fun resolveLocationLabel(mode: TransportVertical, id: String): String =
+        if (mode == TransportVertical.RAIL) stationNames[id] ?: id else airportNames[id] ?: id
+
     init {
         refresh()
         viewModelScope.launch {
@@ -161,8 +169,8 @@ class TasksMonitorViewModel @Inject constructor(
         OtpCaptureBus.submitManualOtpForTask(taskId, code)
 
     fun buildClonePrefill(task: SniperTaskDomain): SchedulePrefill {
-        val oLbl = if (task.mode == TransportVertical.RAIL) stationNames[task.originId] ?: task.originId else task.originId
-        val dLbl = if (task.mode == TransportVertical.RAIL) stationNames[task.destinationId] ?: task.destinationId else task.destinationId
+        val oLbl = resolveLocationLabel(task.mode, task.originId)
+        val dLbl = resolveLocationLabel(task.mode, task.destinationId)
         return SchedulePrefill(
             mode = task.mode,
             originId = task.originId,
@@ -170,13 +178,39 @@ class TasksMonitorViewModel @Inject constructor(
             destinationId = task.destinationId,
             destinationLabel = dLbl,
             travelDateIso = task.travelDates.firstOrNull().orEmpty(),
-            serviceNumber = task.allowedServiceNumbers.joinToString(","),
+            extraDates = task.travelDates.drop(1),
+            returnDateIso = task.returnDateIso.orEmpty(),
+            serviceNumber = task.allowedServiceNumbers.joinToString(", "),
+            passengers = task.passengers,
+            contactPhone = task.contactPhoneDigits,
+            contactEmail = task.contactEmail,
+            railWagonTypes = task.railWagonTypes,
+            allowedWagonNumbers = task.allowedWagonNumbers,
+            railBerthPref = task.railBerthPref,
+            railSameCompartment = task.railSameCompartment,
+            preferMiddleCompartments = task.preferMiddleCompartments,
+            airCabins = task.airCabins,
+            airDirectOnly = task.airDirectOnly,
+            airRequireBaggage = task.airRequireBaggage,
+            airRefundableOnly = task.airRefundableOnly,
+            departureTimeMin = task.departureTimeMin.orEmpty(),
+            departureTimeMax = task.departureTimeMax.orEmpty(),
+            maxTotalDirham = task.maxTotalDirham,
+            preferredBank = task.preferredBank,
+            isMidnightRelease = task.isMidnightRelease,
+            scheduledRunAtRfc3339 = task.scheduledRunAtRfc3339,
+            pollIntervalSec = task.pollIntervalSec,
+            midnightWindowSec = task.midnightWindowSec,
+            paymentPolicyMode = task.paymentPolicyMode,
+            autoPayCardId = task.autoPayCardId,
+            dryRun = task.dryRun,
+            isClone = true,
         )
     }
 
     fun buildReturnPrefill(task: SniperTaskDomain): SchedulePrefill {
-        val oLbl = if (task.mode == TransportVertical.RAIL) stationNames[task.destinationId] ?: task.destinationId else task.destinationId
-        val dLbl = if (task.mode == TransportVertical.RAIL) stationNames[task.originId] ?: task.originId else task.originId
+        val oLbl = resolveLocationLabel(task.mode, task.destinationId)
+        val dLbl = resolveLocationLabel(task.mode, task.originId)
         val nextDay = task.travelDates.firstOrNull()
             ?.let { runCatching { LocalDate.parse(it).plusDays(1).toString() }.getOrNull() }
             ?: LocalDate.now().plusDays(2).toString()
@@ -187,7 +221,20 @@ class TasksMonitorViewModel @Inject constructor(
             destinationId = task.originId,
             destinationLabel = dLbl,
             travelDateIso = nextDay,
-            serviceNumber = "",
+            passengers = task.passengers,
+            contactPhone = task.contactPhoneDigits,
+            contactEmail = task.contactEmail,
+            railWagonTypes = task.railWagonTypes,
+            railBerthPref = task.railBerthPref,
+            railSameCompartment = task.railSameCompartment,
+            preferMiddleCompartments = task.preferMiddleCompartments,
+            airCabins = task.airCabins,
+            airDirectOnly = task.airDirectOnly,
+            airRequireBaggage = task.airRequireBaggage,
+            airRefundableOnly = task.airRefundableOnly,
+            preferredBank = task.preferredBank,
+            paymentPolicyMode = task.paymentPolicyMode,
+            autoPayCardId = task.autoPayCardId,
         )
     }
 }

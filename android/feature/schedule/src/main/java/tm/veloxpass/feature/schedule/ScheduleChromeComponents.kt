@@ -28,38 +28,6 @@ import tm.veloxpass.core.model.TransportVertical
 import java.time.LocalDate
 
 @Composable
-internal fun SitePingBadge(
-    latencyMs: Long?,
-    checking: Boolean,
-    onClick: () -> Unit,
-) {
-    val accent = when {
-        checking -> CyberPalette.Cyan
-        latencyMs != null -> CyberPalette.Emerald
-        else -> CyberPalette.Coral
-    }
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = accent.copy(alpha = 0.14f),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.5f)),
-        modifier = Modifier.clickable(onClick = onClick),
-    ) {
-        Text(
-            text = when {
-                checking -> "..."
-                latencyMs != null -> "${latencyMs}ms"
-                else -> "OFF"
-            },
-            color = accent,
-            fontFamily = FontFamily.Monospace,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 11.dp),
-        )
-    }
-}
-
-@Composable
 internal fun LocationChipButton(
     title: String,
     value: String,

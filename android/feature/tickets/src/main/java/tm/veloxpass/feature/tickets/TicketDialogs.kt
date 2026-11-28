@@ -91,7 +91,7 @@ internal fun TicketPdfViewerDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.sniper_cancel), color = CyberPalette.TextSecondary)
+                Text(stringResource(R.string.btn_close), color = CyberPalette.TextSecondary)
             }
         },
     )
@@ -151,7 +151,7 @@ internal fun TicketQrDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.sniper_cancel), color = CyberPalette.Cyan)
+                Text(stringResource(R.string.btn_close), color = CyberPalette.Cyan)
             }
         },
     )

@@ -12,9 +12,12 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import tm.veloxpass.core.data.VeloxRepository
 import tm.veloxpass.core.data.classifyFfiError
+import tm.veloxpass.core.designsystem.errorToken
 import tm.veloxpass.core.model.AlarmSoundPreset
+import tm.veloxpass.core.model.AppErrorCode
 import tm.veloxpass.core.model.LicenseUiState
 import tm.veloxpass.core.model.PassengerDraft
+import tm.veloxpass.core.model.PassengerRules
 import tm.veloxpass.core.model.SavedCardProfile
 import tm.veloxpass.core.model.VaultBankKind
 import tm.veloxpass.core.security.PermissionStatusHelper
@@ -137,7 +140,14 @@ class VaultViewModel @Inject constructor(
     ): Boolean {
         val cleanPan = pan.filter(Char::isDigit)
         if (!repo.isValidLuhn(cleanPan)) {
-            _uiState.update { it.copy(errorMessage = "Invalid card number (Luhn check failed)") }
+            _uiState.update { it.copy(errorMessage = errorToken(AppErrorCode.CARD_LUHN_INVALID)) }
+            return false
+        }
+        val m = month.trim().toIntOrNull()
+        val yDigits = year.filter(Char::isDigit)
+        val cvcDigits = cvc.filter(Char::isDigit)
+        if (m == null || m !in 1..12 || (yDigits.length != 2 && yDigits.length != 4) || cardholder.isBlank() || cvcDigits.length < 3) {
+            _uiState.update { it.copy(errorMessage = errorToken(AppErrorCode.CARD_FIELDS_REQUIRED)) }
             return false
         }
         val profile = SavedCardProfile(
@@ -145,10 +155,10 @@ class VaultViewModel @Inject constructor(
             label = label.ifBlank { bank.name },
             bank = bank,
             pan = cleanPan,
-            month = month.padStart(2, '0'),
-            year = year,
+            month = m.toString().padStart(2, '0'),
+            year = yDigits,
             cardholder = cardholder.trim().uppercase(),
-            cvc = cvc.filter(Char::isDigit),
+            cvc = cvcDigits,
         )
         vault.upsertCard(profile)
         _uiState.update { it.copy(cards = vault.getCards(), errorMessage = null) }
@@ -193,24 +203,41 @@ class VaultViewModel @Inject constructor(
         prefix: String,
         number: String,
         passportExpiryIso: String,
-    ) {
-        if (name.isBlank() || surname.isBlank() || dobIso.isBlank() || number.isBlank()) {
-            _uiState.update { it.copy(errorMessage = "Fill all passenger fields") }
-            return
+    ): Boolean {
+        val cleanPrefix = if (identityType == "birth_certificate") "" else prefix.trim()
+        if (name.isBlank() || surname.isBlank() || dobIso.isBlank() || number.isBlank() ||
+            (identityType != "birth_certificate" && cleanPrefix.isBlank())
+        ) {
+            _uiState.update { it.copy(errorMessage = errorToken(AppErrorCode.PASSENGER_INCOMPLETE)) }
+            return false
+        }
+        val normalizedDob = PassengerRules.normalizeToIsoDate(dobIso)
+        if (normalizedDob == null || !PassengerRules.isDobValid(normalizedDob)) {
+            _uiState.update { it.copy(errorMessage = errorToken(AppErrorCode.PASSENGER_INVALID_DOB)) }
+            return false
+        }
+        val normalizedExpiry = if (passportExpiryIso.isBlank()) {
+            ""
+        } else {
+            PassengerRules.normalizeToIsoDate(passportExpiryIso) ?: run {
+                _uiState.update { it.copy(errorMessage = errorToken(AppErrorCode.PASSENGER_INVALID_PASSPORT_EXPIRY)) }
+                return false
+            }
         }
         val draft = PassengerDraft(
             id = UUID.randomUUID().toString(),
             name = name.trim(),
             surname = surname.trim(),
-            dobIso = dobIso.trim(),
+            dobIso = normalizedDob,
             gender = gender,
             identityType = identityType,
-            identityPrefix = prefix.trim().ifBlank { "I-AS" },
+            identityPrefix = if (identityType == "birth_certificate") "" else cleanPrefix,
             identityNumber = number.trim(),
-            passportExpiryIso = passportExpiryIso.trim(),
+            passportExpiryIso = normalizedExpiry,
         )
         vault.upsertPassenger(draft)
         _uiState.update { it.copy(passengers = vault.getSavedPassengers(), errorMessage = null) }
+        return true
     }
 
     fun deletePassenger(id: String) {

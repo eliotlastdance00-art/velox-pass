@@ -27,6 +27,7 @@ import androidx.navigation.navArgument
 import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.HudLabels
 import tm.veloxpass.core.designsystem.LocalGhostCloak
+import tm.veloxpass.core.designsystem.R as DesignR
 import tm.veloxpass.core.designsystem.SecureScreenEffect
 import tm.veloxpass.core.designsystem.StealthCommandHudDrawer
 import tm.veloxpass.core.designsystem.VeloxBrandHeader
@@ -116,7 +117,20 @@ fun VeloxRootScreen(vm: MainViewModel) {
         seatsLeftLabel = stringResource(R.string.seats_left),
     )
 
-    val hudLabels = HudLabels()
+    val hudLabels = HudLabels(
+        statusGhost = stringResource(DesignR.string.hud_ghost_cloak),
+        statusGatePrefix = stringResource(DesignR.string.hud_rate_gate),
+        statusArmedSuffix = stringResource(DesignR.string.hud_armed),
+        statusIdle = stringResource(DesignR.string.hud_standby),
+        metricTasks = stringResource(DesignR.string.hud_tasks),
+        metricGate = stringResource(DesignR.string.hud_rate_gate),
+        metricMidnight = stringResource(DesignR.string.sniper_trigger_midnight_short),
+        gateClear = stringResource(DesignR.string.hud_clear),
+        panicStop = stringResource(DesignR.string.hud_panic_stop),
+        ghostCloak = stringResource(DesignR.string.hud_ghost),
+        ghostUnmask = stringResource(DesignR.string.hud_unmask),
+        testSiren = stringResource(DesignR.string.hud_test_siren),
+    )
 
     CompositionLocalProvider(LocalGhostCloak provides ghostCloak) {
         SecureScreenEffect()

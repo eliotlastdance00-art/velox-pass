@@ -327,15 +327,17 @@ fun StartupFailureScreen(
     ) {
         CyberCard(borderColor = CyberPalette.Coral.copy(alpha = 0.7f)) {
             Text(
-                text = "Engine Startup Failed",
+                text = stringResource(R.string.auth_engine_init_failed),
                 color = CyberPalette.Coral,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                text = errorDetail,
+                text = tm.veloxpass.core.designsystem.formatErrorBannerText(
+                    androidx.compose.ui.platform.LocalContext.current,
+                    errorDetail,
+                ),
                 color = CyberPalette.TextSecondary,
-                fontFamily = FontFamily.Monospace,
                 style = MaterialTheme.typography.bodySmall,
             )
             Spacer(Modifier.height(4.dp))

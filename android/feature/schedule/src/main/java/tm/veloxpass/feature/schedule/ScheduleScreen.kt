@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -48,8 +49,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import tm.veloxpass.core.designsystem.CyberCard
 import tm.veloxpass.core.designsystem.CyberIcons
 import tm.veloxpass.core.designsystem.CyberPalette
+import tm.veloxpass.core.designsystem.FutureOrTodaySelectableDates
 import tm.veloxpass.core.designsystem.LocationPickerDialog
 import tm.veloxpass.core.designsystem.OfflineErrorCard
+import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.designsystem.TransportModeSwitcher
 import tm.veloxpass.core.designsystem.classifyUiMessage
 import tm.veloxpass.core.designsystem.formatDisplayDateWithWeekday
@@ -102,7 +105,10 @@ fun ScheduleScreen(
         val initialMs = runCatching {
             LocalDate.parse(state.travelDateIso).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
         }.getOrNull()
-        val pickerState = rememberDatePickerState(initialSelectedDateMillis = initialMs)
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = initialMs,
+            selectableDates = FutureOrTodaySelectableDates,
+        )
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
@@ -115,7 +121,7 @@ fun ScheduleScreen(
                         showDatePicker = false
                     },
                 ) {
-                    Text("OK", color = CyberPalette.Cyan)
+                    Text(stringResource(R.string.btn_ok), color = CyberPalette.Cyan)
                 }
             },
             dismissButton = {
@@ -134,24 +140,13 @@ fun ScheduleScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Row(
+            TransportModeSwitcher(
+                selected = state.mode,
+                railLabel = strings.railLabel,
+                airLabel = strings.airLabel,
+                onSelect = viewModel::selectMode,
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TransportModeSwitcher(
-                    selected = state.mode,
-                    railLabel = strings.railLabel,
-                    airLabel = strings.airLabel,
-                    onSelect = viewModel::selectMode,
-                    modifier = Modifier.weight(1f),
-                )
-                SitePingBadge(
-                    latencyMs = state.siteLatencyMs,
-                    checking = state.sitePingChecking,
-                    onClick = viewModel::pingSite,
-                )
-            }
+            )
         }
 
         item {
@@ -324,7 +319,7 @@ fun ScheduleScreen(
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Text(
-                                    text = "No trains yet · ${strings.snipeBtn}",
+                                    text = stringResource(R.string.schedule_no_trains_snipe, strings.snipeBtn),
                                     color = CyberPalette.Obsidian,
                                     fontWeight = FontWeight.Bold,
                                 )

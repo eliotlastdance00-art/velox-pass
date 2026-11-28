@@ -31,12 +31,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import tm.veloxpass.core.designsystem.CyberPalette
+import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.model.WagonLayoutDomain
 
 private val WAGON_LAYOUT_CODES = listOf(
@@ -59,12 +60,12 @@ fun WagonSeatMapDialog(
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = "Wagon Seat Map",
+                    text = stringResource(R.string.sniper_wagon_map_title),
                     color = CyberPalette.TextPrimary,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = "Odd = Lower berth (cyan) · Even = Upper berth (slate)",
+                    text = stringResource(R.string.sniper_wagon_map_legend),
                     color = CyberPalette.TextSecondary,
                     style = MaterialTheme.typography.bodySmall,
                 )
@@ -82,11 +83,11 @@ fun WagonSeatMapDialog(
                     }
                 }
                 if (layout == null || layout.seats.isEmpty()) {
-                    Text("Layout unavailable", color = CyberPalette.Coral)
+                    Text(stringResource(R.string.sniper_wagon_map_unavailable), color = CyberPalette.Coral)
                 } else {
                     WagonLayoutCanvas(layout = layout)
                     Text(
-                        text = "${layout.code} · ${layout.seats.size} seats",
+                        text = "${layout.code} · ${stringResource(R.string.sniper_wagon_seats_fmt, layout.seats.size)}",
                         color = CyberPalette.Cyan,
                         fontFamily = FontFamily.Monospace,
                         style = MaterialTheme.typography.labelSmall,

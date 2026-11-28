@@ -106,7 +106,7 @@ internal fun RailAuthFields(
                 }
                 Button(
                     onClick = vm::verifyRailOtp,
-                    enabled = !state.busy && state.railOtp.length == 6,
+                    enabled = !state.busy && state.railOtp.length >= 4,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = CyberPalette.Emerald,
                         contentColor = CyberPalette.Obsidian,

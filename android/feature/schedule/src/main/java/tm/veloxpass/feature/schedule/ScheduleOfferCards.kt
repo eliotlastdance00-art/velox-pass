@@ -25,12 +25,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import tm.veloxpass.core.designsystem.CyberCard
 import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.CyberStatusChip
+import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.designsystem.formatShortDate
 import tm.veloxpass.core.model.RailLiveTripAvailabilityDomain
 import tm.veloxpass.core.model.ScheduleEntryDomain
@@ -77,7 +79,7 @@ fun RailLiveTripCard(
                 CyberStatusChip(label = "${minPrice.toInt()} TMT+", color = CyberPalette.Emerald)
             } else {
                 CyberStatusChip(
-                    label = if (soldOut) "SOLD OUT" else "$totalSeats $seatsLeftLabel",
+                    label = if (soldOut) stringResource(R.string.schedule_sold_out) else "$totalSeats $seatsLeftLabel",
                     color = if (soldOut) CyberPalette.Coral else CyberPalette.Amber,
                 )
             }
@@ -124,7 +126,7 @@ fun RailLiveTripCard(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    text = "Sold Out · $snipeLabel",
+                    text = stringResource(R.string.schedule_sold_out_snipe, snipeLabel),
                     color = CyberPalette.Obsidian,
                     fontWeight = FontWeight.Bold,
                 )
@@ -164,7 +166,7 @@ fun FiveDaySeatRadarStrip(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "5-Day Seat Radar",
+                text = stringResource(R.string.schedule_radar_title),
                 color = CyberPalette.TextPrimary,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
@@ -174,7 +176,12 @@ fun FiveDaySeatRadarStrip(
                     CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = CyberPalette.Cyan)
                     Spacer(Modifier.width(6.dp))
                 }
-                Text(if (scanning) "Scanning..." else "Scan 5 Days", color = CyberPalette.Cyan)
+                Text(
+                    text = stringResource(
+                        if (scanning) R.string.schedule_radar_scanning else R.string.schedule_radar_scan_btn,
+                    ),
+                    color = CyberPalette.Cyan,
+                )
             }
         }
         if (days.isNotEmpty()) {
@@ -206,10 +213,9 @@ fun FiveDaySeatRadarStrip(
                             )
                             Text(
                                 text = when {
-                                    day.loading -> "..."
-                                    day.failed -> "ERR"
-                                    (day.totalSeats ?: 0) > 0 -> "${day.totalSeats} seats"
-                                    else -> "0 seats"
+                                    day.loading -> "…"
+                                    day.failed -> stringResource(R.string.schedule_radar_err)
+                                    else -> stringResource(R.string.schedule_seats_count_fmt, day.totalSeats ?: 0)
                                 },
                                 color = accent,
                                 style = MaterialTheme.typography.labelSmall,

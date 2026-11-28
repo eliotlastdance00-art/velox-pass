@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import tm.veloxpass.core.model.AppErrorCode
 
 enum class UiErrorKind {
     OFFLINE,
@@ -47,6 +48,82 @@ data class UiErrorInfo(
     val title: String,
     val description: String,
 )
+
+fun errorToken(code: AppErrorCode, arg: String? = null): String =
+    if (arg.isNullOrBlank()) "@err:${code.name}" else "@err:${code.name}:$arg"
+
+fun resolveAppErrorCode(context: Context, code: AppErrorCode, arg: String? = null): String = when (code) {
+    AppErrorCode.OFFLINE -> context.getString(R.string.err_offline_desc)
+    AppErrorCode.RATE_LIMITED -> {
+        val sec = arg?.toLongOrNull()
+        if (sec != null && sec > 0L) {
+            context.getString(R.string.err_rate_limit_wait_fmt, sec)
+        } else {
+            context.getString(R.string.err_rate_limit_desc)
+        }
+    }
+    AppErrorCode.SESSION_EXPIRED -> context.getString(R.string.err_auth_desc)
+    AppErrorCode.USER_NOT_FOUND -> context.getString(R.string.err_user_not_found)
+    AppErrorCode.SERVICE_UNAVAILABLE -> context.getString(R.string.err_service_desc)
+    AppErrorCode.INTERNAL_ERROR -> context.getString(R.string.err_internal)
+    AppErrorCode.BAD_PHONE -> context.getString(R.string.err_bad_phone)
+    AppErrorCode.BAD_OPERATOR_CODE -> context.getString(R.string.err_bad_operator)
+    AppErrorCode.WRONG_OTP -> context.getString(R.string.err_wrong_otp)
+    AppErrorCode.OTP_REQUIRED -> context.getString(R.string.err_otp_required)
+    AppErrorCode.PASSWORD_REQUIRED -> context.getString(R.string.err_password_required)
+    AppErrorCode.CAPTCHA_REQUIRED -> context.getString(R.string.err_captcha_required)
+    AppErrorCode.INVALID_CAPTCHA -> context.getString(R.string.err_invalid_captcha)
+    AppErrorCode.ROUTE_SAME -> context.getString(R.string.err_route_same)
+    AppErrorCode.ROUTE_REQUIRED -> context.getString(R.string.err_route_required)
+    AppErrorCode.INVALID_TRAVEL_DATE -> context.getString(R.string.err_invalid_travel_date)
+    AppErrorCode.PAST_TRAVEL_DATE -> context.getString(R.string.err_past_travel_date)
+    AppErrorCode.INVALID_RETURN_DATE -> context.getString(R.string.err_invalid_return_date)
+    AppErrorCode.PASSENGER_REQUIRED -> context.getString(R.string.err_passenger_required)
+    AppErrorCode.PASSENGER_INCOMPLETE -> context.getString(R.string.err_passenger_incomplete)
+    AppErrorCode.PASSENGER_INVALID_DOB -> context.getString(R.string.err_passenger_invalid_dob)
+    AppErrorCode.PASSENGER_INVALID_PASSPORT_EXPIRY ->
+        context.getString(R.string.err_passenger_invalid_passport_expiry)
+    AppErrorCode.CONTACT_PHONE_INVALID -> context.getString(R.string.err_contact_phone_invalid)
+    AppErrorCode.INVALID_TIME_RANGE -> context.getString(R.string.err_invalid_time_range)
+    AppErrorCode.INVALID_SCHEDULED_TIME -> context.getString(R.string.err_invalid_scheduled_time)
+    AppErrorCode.PAST_SCHEDULED_TIME -> context.getString(R.string.err_past_scheduled_time)
+    AppErrorCode.AUTOPAY_CARD_REQUIRED -> context.getString(R.string.err_autopay_card_required)
+    AppErrorCode.BUDGET_INVALID -> context.getString(R.string.err_budget_invalid)
+    AppErrorCode.INVENTORY_TAKEN -> context.getString(R.string.err_inventory_taken)
+    AppErrorCode.INVENTORY_MISMATCH -> context.getString(R.string.err_inventory_mismatch)
+    AppErrorCode.TRIP_DEPARTED -> context.getString(R.string.err_trip_departed)
+    AppErrorCode.PRICE_LIMIT_EXCEEDED -> context.getString(R.string.err_price_limit_exceeded)
+    AppErrorCode.CARD_LUHN_INVALID -> context.getString(R.string.err_card_luhn_invalid)
+    AppErrorCode.CARD_FIELDS_REQUIRED -> context.getString(R.string.err_card_fields_required)
+    AppErrorCode.CARD_NOT_SELECTED -> context.getString(R.string.err_card_not_selected)
+    AppErrorCode.CVC_REQUIRED -> context.getString(R.string.err_cvc_required)
+    AppErrorCode.OTP_CODE_REQUIRED -> context.getString(R.string.err_otp_code_required)
+    AppErrorCode.INSUFFICIENT_FUNDS -> context.getString(R.string.err_insufficient_funds)
+    AppErrorCode.CARD_EXPIRED -> context.getString(R.string.err_card_expired)
+    AppErrorCode.INVALID_CARD -> context.getString(R.string.err_invalid_card)
+    AppErrorCode.CARD_DECLINED -> context.getString(R.string.err_card_declined)
+    AppErrorCode.PAYMENT_EXPIRED -> context.getString(R.string.err_payment_expired)
+    AppErrorCode.ORDER_ALREADY_PAID -> context.getString(R.string.err_order_already_paid)
+    AppErrorCode.OTP_ATTEMPTS_EXCEEDED -> context.getString(R.string.err_otp_attempts_exceeded)
+    AppErrorCode.PAYMENT_FAILED -> context.getString(R.string.err_payment_failed)
+    AppErrorCode.CANCELLED -> context.getString(R.string.err_cancelled)
+}
+
+fun parseErrorToken(rawMessage: String?): Pair<AppErrorCode, String?>? {
+    val raw = rawMessage?.trim() ?: return null
+    if (!raw.startsWith("@err:")) return null
+    val body = raw.removePrefix("@err:")
+    val parts = body.split(':', limit = 2)
+    val code = runCatching { AppErrorCode.valueOf(parts[0]) }.getOrNull() ?: return null
+    return code to parts.getOrNull(1)
+}
+
+fun formatErrorBannerText(context: Context, rawMessage: String?): String {
+    parseErrorToken(rawMessage)?.let { (code, arg) ->
+        return resolveAppErrorCode(context, code, arg)
+    }
+    return classifyUiMessage(context, rawMessage).description
+}
 
 fun isDeviceOnline(context: Context): Boolean {
     val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
@@ -63,6 +140,26 @@ fun isDeviceOnline(context: Context): Boolean {
 }
 
 fun classifyUiMessage(context: Context, rawMessage: String?): UiErrorInfo {
+    parseErrorToken(rawMessage)?.let { (code, arg) ->
+        val kind = when (code) {
+            AppErrorCode.OFFLINE -> UiErrorKind.OFFLINE
+            AppErrorCode.RATE_LIMITED -> UiErrorKind.RATE_LIMITED
+            AppErrorCode.SESSION_EXPIRED, AppErrorCode.USER_NOT_FOUND -> UiErrorKind.AUTH
+            else -> UiErrorKind.SERVICE
+        }
+        val title = when (kind) {
+            UiErrorKind.OFFLINE -> context.getString(R.string.err_offline_title)
+            UiErrorKind.RATE_LIMITED -> context.getString(R.string.err_rate_limit_title)
+            UiErrorKind.AUTH -> context.getString(R.string.err_auth_title)
+            UiErrorKind.SERVICE -> context.getString(R.string.err_service_title)
+        }
+        return UiErrorInfo(
+            kind = kind,
+            title = title,
+            description = resolveAppErrorCode(context, code, arg),
+        )
+    }
+
     val raw = rawMessage.orEmpty()
     val lower = raw.lowercase()
     val isSessionTimeout = lower.contains("сесси") ||
@@ -92,7 +189,7 @@ fun classifyUiMessage(context: Context, rawMessage: String?): UiErrorInfo {
         )
     }
 
-    val isRateLimit = lower.contains("too many attempts") ||
+    val isRateLimit = lower.contains("too many") ||
         lower.contains("rate limit") ||
         lower.contains("429") ||
         lower.contains("çäklendirildi") ||
@@ -111,7 +208,8 @@ fun classifyUiMessage(context: Context, rawMessage: String?): UiErrorInfo {
         lower.contains("unauthorized") ||
         lower.contains("unauthenticated") ||
         lower.contains("session expired") ||
-        lower.contains("sessiýa")
+        lower.contains("sessiýa") ||
+        lower.contains("сессия истекла")
     if (isAuth) {
         return UiErrorInfo(
             kind = UiErrorKind.AUTH,
@@ -120,21 +218,67 @@ fun classifyUiMessage(context: Context, rawMessage: String?): UiErrorInfo {
         )
     }
 
-    val sanitized = raw
-        .replace(Regex("https?://\\S+", RegexOption.IGNORE_CASE), "")
-        .replace(Regex("\\brailway(?:\\.gov\\.tm)?\\b", RegexOption.IGNORE_CASE), "")
-        .trim()
-        .takeIf {
-            it.isNotBlank() &&
-                !it.lowercase().contains("error sending request") &&
-                !it.lowercase().contains("schedule fetch failed") &&
-                !it.lowercase().contains("reqwest")
-        }
+    val mappedKnown = when {
+        lower.contains("insufficient") || lower.contains("not enough funds") ->
+            context.getString(R.string.err_insufficient_funds)
+        lower.contains("card declined") || lower.contains("declined") ->
+            context.getString(R.string.err_card_declined)
+        lower.contains("card expired") ->
+            context.getString(R.string.err_card_expired)
+        lower.contains("payment expired") ->
+            context.getString(R.string.err_payment_expired)
+        lower.contains("inventory taken") || lower.contains("places are taken") ->
+            context.getString(R.string.err_inventory_taken)
+        lower.contains("departed") || lower.contains("sales closed") ->
+            context.getString(R.string.err_trip_departed)
+        lower.contains("price limit") ->
+            context.getString(R.string.err_price_limit_exceeded)
+        lower.contains("wrong otp") || lower.contains("incorrect otp") ->
+            context.getString(R.string.err_wrong_otp)
+        else -> null
+    }
+    if (mappedKnown != null) {
+        return UiErrorInfo(
+            kind = UiErrorKind.SERVICE,
+            title = context.getString(R.string.err_service_title),
+            description = mappedKnown,
+        )
+    }
+
+    // Never expose raw protocol, serde, SQLite, UniFFI, HTTP status, or stacktrace strings.
+    val looksTechnical = lower.contains("protocol error") ||
+        lower.contains("internal error") ||
+        lower.contains("reqwest") ||
+        lower.contains("serde") ||
+        lower.contains("json") ||
+        lower.contains("http ") ||
+        lower.contains("502") ||
+        lower.contains("503") ||
+        lower.contains("504") ||
+        lower.contains("500") ||
+        lower.contains("not claimable") ||
+        lower.contains("join failed") ||
+        lower.contains("sqlite") ||
+        lower.contains("exception") ||
+        lower.contains("callback") ||
+        lower.contains("panic") ||
+        lower.contains("stack") ||
+        lower.contains("railway") ||
+        lower.contains("http://") ||
+        lower.contains("https://") ||
+        lower.contains("schedule fetch failed") ||
+        lower.contains("not found in securevault")
+
+    val safeText = if (looksTechnical) {
+        context.getString(R.string.err_service_desc)
+    } else {
+        raw.trim().takeIf { it.isNotBlank() } ?: context.getString(R.string.err_service_desc)
+    }
 
     return UiErrorInfo(
         kind = UiErrorKind.SERVICE,
         title = context.getString(R.string.err_service_title),
-        description = sanitized ?: context.getString(R.string.err_offline_desc),
+        description = safeText,
     )
 }
 

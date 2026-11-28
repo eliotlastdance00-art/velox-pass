@@ -106,15 +106,22 @@ fun FfiSniperTask.toDomain(): SniperTaskDomain {
         ?: airCrit?.preferredBank?.toVault()
         ?: VaultBankKind.ALTYN_ASYR
     val (isMidnight, scheduledAt, pollSec, windowSec) = when (val trig = config.trigger) {
-        is FfiTriggerMode.Immediate -> Quadruple(false, null, trig.pollIntervalSec.toLong(), 180L)
+        is FfiTriggerMode.Immediate -> Quadruple(false, null, trig.pollIntervalSec.toLong(), 240L)
         is FfiTriggerMode.MidnightRelease -> Quadruple(true, null, 2L, trig.windowSec.toLong())
-        is FfiTriggerMode.ScheduledAt -> Quadruple(false, trig.runAtRfc3339, trig.pollIntervalSec.toLong(), 180L)
+        is FfiTriggerMode.ScheduledAt -> Quadruple(false, trig.runAtRfc3339, trig.pollIntervalSec.toLong(), 240L)
     }
     val (policyKind, cardId) = when (val pol = config.paymentPolicy) {
         FfiPaymentPolicy.NotifyOnly -> PaymentPolicyKind.NOTIFY_ONLY to ""
         is FfiPaymentPolicy.ReserveOnly -> PaymentPolicyKind.RESERVE_ONLY to ""
         is FfiPaymentPolicy.AutoPay -> PaymentPolicyKind.AUTO_PAY to pol.cardProfileId
     }
+    val mappedAirCabins = airCrit?.cabinPriority?.map {
+        when (it) {
+            FfiAirCabinClass.ECONOMY -> AirCabinDomain.ECONOMY
+            FfiAirCabinClass.COMFORT -> AirCabinDomain.COMFORT
+            FfiAirCabinClass.BUSINESS -> AirCabinDomain.BUSINESS
+        }
+    } ?: emptyList()
     return SniperTaskDomain(
         id = id,
         name = name,
@@ -132,6 +139,12 @@ fun FfiSniperTask.toDomain(): SniperTaskDomain {
         railBerthPref = railCrit?.berthPreference?.toDomain() ?: BerthPreferenceDomain.ANY,
         railSameCompartment = railCrit?.requireSameCompartment ?: false,
         preferMiddleCompartments = railCrit?.preferMiddleCompartments ?: true,
+        airCabins = mappedAirCabins,
+        airDirectOnly = airCrit?.directOnly ?: false,
+        airRequireBaggage = airCrit?.requireBaggage ?: false,
+        airRefundableOnly = airCrit?.refundableOnly ?: false,
+        departureTimeMin = config.departureTimeMin,
+        departureTimeMax = config.departureTimeMax,
         preferredBank = preferredBank,
         isMidnightRelease = isMidnight,
         scheduledRunAtRfc3339 = scheduledAt,

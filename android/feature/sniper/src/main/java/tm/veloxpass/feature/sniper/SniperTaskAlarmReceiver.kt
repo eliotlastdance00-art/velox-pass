@@ -54,15 +54,14 @@ class SniperTaskAlarmReceiver : BroadcastReceiver() {
                         repo.initEngineAsync()
                         val tasks = repo.listTasks().getOrDefault(emptyList())
                         tasks.filter { it.status == TaskStatusDomain.PENDING }.forEach { task ->
-                            val firstDate = task.travelDates.firstOrNull()
                             val wakeupMs = when {
                                 !task.scheduledRunAtRfc3339.isNullOrBlank() ->
                                     alarmScheduler.computeScheduledAtEpochMs(task.scheduledRunAtRfc3339.orEmpty())
-                                task.isMidnightRelease && firstDate != null ->
+                                task.isMidnightRelease && task.travelDates.isNotEmpty() ->
                                     alarmScheduler.computeMidnightReleaseEpochMs(
                                         mode = task.mode,
-                                        travelDateIso = firstDate,
-                                        windowLeadSeconds = task.midnightWindowSec,
+                                        travelDates = task.travelDates,
+                                        prewarmLeadSeconds = ExactTaskAlarmScheduler.PREWARM_LEAD_SECONDS,
                                     )
                                 else -> null
                             } ?: return@forEach
@@ -74,8 +73,8 @@ class SniperTaskAlarmReceiver : BroadcastReceiver() {
                                 action = ACTION_MIDNIGHT_WAKEUP,
                                 extraTaskIdKey = SniperForegroundService.EXTRA_TASK_ID,
                             )
-                            if (task.isMidnightRelease && firstDate != null) {
-                                alarmScheduler.computePreMidnightTimeEpochMs(task.mode, firstDate, 23, 30)
+                            if (task.isMidnightRelease && task.travelDates.isNotEmpty()) {
+                                alarmScheduler.computePreMidnightTimeEpochMs(task.mode, task.travelDates, 23, 30)
                                     ?.let { healthMs ->
                                         alarmScheduler.scheduleExactWakeup(
                                             taskId = task.id,

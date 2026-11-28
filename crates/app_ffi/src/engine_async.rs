@@ -204,9 +204,13 @@ impl VeloxEngine {
         config: FfiSniperTaskConfig,
     ) -> Result<FfiSniperTask, FfiError> {
         let loc: Locale = config.locale.into();
+        let domain_cfg: velox_domain::model::task::SniperTaskConfig = config.into();
+        domain_cfg
+            .validate()
+            .map_err(|e| FfiError::from_domain(e, loc))?;
         let task = self
             .storage
-            .create_task(&name, &config.into())
+            .create_task(&name, &domain_cfg)
             .await
             .map_err(|e| FfiError::from_domain(e, loc))?;
         Ok(task.into())

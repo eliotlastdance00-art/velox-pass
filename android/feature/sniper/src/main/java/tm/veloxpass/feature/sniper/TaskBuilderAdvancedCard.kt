@@ -40,6 +40,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import tm.veloxpass.core.designsystem.CyberCard
 import tm.veloxpass.core.designsystem.CyberPalette
+import tm.veloxpass.core.designsystem.FutureOrTodaySelectableDates
 import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.designsystem.formatDisplayDateWithWeekday
 import tm.veloxpass.core.model.AppLanguage
@@ -62,7 +63,10 @@ fun TaskBuilderAdvancedCard(
             val base = state.returnDateIso.takeIf { it.isNotBlank() } ?: state.travelDateIso
             LocalDate.parse(base).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
         }.getOrNull()
-        val picker = rememberDatePickerState(initialSelectedDateMillis = initMs)
+        val picker = rememberDatePickerState(
+            initialSelectedDateMillis = initMs,
+            selectableDates = FutureOrTodaySelectableDates,
+        )
         DatePickerDialog(
             onDismissRequest = { showReturnDatePicker = false },
             confirmButton = {
@@ -75,7 +79,7 @@ fun TaskBuilderAdvancedCard(
                         showReturnDatePicker = false
                     },
                 ) {
-                    Text("OK", color = CyberPalette.Cyan)
+                    Text(stringResource(R.string.btn_ok), color = CyberPalette.Cyan)
                 }
             },
             dismissButton = {
@@ -103,9 +107,17 @@ fun TaskBuilderAdvancedCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column {
-                    Text(stringResource(R.string.task_return_date), color = CyberPalette.TextSecondary, style = MaterialTheme.typography.labelSmall)
                     Text(
-                        text = if (state.returnDateIso.isBlank()) stringResource(R.string.task_one_way) else formatDisplayDateWithWeekday(state.returnDateIso, language),
+                        text = stringResource(R.string.task_return_date),
+                        color = CyberPalette.TextSecondary,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                    Text(
+                        text = if (state.returnDateIso.isBlank()) {
+                            stringResource(R.string.task_one_way)
+                        } else {
+                            formatDisplayDateWithWeekday(state.returnDateIso, language)
+                        },
                         color = if (state.returnDateIso.isBlank()) CyberPalette.TextSecondary else CyberPalette.TextPrimary,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.SemiBold,
@@ -135,25 +147,31 @@ fun TaskBuilderAdvancedCard(
             modifier = Modifier.fillMaxWidth(),
         )
 
+        Text(
+            text = stringResource(R.string.task_dep_window_title),
+            color = CyberPalette.TextSecondary,
+            style = MaterialTheme.typography.labelSmall,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = state.departureTimeMin,
+                onValueChange = vm::updateTimeMin,
+                label = { Text(stringResource(R.string.task_dep_from_hint)) },
+                placeholder = { Text("16:00") },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+            )
+            OutlinedTextField(
+                value = state.departureTimeMax,
+                onValueChange = vm::updateTimeMax,
+                label = { Text(stringResource(R.string.task_dep_to_hint)) },
+                placeholder = { Text("22:30") },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+            )
+        }
+
         if (state.mode == TransportVertical.RAIL) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = state.departureTimeMin,
-                    onValueChange = vm::updateTimeMin,
-                    label = { Text(stringResource(R.string.task_dep_min)) },
-                    placeholder = { Text("16:00") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                )
-                OutlinedTextField(
-                    value = state.departureTimeMax,
-                    onValueChange = vm::updateTimeMax,
-                    label = { Text(stringResource(R.string.task_dep_max)) },
-                    placeholder = { Text("22:30") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                )
-            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -177,18 +195,30 @@ fun TaskBuilderAdvancedCard(
                 value = state.maxTotalTmtText,
                 onValueChange = vm::updateMaxBudgetTmt,
                 label = { Text(stringResource(R.string.task_max_budget)) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
                 modifier = Modifier.weight(1f),
             )
-            OutlinedTextField(
-                value = state.contactEmail,
-                onValueChange = vm::setContactEmail,
-                label = { Text(stringResource(R.string.task_contact_email)) },
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-            )
+            if (state.triggerChoice != TriggerChoice.MIDNIGHT_RELEASE) {
+                OutlinedTextField(
+                    value = state.pollIntervalSec.toString(),
+                    onValueChange = vm::updatePollIntervalSec,
+                    label = { Text(stringResource(R.string.task_poll_interval)) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.weight(0.85f),
+                )
+            }
         }
+
+        OutlinedTextField(
+            value = state.contactEmail,
+            onValueChange = vm::setContactEmail,
+            label = { Text(stringResource(R.string.task_contact_email)) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
 
         if (state.mode == TransportVertical.RAIL) {
             Row(
@@ -196,7 +226,12 @@ fun TaskBuilderAdvancedCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(stringResource(R.string.sniper_same_compartment), color = CyberPalette.TextPrimary, style = MaterialTheme.typography.bodySmall)
+                Text(
+                    text = stringResource(R.string.sniper_same_compartment),
+                    color = CyberPalette.TextPrimary,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.weight(1f),
+                )
                 Switch(checked = state.railSameCompartment, onCheckedChange = vm::setSameCompartment)
             }
             Row(
@@ -204,7 +239,12 @@ fun TaskBuilderAdvancedCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(stringResource(R.string.task_prefer_middle), color = CyberPalette.TextPrimary, style = MaterialTheme.typography.bodySmall)
+                Text(
+                    text = stringResource(R.string.task_prefer_middle),
+                    color = CyberPalette.TextPrimary,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.weight(1f),
+                )
                 Switch(checked = state.preferMiddleCompartments, onCheckedChange = vm::setPreferMiddle)
             }
         }
@@ -214,7 +254,12 @@ fun TaskBuilderAdvancedCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(stringResource(R.string.sniper_dry_run), color = CyberPalette.TextSecondary, style = MaterialTheme.typography.bodySmall)
+            Text(
+                text = stringResource(R.string.sniper_dry_run),
+                color = CyberPalette.TextSecondary,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.weight(1f),
+            )
             Switch(checked = state.dryRun, onCheckedChange = vm::setDryRun)
         }
     }

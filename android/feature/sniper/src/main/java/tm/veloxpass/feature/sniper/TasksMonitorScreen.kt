@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -50,6 +51,7 @@ import tm.veloxpass.core.designsystem.OfflineErrorCard
 import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.designsystem.ServerClockPill
 import tm.veloxpass.core.designsystem.classifyUiMessage
+import tm.veloxpass.core.designsystem.formatErrorBannerText
 import tm.veloxpass.core.designsystem.formatShortDate
 import tm.veloxpass.core.model.BookingHoldDomain
 import tm.veloxpass.core.model.SniperTaskDomain
@@ -227,20 +229,33 @@ fun TasksMonitorScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
+                                Column(
+                                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
                                     Text(task.name, color = CyberPalette.TextPrimary, fontWeight = FontWeight.Bold)
                                     val datesShort = task.travelDates.joinToString(", ") { formatShortDate(it) }
-                                    val triggerTag = if (task.isMidnightRelease) "00:00" else "${task.pollIntervalSec}s"
+                                    val triggerTag = if (task.isMidnightRelease) {
+                                        stringResource(R.string.sniper_trigger_midnight_short)
+                                    } else {
+                                        stringResource(R.string.sniper_trigger_immediate_fmt, task.pollIntervalSec)
+                                    }
+                                    val paxText = stringResource(R.string.sniper_pax_count_fmt, task.passengers.size)
+                                    val policyText = localizedPaymentPolicy(task.paymentPolicyMode)
                                     Text(
-                                        text = "$datesShort · ${task.passengers.size} pax · $triggerTag · ${task.paymentPolicyMode.name}",
+                                        text = "$datesShort · $paxText · $triggerTag · $policyText",
                                         color = CyberPalette.TextSecondary,
                                         style = MaterialTheme.typography.bodySmall,
                                     )
                                 }
-                                CyberStatusChip(task.status.name, badgeColor)
+                                CyberStatusChip(localizedTaskStatus(task.status), badgeColor)
                             }
-                            task.lastError?.let {
-                                Text(it, color = CyberPalette.Coral, style = MaterialTheme.typography.bodySmall)
+                            task.lastError?.let { rawErr ->
+                                Text(
+                                    text = formatErrorBannerText(ctx, rawErr),
+                                    color = CyberPalette.Coral,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
                             }
                             task.bookingHold?.let { hold ->
                                 val remSec = hold.expiresAtUnix?.let { (it - nowEpochSec).coerceAtLeast(0L) }
@@ -254,37 +269,46 @@ fun TasksMonitorScreen(
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                if (isRunning) {
-                                    OutlinedButton(onClick = { viewModel.stopTask(task.id) }) {
-                                        Text(stringResource(R.string.sniper_stop), color = CyberPalette.Coral)
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    if (isRunning) {
+                                        OutlinedButton(onClick = { viewModel.stopTask(task.id) }) {
+                                            Text(stringResource(R.string.sniper_stop), color = CyberPalette.Coral)
+                                        }
+                                    } else if (task.status == TaskStatusDomain.PENDING || task.status == TaskStatusDomain.FAILED || task.status == TaskStatusDomain.CANCELLED) {
+                                        OutlinedButton(onClick = {
+                                            if (task.status == TaskStatusDomain.PENDING) viewModel.startTask(task.id)
+                                            else viewModel.retryTask(task.id)
+                                        }) {
+                                            Text(
+                                                text = stringResource(if (task.status == TaskStatusDomain.PENDING) R.string.sniper_run else R.string.sniper_retry),
+                                                color = CyberPalette.Cyan,
+                                            )
+                                        }
                                     }
-                                } else if (task.status == TaskStatusDomain.PENDING || task.status == TaskStatusDomain.FAILED || task.status == TaskStatusDomain.CANCELLED) {
-                                    OutlinedButton(onClick = {
-                                        if (task.status == TaskStatusDomain.PENDING) viewModel.startTask(task.id)
-                                        else viewModel.retryTask(task.id)
-                                    }) {
-                                        Text(
-                                            text = stringResource(if (task.status == TaskStatusDomain.PENDING) R.string.sniper_run else R.string.sniper_retry),
-                                            color = CyberPalette.Cyan,
-                                        )
-                                    }
-                                }
-                                task.bookingHold?.let { hold ->
-                                    if (task.status == TaskStatusDomain.BOOKING_LOCKED) {
-                                        Button(
-                                            onClick = { onOpenCheckout(hold) },
-                                            colors = ButtonDefaults.buttonColors(containerColor = CyberPalette.Emerald),
-                                        ) {
-                                            Text(stringResource(R.string.sniper_pay), color = CyberPalette.Obsidian, fontWeight = FontWeight.Bold)
+                                    task.bookingHold?.let { hold ->
+                                        if (task.status == TaskStatusDomain.BOOKING_LOCKED) {
+                                            Button(
+                                                onClick = { onOpenCheckout(hold) },
+                                                colors = ButtonDefaults.buttonColors(containerColor = CyberPalette.Emerald),
+                                            ) {
+                                                Text(stringResource(R.string.sniper_pay), color = CyberPalette.Obsidian, fontWeight = FontWeight.Bold)
+                                            }
                                         }
                                     }
                                 }
                                 if (!isRunning) {
-                                    OutlinedButton(onClick = { deleteCandidate = task }) {
-                                        Text(stringResource(R.string.sniper_delete), color = CyberPalette.Coral)
+                                    IconButton(onClick = { deleteCandidate = task }) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.DeleteOutline,
+                                            contentDescription = stringResource(R.string.btn_delete),
+                                            tint = CyberPalette.Coral,
+                                        )
                                     }
                                 }
                             }

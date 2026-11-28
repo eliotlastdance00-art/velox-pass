@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import tm.veloxpass.core.designsystem.CyberIcons
 import tm.veloxpass.core.designsystem.CyberPalette
@@ -54,7 +55,14 @@ internal fun VeloxBottomNavBar(
                         Icon(dest.icon, contentDescription = null, modifier = Modifier.size(22.dp))
                     }
                 },
-                label = { Text(stringResource(dest.labelRes)) },
+                label = {
+                    Text(
+                        text = stringResource(dest.labelRes),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
                 colors = NavigationBarItemDefaults.colors(
                     selectedIconColor = CyberPalette.Cyan,
                     selectedTextColor = CyberPalette.Cyan,

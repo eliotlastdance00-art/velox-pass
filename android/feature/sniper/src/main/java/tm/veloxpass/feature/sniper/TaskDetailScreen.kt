@@ -37,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -49,6 +50,7 @@ import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.CyberStatusChip
 import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.designsystem.formatDisplayDateWithWeekday
+import tm.veloxpass.core.designsystem.formatErrorBannerText
 import tm.veloxpass.core.model.BookingHoldDomain
 import tm.veloxpass.core.model.SchedulePrefill
 import tm.veloxpass.core.model.TaskStatusDomain
@@ -67,6 +69,7 @@ fun TaskDetailScreen(
     val runningIds by viewModel.runningTaskIds.collectAsStateWithLifecycle()
     val awaitingOtpId by viewModel.awaitingOtpTaskId.collectAsStateWithLifecycle()
     val language by viewModel.language.collectAsStateWithLifecycle()
+    val ctx = LocalContext.current
 
     var otpInput by remember { mutableStateOf("") }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -155,11 +158,15 @@ fun TaskDetailScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.weight(1f).padding(end = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = null, tint = CyberPalette.Cyan)
                     }
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = stringResource(R.string.sniper_detail_title, task.id),
                             color = CyberPalette.TextPrimary,
@@ -174,7 +181,7 @@ fun TaskDetailScreen(
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    CyberStatusChip(task.status.name, statusColor)
+                    CyberStatusChip(localizedTaskStatus(task.status), statusColor)
                     IconButton(onClick = { viewModel.openLogsById(task.id) }) {
                         Icon(Icons.Outlined.Refresh, contentDescription = null, tint = CyberPalette.Cyan)
                     }
@@ -185,8 +192,15 @@ fun TaskDetailScreen(
         item {
             CyberCard(borderColor = statusColor.copy(alpha = 0.45f)) {
                 val datesText = task.travelDates.joinToString(", ") { formatDisplayDateWithWeekday(it, language) }
+                val triggerTag = if (task.isMidnightRelease) {
+                    stringResource(R.string.sniper_trigger_midnight_short)
+                } else {
+                    stringResource(R.string.sniper_trigger_immediate_fmt, task.pollIntervalSec)
+                }
+                val paxText = stringResource(R.string.sniper_pax_count_fmt, task.passengers.size)
+                val policyText = localizedPaymentPolicy(task.paymentPolicyMode)
                 Text(
-                    text = "$datesText · ${task.passengers.size} pax · ${if (task.isMidnightRelease) "00:00" else "${task.pollIntervalSec}s"} · ${task.paymentPolicyMode.name}",
+                    text = "$datesText · $paxText · $triggerTag · $policyText",
                     color = CyberPalette.TextSecondary,
                     style = MaterialTheme.typography.bodySmall,
                 )
@@ -198,8 +212,12 @@ fun TaskDetailScreen(
                         style = MaterialTheme.typography.labelMedium,
                     )
                 }
-                task.lastError?.let {
-                    Text(it, color = CyberPalette.Coral, style = MaterialTheme.typography.bodySmall)
+                task.lastError?.let { rawErr ->
+                    Text(
+                        text = formatErrorBannerText(ctx, rawErr),
+                        color = CyberPalette.Coral,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
 
                 FlowRow(

@@ -20,7 +20,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.CyberStatusChip
+import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.model.BookingHoldDomain
+import tm.veloxpass.core.model.VaultBankKind
 import tm.veloxpass.core.model.formatDirhamAsTmt
 
 @Composable
@@ -29,6 +31,10 @@ fun BookedTicketSummaryCard(
     modifier: Modifier = Modifier,
 ) {
     val summary = hold.summary
+    val bankLabel = when (hold.bank) {
+        VaultBankKind.ALTYN_ASYR -> androidx.compose.ui.res.stringResource(R.string.vault_bank_altyn_asyr)
+        VaultBankKind.SENAGAT_BANK -> androidx.compose.ui.res.stringResource(R.string.vault_bank_senagat)
+    }
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
@@ -51,7 +57,7 @@ fun BookedTicketSummaryCard(
                     if (summary.serviceNumber.isNotBlank()) {
                         CyberStatusChip("#${summary.serviceNumber}", CyberPalette.Cyan)
                     }
-                    CyberStatusChip(hold.bank.name, CyberPalette.Amber)
+                    CyberStatusChip(bankLabel, CyberPalette.Amber)
                 }
                 CyberStatusChip(formatDirhamAsTmt(hold.totalDirham), CyberPalette.Emerald)
             }

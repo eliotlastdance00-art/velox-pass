@@ -3,7 +3,10 @@ package tm.veloxpass.feature.vault
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,8 +21,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -31,12 +37,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -94,22 +102,46 @@ fun VaultScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = state.section == VaultSection.ACCOUNTS,
-                    onClick = { viewModel.selectSection(VaultSection.ACCOUNTS) },
-                    label = { Text(accountsLabel) },
-                )
-                FilterChip(
-                    selected = state.section == VaultSection.CARDS,
-                    onClick = { viewModel.selectSection(VaultSection.CARDS) },
-                    label = { Text(cardsLabel) },
-                )
-                FilterChip(
-                    selected = state.section == VaultSection.PASSENGERS,
-                    onClick = { viewModel.selectSection(VaultSection.PASSENGERS) },
-                    label = { Text(passengersLabel) },
-                )
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = CyberPalette.CardSurface,
+                border = BorderStroke(1.dp, CyberPalette.Border),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    listOf(
+                        VaultSection.ACCOUNTS to accountsLabel,
+                        VaultSection.CARDS to cardsLabel,
+                        VaultSection.PASSENGERS to passengersLabel,
+                    ).forEach { (section, label) ->
+                        val selected = state.section == section
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(
+                                    if (selected) CyberPalette.Cyan.copy(alpha = 0.16f) else Color.Transparent,
+                                )
+                                .clickable { viewModel.selectSection(section) }
+                                .padding(vertical = 9.dp, horizontal = 6.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = label,
+                                color = if (selected) CyberPalette.Cyan else CyberPalette.TextSecondary,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -203,20 +235,27 @@ fun VaultScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = if (cloak) "PASSENGER HIDDEN" else "${p.name} ${p.surname}",
+                                    text = if (cloak) stringResource(R.string.tickets_passenger_hidden) else "${p.name} ${p.surname}",
                                     color = CyberPalette.TextPrimary,
                                     fontWeight = FontWeight.Bold,
                                 )
+                                val docDisplay = listOf(p.identityPrefix, if (cloak) "••••" else p.identityNumber)
+                                    .filter { it.isNotBlank() }
+                                    .joinToString(" ")
                                 Text(
-                                    text = "${p.dobIso} · ${p.gender} · ${p.identityPrefix} ${if (cloak) "••••" else p.identityNumber}",
+                                    text = "${p.dobIso} · ${p.gender} · $docDisplay",
                                     color = CyberPalette.TextSecondary,
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                             }
-                            OutlinedButton(onClick = { viewModel.deletePassenger(p.id) }) {
-                                Text("×", color = CyberPalette.Coral)
+                            IconButton(onClick = { viewModel.deletePassenger(p.id) }) {
+                                Icon(
+                                    imageVector = Icons.Outlined.DeleteOutline,
+                                    contentDescription = stringResource(R.string.btn_delete),
+                                    tint = CyberPalette.Coral,
+                                )
                             }
                         }
                     }
@@ -264,7 +303,9 @@ private fun VisualBankCardItem(
                 ) {
                     Text(card.label, color = CyberPalette.TextPrimary, fontWeight = FontWeight.Bold)
                     CyberStatusChip(
-                        if (card.bank == VaultBankKind.ALTYN_ASYR) "ALTYN ASYR" else "SENAGAT",
+                        stringResource(
+                            if (card.bank == VaultBankKind.ALTYN_ASYR) R.string.vault_bank_altyn_asyr else R.string.vault_bank_senagat,
+                        ).uppercase(),
                         accent,
                     )
                 }
@@ -289,13 +330,21 @@ private fun VisualBankCardItem(
                         color = CyberPalette.TextSecondary,
                         fontFamily = FontFamily.Monospace,
                         style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f),
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                         OutlinedButton(onClick = onToggleReveal) {
-                            Text(if (revealed) "Hide" else "Reveal", color = accent)
+                            Text(
+                                stringResource(if (revealed) R.string.btn_hide else R.string.btn_reveal),
+                                color = accent,
+                            )
                         }
-                        OutlinedButton(onClick = onDelete) {
-                            Text("×", color = CyberPalette.Coral)
+                        IconButton(onClick = onDelete) {
+                            Icon(
+                                imageVector = Icons.Outlined.DeleteOutline,
+                                contentDescription = stringResource(R.string.btn_delete),
+                                tint = CyberPalette.Coral,
+                            )
                         }
                     }
                 }

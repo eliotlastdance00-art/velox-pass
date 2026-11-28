@@ -12,10 +12,20 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import tm.veloxpass.core.data.VeloxRepository
 import tm.veloxpass.core.data.classifyFfiError
+import tm.veloxpass.core.designsystem.errorToken
+import tm.veloxpass.core.model.AppErrorCode
 import tm.veloxpass.core.model.TransportVertical
 import tm.veloxpass.core.security.OtpCaptureBus
 import tm.veloxpass.core.security.SecureVault
 import javax.inject.Inject
+
+enum class AuthStatusKind {
+    OTP_SENT,
+    RAIL_ACTIVE,
+    AIR_ACTIVE,
+    VERIFIED,
+    SIGNED_OUT,
+}
 
 data class AuthUiState(
     val mode: TransportVertical = TransportVertical.RAIL,
@@ -25,7 +35,8 @@ data class AuthUiState(
     val airPhone: String = "",
     val airPassword: String = "",
     val busy: Boolean = false,
-    val statusMessage: String? = null,
+    val statusKind: AuthStatusKind? = null,
+    val statusPhone: String = "",
     val errorMessage: String? = null,
 )
 
@@ -50,7 +61,7 @@ class AuthViewModel @Inject constructor(
     private var otpListenJob: Job? = null
 
     fun selectMode(mode: TransportVertical) {
-        _uiState.update { it.copy(mode = mode, errorMessage = null, statusMessage = null) }
+        _uiState.update { it.copy(mode = mode, errorMessage = null, statusKind = null) }
     }
 
     fun updateRailPhone(value: String) {
@@ -60,7 +71,9 @@ class AuthViewModel @Inject constructor(
 
     fun resetRailOtp() {
         otpListenJob?.cancel()
-        _uiState.update { it.copy(railOtpSent = false, railOtp = "", errorMessage = null, statusMessage = null) }
+        _uiState.update {
+            it.copy(railOtpSent = false, railOtp = "", errorMessage = null, statusKind = null)
+        }
     }
 
     fun updateRailOtp(value: String) {
@@ -80,11 +93,11 @@ class AuthViewModel @Inject constructor(
     fun requestRailOtp() {
         val rawPhone = _uiState.value.railPhone
         val normalized = repo.normalizePhoneNumber(rawPhone).getOrElse { err ->
-            _uiState.update { it.copy(errorMessage = err.message ?: "Invalid phone") }
+            _uiState.update { it.copy(errorMessage = classifyFfiError(err).message) }
             return
         }
         viewModelScope.launch {
-            _uiState.update { it.copy(busy = true, errorMessage = null, statusMessage = null) }
+            _uiState.update { it.copy(busy = true, errorMessage = null, statusKind = null) }
             repo.requestOtp(TransportVertical.RAIL, normalized)
                 .onSuccess {
                     _uiState.update {
@@ -92,7 +105,8 @@ class AuthViewModel @Inject constructor(
                             busy = false,
                             railPhone = normalized,
                             railOtpSent = true,
-                            statusMessage = "OTP -> +993 $normalized",
+                            statusKind = AuthStatusKind.OTP_SENT,
+                            statusPhone = normalized,
                         )
                     }
                     startOtpAutoCapture(normalized)
@@ -120,11 +134,11 @@ class AuthViewModel @Inject constructor(
     fun verifyRailOtp() {
         val state = _uiState.value
         val normalized = repo.normalizePhoneNumber(state.railPhone).getOrElse { err ->
-            _uiState.update { it.copy(errorMessage = err.message ?: "Invalid phone") }
+            _uiState.update { it.copy(errorMessage = classifyFfiError(err).message) }
             return
         }
         if (state.railOtp.length < 4) {
-            _uiState.update { it.copy(errorMessage = "Enter 6-digit SMS code") }
+            _uiState.update { it.copy(errorMessage = errorToken(AppErrorCode.OTP_REQUIRED)) }
             return
         }
         viewModelScope.launch {
@@ -142,7 +156,7 @@ class AuthViewModel @Inject constructor(
                         busy = false,
                         railOtpSent = false,
                         railOtp = "",
-                        statusMessage = "Rail session active",
+                        statusKind = AuthStatusKind.RAIL_ACTIVE,
                     )
                 }
             }
@@ -156,22 +170,22 @@ class AuthViewModel @Inject constructor(
     fun loginAir() {
         val state = _uiState.value
         val normalized = repo.normalizePhoneNumber(state.airPhone).getOrElse { err ->
-            _uiState.update { it.copy(errorMessage = err.message ?: "Invalid phone") }
+            _uiState.update { it.copy(errorMessage = classifyFfiError(err).message) }
             return
         }
         if (state.airPassword.isBlank()) {
-            _uiState.update { it.copy(errorMessage = "Password is required") }
+            _uiState.update { it.copy(errorMessage = errorToken(AppErrorCode.PASSWORD_REQUIRED)) }
             return
         }
         viewModelScope.launch {
-            _uiState.update { it.copy(busy = true, errorMessage = null, statusMessage = null) }
+            _uiState.update { it.copy(busy = true, errorMessage = null, statusKind = null) }
             repo.verifyLogin(TransportVertical.AIR, normalized, state.airPassword)
                 .onSuccess {
                     _uiState.update {
                         it.copy(
                             busy = false,
                             airPhone = normalized,
-                            statusMessage = "Aviation session active",
+                            statusKind = AuthStatusKind.AIR_ACTIVE,
                         )
                     }
                 }
@@ -185,11 +199,11 @@ class AuthViewModel @Inject constructor(
 
     fun verifySession(mode: TransportVertical) {
         viewModelScope.launch {
-            _uiState.update { it.copy(busy = true, errorMessage = null, statusMessage = null) }
+            _uiState.update { it.copy(busy = true, errorMessage = null, statusKind = null) }
             val ok = repo.checkSession(mode)
             _uiState.update {
-                if (ok) it.copy(busy = false, statusMessage = "Session verified")
-                else it.copy(busy = false, errorMessage = "Session expired")
+                if (ok) it.copy(busy = false, statusKind = AuthStatusKind.VERIFIED)
+                else it.copy(busy = false, errorMessage = errorToken(AppErrorCode.SESSION_EXPIRED))
             }
         }
     }
@@ -199,7 +213,7 @@ class AuthViewModel @Inject constructor(
             _uiState.update { it.copy(busy = true, errorMessage = null) }
             repo.logout(mode)
                 .onSuccess {
-                    _uiState.update { it.copy(busy = false, statusMessage = "Signed out ($mode)") }
+                    _uiState.update { it.copy(busy = false, statusKind = AuthStatusKind.SIGNED_OUT) }
                 }
                 .onFailure { err ->
                     _uiState.update { it.copy(busy = false, errorMessage = classifyFfiError(err).message) }

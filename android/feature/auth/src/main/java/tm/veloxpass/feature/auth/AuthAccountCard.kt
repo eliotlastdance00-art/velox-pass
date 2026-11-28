@@ -26,7 +26,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -40,7 +39,6 @@ import tm.veloxpass.core.designsystem.ErrorBanner
 import tm.veloxpass.core.designsystem.LocalGhostCloak
 import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.designsystem.TransportModeSwitcher
-import tm.veloxpass.core.designsystem.classifyUiMessage
 import tm.veloxpass.core.model.TransportVertical
 
 data class AuthStrings(
@@ -63,7 +61,6 @@ fun AuthAccountCard(
     viewModel: AuthViewModel = hiltViewModel(),
     modifier: Modifier = Modifier,
 ) {
-    val ctx = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val railAlive by viewModel.railAlive.collectAsStateWithLifecycle()
     val airAlive by viewModel.airAlive.collectAsStateWithLifecycle()
@@ -105,8 +102,7 @@ fun AuthAccountCard(
                 )
 
                 state.errorMessage?.let { raw ->
-                    val info = classifyUiMessage(ctx, raw)
-                    ErrorBanner("${info.title} · ${info.description}")
+                    ErrorBanner(raw)
                 }
 
                 if (isCurrentAlive) {
@@ -138,7 +134,15 @@ fun AuthAccountCard(
                             Text(strings.signOut, color = CyberPalette.Coral)
                         }
                     }
-                    state.statusMessage?.let {
+                    val statusText = when (state.statusKind) {
+                        AuthStatusKind.OTP_SENT -> stringResource(R.string.auth_otp_sent_to, state.statusPhone)
+                        AuthStatusKind.RAIL_ACTIVE -> stringResource(R.string.auth_status_rail_active)
+                        AuthStatusKind.AIR_ACTIVE -> stringResource(R.string.auth_status_air_active)
+                        AuthStatusKind.VERIFIED -> stringResource(R.string.auth_status_verified)
+                        AuthStatusKind.SIGNED_OUT -> stringResource(R.string.auth_status_signed_out)
+                        null -> null
+                    }
+                    statusText?.let {
                         Text(it, color = CyberPalette.Emerald, style = MaterialTheme.typography.bodySmall)
                     }
                 } else if (state.mode == TransportVertical.RAIL) {
@@ -186,7 +190,9 @@ private fun AuthCardHeader(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (mode == TransportVertical.RAIL) "Türkmendemirýollary" else "Türkmenistan Airlines",
+                    text = stringResource(
+                        if (mode == TransportVertical.RAIL) R.string.auth_rail_brand else R.string.auth_air_brand,
+                    ),
                     color = CyberPalette.TextPrimary,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,

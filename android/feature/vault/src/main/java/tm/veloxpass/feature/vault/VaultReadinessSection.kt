@@ -9,7 +9,11 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
@@ -72,10 +76,16 @@ internal fun VaultReadinessAndAlarmCards(
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AlarmSoundPreset.entries.forEach { preset ->
+                val labelRes = when (preset) {
+                    AlarmSoundPreset.CYBER_PULSE -> R.string.vault_alarm_cyber_pulse
+                    AlarmSoundPreset.SOFT_CHIME -> R.string.vault_alarm_chime
+                    AlarmSoundPreset.RAIL_BELL -> R.string.vault_alarm_rail_bell
+                    AlarmSoundPreset.LOUD_SIREN -> R.string.vault_alarm_siren
+                }
                 FilterChip(
                     selected = state.alarmPreset == preset,
                     onClick = { vm.setAlarmPreset(preset) },
-                    label = { Text(preset.name.replace('_', ' ')) },
+                    label = { Text(stringResource(labelRes)) },
                 )
             }
         }
@@ -122,8 +132,12 @@ private fun ReadinessCard(
                     label = stringResource(if (status.allCoreReady) R.string.vault_readiness_armed else R.string.vault_readiness_check),
                     color = if (status.allCoreReady) CyberPalette.Emerald else CyberPalette.Amber,
                 )
-                OutlinedButton(onClick = onRefresh) {
-                    Text("↻", color = CyberPalette.Cyan)
+                IconButton(onClick = onRefresh) {
+                    Icon(
+                        imageVector = Icons.Outlined.Refresh,
+                        contentDescription = stringResource(R.string.btn_refresh),
+                        tint = CyberPalette.Cyan,
+                    )
                 }
             }
         }
@@ -153,7 +167,7 @@ private fun ReadinessRow(
             modifier = Modifier.weight(1f),
         )
         if (ok) {
-            CyberStatusChip("OK", CyberPalette.Emerald)
+            CyberStatusChip(stringResource(R.string.btn_ok), CyberPalette.Emerald)
         } else {
             OutlinedButton(onClick = onFix) {
                 Text(stringResource(R.string.vault_readiness_enable), color = CyberPalette.Amber)
