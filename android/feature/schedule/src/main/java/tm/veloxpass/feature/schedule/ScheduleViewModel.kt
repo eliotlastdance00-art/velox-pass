@@ -320,7 +320,7 @@ class ScheduleViewModel @Inject constructor(
                             onSuccess = { offers ->
                                 val hasSeats = offers.isNotEmpty()
                                 val minPriceTmt = offers
-                                    .filter { it.minPriceDirham > 0uL }
+                                    .filter { it.minPriceDirham > 0L }
                                     .minOfOrNull { it.minPriceDirham.toDouble() / 100.0 }
                                 SeatRadarDay(
                                     dateIso = dateIso,
