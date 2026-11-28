@@ -1,5 +1,7 @@
 package tm.veloxpass.core.model
 
+import kotlinx.serialization.Serializable
+
 object AppFeatures {
     /** Temporarily disabled until public release; set to `true` to restore device activation gate. */
     const val LICENSE_GATE_ENABLED: Boolean = false
@@ -56,6 +58,7 @@ data class AirCabinOptionDomain(
     val refundable: Boolean,
 )
 
+@Serializable
 data class ScheduleEntryDomain(
     val mode: TransportVertical,
     val serviceNumber: String,
@@ -141,6 +144,7 @@ data class WagonLayoutDomain(
     val seats: List<WagonSeatCoordDomain>,
 )
 
+@Serializable
 data class TicketPassDomain(
     val ticketId: String,
     val bookingReference: String,
@@ -191,6 +195,7 @@ data class CreateSniperTaskRequest(
     val railBerthPref: BerthPreferenceDomain,
     val railSameCompartment: Boolean,
     val preferMiddleCompartments: Boolean = true,
+    val extrasMinimal: Boolean = true,
     val departureTimeMin: String? = null,
     val departureTimeMax: String? = null,
     val maxTotalDirham: Long? = null,
@@ -231,6 +236,7 @@ data class SniperTaskDomain(
     val railBerthPref: BerthPreferenceDomain = BerthPreferenceDomain.ANY,
     val railSameCompartment: Boolean = false,
     val preferMiddleCompartments: Boolean = true,
+    val extrasMinimal: Boolean = true,
     val airCabins: List<AirCabinDomain> = emptyList(),
     val airDirectOnly: Boolean = false,
     val airRequireBaggage: Boolean = false,

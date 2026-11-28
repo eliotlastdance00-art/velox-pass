@@ -157,6 +157,7 @@ class TaskBuilderHelperTest {
             departureTimeMax = "22:30",
             maxTotalTmtText = "125.50",
             pollIntervalSec = 15L,
+            extrasMinimal = false,
             paymentChoice = PaymentPolicyKind.AUTO_PAY,
             savedCards = listOf(card),
             selectedCardId = "c1",
@@ -171,6 +172,7 @@ class TaskBuilderHelperTest {
         assertEquals("22:30", req.departureTimeMax)
         assertEquals(12550L, req.maxTotalDirham)
         assertEquals(15L, req.pollIntervalSec)
+        assertEquals(false, req.extrasMinimal)
         assertEquals(VaultBankKind.SENAGAT_BANK, req.preferredBank)
     }
 }

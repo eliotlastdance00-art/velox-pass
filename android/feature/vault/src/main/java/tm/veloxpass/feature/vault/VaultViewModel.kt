@@ -203,6 +203,50 @@ class VaultViewModel @Inject constructor(
         prefix: String,
         number: String,
         passportExpiryIso: String,
+    ): Boolean = savePassengerInternal(
+        id = UUID.randomUUID().toString(),
+        name = name,
+        surname = surname,
+        dobIso = dobIso,
+        gender = gender,
+        identityType = identityType,
+        prefix = prefix,
+        number = number,
+        passportExpiryIso = passportExpiryIso,
+    )
+
+    fun updatePassenger(
+        id: String,
+        name: String,
+        surname: String,
+        dobIso: String,
+        gender: String,
+        identityType: String,
+        prefix: String,
+        number: String,
+        passportExpiryIso: String,
+    ): Boolean = savePassengerInternal(
+        id = id,
+        name = name,
+        surname = surname,
+        dobIso = dobIso,
+        gender = gender,
+        identityType = identityType,
+        prefix = prefix,
+        number = number,
+        passportExpiryIso = passportExpiryIso,
+    )
+
+    private fun savePassengerInternal(
+        id: String,
+        name: String,
+        surname: String,
+        dobIso: String,
+        gender: String,
+        identityType: String,
+        prefix: String,
+        number: String,
+        passportExpiryIso: String,
     ): Boolean {
         val cleanPrefix = if (identityType == "birth_certificate") "" else prefix.trim()
         if (name.isBlank() || surname.isBlank() || dobIso.isBlank() || number.isBlank() ||
@@ -225,7 +269,7 @@ class VaultViewModel @Inject constructor(
             }
         }
         val draft = PassengerDraft(
-            id = UUID.randomUUID().toString(),
+            id = id,
             name = name.trim(),
             surname = surname.trim(),
             dobIso = normalizedDob,

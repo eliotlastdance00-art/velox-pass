@@ -20,6 +20,7 @@ import tm.veloxpass.core.model.SchedulePrefill
 import tm.veloxpass.core.model.StationItem
 import tm.veloxpass.core.model.TicketPassDomain
 import tm.veloxpass.core.model.TransportVertical
+import tm.veloxpass.core.security.SecureVault
 import java.io.File
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -51,6 +52,7 @@ data class TicketsUiState(
     val pdfFile: File? = null,
     val pdfLoading: Boolean = false,
     val loading: Boolean = false,
+    val isCachedOffline: Boolean = false,
     val errorMessage: String? = null,
 )
 
@@ -58,12 +60,17 @@ data class TicketsUiState(
 class TicketsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val repo: VeloxRepository,
+    private val vault: SecureVault,
 ) : ViewModel() {
 
     private val ashgabatZone = ZoneId.of("Asia/Ashgabat")
     private val stations: List<StationItem> by lazy { repo.allStations() }
 
-    private val _uiState = MutableStateFlow(TicketsUiState())
+    private val _uiState = MutableStateFlow(
+        TicketsUiState(
+            tickets = vault.getCachedTickets(TransportVertical.RAIL),
+        ),
+    )
     val uiState: StateFlow<TicketsUiState> = _uiState.asStateFlow()
 
     init {
@@ -72,7 +79,15 @@ class TicketsViewModel @Inject constructor(
 
     fun selectMode(mode: TransportVertical) {
         if (_uiState.value.mode == mode) return
-        _uiState.update { it.copy(mode = mode, tickets = emptyList(), errorMessage = null) }
+        val cached = vault.getCachedTickets(mode)
+        _uiState.update {
+            it.copy(
+                mode = mode,
+                tickets = cached,
+                isCachedOffline = cached.isNotEmpty(),
+                errorMessage = null,
+            )
+        }
         refresh()
     }
 
@@ -91,13 +106,24 @@ class TicketsViewModel @Inject constructor(
             _uiState.update { it.copy(loading = true, errorMessage = null) }
             repo.listTickets(mode)
                 .onSuccess { list ->
-                    _uiState.update { it.copy(loading = false, tickets = list) }
+                    vault.saveCachedTickets(mode, list)
+                    _uiState.update {
+                        it.copy(loading = false, tickets = list, isCachedOffline = false)
+                    }
                     if (mode == TransportVertical.RAIL) {
                         preCacheRailPdfs(list)
                     }
                 }
                 .onFailure { err ->
-                    _uiState.update { it.copy(loading = false, errorMessage = classifyFfiError(err).message) }
+                    val cached = _uiState.value.tickets.ifEmpty { vault.getCachedTickets(mode) }
+                    _uiState.update {
+                        it.copy(
+                            loading = false,
+                            tickets = cached,
+                            isCachedOffline = cached.isNotEmpty(),
+                            errorMessage = classifyFfiError(err).message,
+                        )
+                    }
                 }
         }
     }

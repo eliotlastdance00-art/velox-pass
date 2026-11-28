@@ -162,6 +162,18 @@ fun TicketsScreen(
         if (state.loading) {
             item { LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = CyberPalette.Cyan) }
         }
+        if (state.isCachedOffline && visibleTickets.isNotEmpty()) {
+            item {
+                CyberCard(borderColor = CyberPalette.Amber.copy(alpha = 0.5f)) {
+                    Text(
+                        text = stringResource(R.string.tickets_cached_offline),
+                        color = CyberPalette.Amber,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
         state.errorMessage?.let { raw ->
             item {
                 OfflineErrorCard(

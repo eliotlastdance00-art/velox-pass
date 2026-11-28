@@ -51,6 +51,7 @@ import tm.veloxpass.core.designsystem.OfflineErrorCard
 import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.designsystem.ServerClockPill
 import tm.veloxpass.core.designsystem.classifyUiMessage
+import tm.veloxpass.core.designsystem.formatCountdownMmSs
 import tm.veloxpass.core.designsystem.formatErrorBannerText
 import tm.veloxpass.core.designsystem.formatShortDate
 import tm.veloxpass.core.model.BookingHoldDomain
@@ -259,13 +260,22 @@ fun TasksMonitorScreen(
                             }
                             task.bookingHold?.let { hold ->
                                 val remSec = hold.expiresAtUnix?.let { (it - nowEpochSec).coerceAtLeast(0L) }
+                                val holdColor = if ((remSec ?: 999L) <= 60L) CyberPalette.Coral else CyberPalette.Emerald
                                 Text(
-                                    text = "${hold.summary.serviceNumber} · ${hold.summary.unitLabel} · ${formatDirhamAsTmt(hold.totalDirham)}" +
-                                        (remSec?.let { " · %02d:%02d".format(it / 60L, it % 60L) } ?: ""),
-                                    color = if ((remSec ?: 999L) <= 60L) CyberPalette.Coral else CyberPalette.Emerald,
+                                    text = "${hold.summary.serviceNumber} · ${hold.summary.unitLabel} · ${formatDirhamAsTmt(hold.totalDirham)}",
+                                    color = holdColor,
                                     fontFamily = FontFamily.Monospace,
                                     style = MaterialTheme.typography.bodySmall,
                                 )
+                                if (remSec != null && task.status == TaskStatusDomain.BOOKING_LOCKED) {
+                                    Text(
+                                        text = stringResource(R.string.sniper_hold_expires_in, formatCountdownMmSs(remSec)),
+                                        color = if (remSec <= 60L) CyberPalette.Coral else CyberPalette.Amber,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                }
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),

@@ -13,6 +13,9 @@ import tm.veloxpass.core.model.PassengerDraft
 import tm.veloxpass.core.model.PassengerGroupRecord
 import tm.veloxpass.core.model.RecentRouteRecord
 import tm.veloxpass.core.model.SavedCardProfile
+import tm.veloxpass.core.model.ScheduleEntryDomain
+import tm.veloxpass.core.model.TicketPassDomain
+import tm.veloxpass.core.model.TransportVertical
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -174,6 +177,30 @@ class SecureVault @Inject constructor(
         prefs.edit().putString(KEY_RECENT_ROUTES, json.encodeToString(updated)).apply()
     }
 
+    fun getCachedTickets(mode: TransportVertical): List<TicketPassDomain> {
+        val raw = prefs.getString("${KEY_CACHED_TICKETS_PREFIX}${mode.name}", null) ?: return emptyList()
+        return runCatching { json.decodeFromString<List<TicketPassDomain>>(raw) }
+            .getOrDefault(emptyList())
+    }
+
+    fun saveCachedTickets(mode: TransportVertical, tickets: List<TicketPassDomain>) {
+        prefs.edit()
+            .putString("${KEY_CACHED_TICKETS_PREFIX}${mode.name}", json.encodeToString(tickets))
+            .apply()
+    }
+
+    fun getCachedSchedules(routeKey: String): List<ScheduleEntryDomain> {
+        val raw = prefs.getString("${KEY_CACHED_SCHEDULES_PREFIX}$routeKey", null) ?: return emptyList()
+        return runCatching { json.decodeFromString<List<ScheduleEntryDomain>>(raw) }
+            .getOrDefault(emptyList())
+    }
+
+    fun saveCachedSchedules(routeKey: String, entries: List<ScheduleEntryDomain>) {
+        prefs.edit()
+            .putString("${KEY_CACHED_SCHEDULES_PREFIX}$routeKey", json.encodeToString(entries))
+            .apply()
+    }
+
     private companion object {
         const val PREFS_NAME = "velox_secure_vault"
         const val FALLBACK_PREFS_NAME = "velox_vault_fallback"
@@ -193,5 +220,7 @@ class SecureVault @Inject constructor(
         const val KEY_PASSENGERS = "passengers_json"
         const val KEY_PASSENGER_GROUPS = "passenger_groups_json"
         const val KEY_RECENT_ROUTES = "recent_routes_json"
+        const val KEY_CACHED_TICKETS_PREFIX = "cached_tickets_"
+        const val KEY_CACHED_SCHEDULES_PREFIX = "cached_schedules_"
     }
 }

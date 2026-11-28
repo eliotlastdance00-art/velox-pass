@@ -298,6 +298,19 @@ fun ScheduleScreen(
             item { LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = CyberPalette.Cyan) }
         }
 
+        if (state.isCachedOffline && state.tab == ScheduleTabKind.TIMETABLE && state.schedules.isNotEmpty()) {
+            item {
+                CyberCard(borderColor = CyberPalette.Amber.copy(alpha = 0.5f)) {
+                    Text(
+                        text = stringResource(R.string.schedule_cached_offline),
+                        color = CyberPalette.Amber,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
+
         state.errorMessage?.let { msg ->
             item {
                 OfflineErrorCard(

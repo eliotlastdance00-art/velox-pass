@@ -190,6 +190,7 @@ pub struct FfiRailCriteria {
     pub require_same_compartment: bool,
     pub prefer_middle_compartments: bool,
     pub preferred_bank: Option<FfiBankKind>,
+    pub extras_minimal: bool,
 }
 
 impl From<FfiRailCriteria> for RailCriteria {
@@ -202,6 +203,7 @@ impl From<FfiRailCriteria> for RailCriteria {
             require_same_compartment: c.require_same_compartment,
             prefer_middle_compartments: c.prefer_middle_compartments,
             preferred_bank: c.preferred_bank.map(Into::into),
+            extras_minimal: c.extras_minimal,
             ..Self::default()
         }
     }
@@ -217,6 +219,7 @@ impl From<RailCriteria> for FfiRailCriteria {
             require_same_compartment: c.require_same_compartment,
             prefer_middle_compartments: c.prefer_middle_compartments,
             preferred_bank: c.preferred_bank.map(Into::into),
+            extras_minimal: c.extras_minimal,
         }
     }
 }

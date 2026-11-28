@@ -44,6 +44,7 @@ data class SchedulePrefill(
     val railBerthPref: BerthPreferenceDomain = BerthPreferenceDomain.ANY,
     val railSameCompartment: Boolean = false,
     val preferMiddleCompartments: Boolean = true,
+    val extrasMinimal: Boolean = true,
     val airCabins: List<AirCabinDomain> = emptyList(),
     val airDirectOnly: Boolean = false,
     val airRequireBaggage: Boolean = false,

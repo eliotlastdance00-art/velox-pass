@@ -144,6 +144,7 @@ class TaskBuilderViewModel @Inject constructor(
                 railBerthPref = if (prefill.isClone || prefill.railWagonTypes.isNotEmpty()) prefill.railBerthPref else st.railBerthPref,
                 railSameCompartment = if (prefill.isClone || prefill.railWagonTypes.isNotEmpty()) prefill.railSameCompartment else st.railSameCompartment,
                 preferMiddleCompartments = if (prefill.isClone || prefill.railWagonTypes.isNotEmpty()) prefill.preferMiddleCompartments else st.preferMiddleCompartments,
+                extrasMinimal = if (prefill.isClone) prefill.extrasMinimal else st.extrasMinimal,
                 airCabinPriority = prefill.airCabins.ifEmpty { st.airCabinPriority },
                 airDirectOnly = if (prefill.isClone) prefill.airDirectOnly else st.airDirectOnly,
                 airRequireBaggage = if (prefill.isClone) prefill.airRequireBaggage else st.airRequireBaggage,
@@ -430,6 +431,7 @@ class TaskBuilderViewModel @Inject constructor(
     fun setBerthPref(pref: BerthPreferenceDomain) = _uiState.update { it.copy(railBerthPref = pref) }
     fun setSameCompartment(v: Boolean) = _uiState.update { it.copy(railSameCompartment = v) }
     fun setPreferMiddle(v: Boolean) = _uiState.update { it.copy(preferMiddleCompartments = v) }
+    fun setExtrasMinimal(v: Boolean) = _uiState.update { it.copy(extrasMinimal = v) }
     fun updateTimeMin(v: String) = _uiState.update { it.copy(departureTimeMin = v, errorMessage = null) }
     fun updateTimeMax(v: String) = _uiState.update { it.copy(departureTimeMax = v, errorMessage = null) }
     fun updateMaxBudgetTmt(v: String) {

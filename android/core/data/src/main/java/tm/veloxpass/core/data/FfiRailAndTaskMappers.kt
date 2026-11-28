@@ -139,6 +139,7 @@ fun FfiSniperTask.toDomain(): SniperTaskDomain {
         railBerthPref = railCrit?.berthPreference?.toDomain() ?: BerthPreferenceDomain.ANY,
         railSameCompartment = railCrit?.requireSameCompartment ?: false,
         preferMiddleCompartments = railCrit?.preferMiddleCompartments ?: true,
+        extrasMinimal = railCrit?.extrasMinimal ?: true,
         airCabins = mappedAirCabins,
         airDirectOnly = airCrit?.directOnly ?: false,
         airRequireBaggage = airCrit?.requireBaggage ?: false,
@@ -178,6 +179,7 @@ fun CreateSniperTaskRequest.toFfiConfig(locale: AppLanguage): FfiSniperTaskConfi
                 requireSameCompartment = railSameCompartment,
                 preferMiddleCompartments = preferMiddleCompartments,
                 preferredBank = preferredBank.toFfi(),
+                extrasMinimal = extrasMinimal,
             ),
         )
     } else {

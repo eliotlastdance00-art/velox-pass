@@ -56,6 +56,7 @@ async fn engine_catalogs_validation_and_task_crud_work() {
                 require_same_compartment: true,
                 prefer_middle_compartments: true,
                 preferred_bank: Some(FfiBankKind::AltynAsyr),
+                extras_minimal: true,
             },
         },
         departure_time_min: None,

@@ -247,6 +247,19 @@ fun TaskBuilderAdvancedCard(
                 )
                 Switch(checked = state.preferMiddleCompartments, onCheckedChange = vm::setPreferMiddle)
             }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.task_extras_minimal),
+                    color = CyberPalette.TextPrimary,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.weight(1f),
+                )
+                Switch(checked = state.extrasMinimal, onCheckedChange = vm::setExtrasMinimal)
+            }
         }
 
         Row(

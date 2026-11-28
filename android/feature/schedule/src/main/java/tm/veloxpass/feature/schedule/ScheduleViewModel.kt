@@ -57,6 +57,7 @@ data class ScheduleUiState(
     val radarScanning: Boolean = false,
     val hasSearched: Boolean = false,
     val loading: Boolean = false,
+    val isCachedOffline: Boolean = false,
     val errorMessage: String? = null,
     val pickerTarget: PickerTarget? = null,
 )
@@ -141,6 +142,7 @@ class ScheduleViewModel @Inject constructor(
                     radarDays = emptyList(),
                     radarScanning = false,
                     hasSearched = false,
+                    isCachedOffline = false,
                     errorMessage = null,
                 )
             }
@@ -160,6 +162,7 @@ class ScheduleViewModel @Inject constructor(
                     radarDays = emptyList(),
                     radarScanning = false,
                     hasSearched = false,
+                    isCachedOffline = false,
                     errorMessage = null,
                 )
             }
@@ -178,6 +181,7 @@ class ScheduleViewModel @Inject constructor(
                     radarDays = emptyList(),
                     radarScanning = false,
                     hasSearched = false,
+                    isCachedOffline = false,
                     errorMessage = null,
                 )
             }
@@ -185,7 +189,7 @@ class ScheduleViewModel @Inject constructor(
     }
 
     fun selectTab(tab: ScheduleTabKind) {
-        _uiState.update { it.copy(tab = tab, errorMessage = null) }
+        _uiState.update { it.copy(tab = tab, isCachedOffline = false, errorMessage = null) }
     }
 
     fun updateDate(isoDate: String) {
@@ -356,16 +360,26 @@ class ScheduleViewModel @Inject constructor(
                     }
                 }
             } else {
+                val routeKey = "${s.mode.name}:${s.originId}:${s.destinationId}"
                 repo.searchSchedules(
                     mode = s.mode,
                     origin = s.originId,
                     destination = s.destinationId,
                     departureDate = s.travelDateIso,
                 ).onSuccess { list ->
-                    _uiState.update { it.copy(loading = false, schedules = list) }
-                }.onFailure { err ->
+                    vault.saveCachedSchedules(routeKey, list)
                     _uiState.update {
-                        it.copy(loading = false, errorMessage = classifyFfiError(err).message)
+                        it.copy(loading = false, schedules = list, isCachedOffline = false)
+                    }
+                }.onFailure { err ->
+                    val cached = vault.getCachedSchedules(routeKey)
+                    _uiState.update {
+                        it.copy(
+                            loading = false,
+                            schedules = cached,
+                            isCachedOffline = cached.isNotEmpty(),
+                            errorMessage = classifyFfiError(err).message,
+                        )
                     }
                 }
             }

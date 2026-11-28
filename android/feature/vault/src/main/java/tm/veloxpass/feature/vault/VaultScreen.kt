@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -33,6 +34,9 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -229,6 +233,14 @@ fun VaultScreen(
                     }
                 }
                 items(state.passengers, key = { it.id }) { p ->
+                    var editing by remember(p.id) { mutableStateOf(false) }
+                    if (editing) {
+                        EditPassengerDialog(
+                            passenger = p,
+                            vm = viewModel,
+                            onDismiss = { editing = false },
+                        )
+                    }
                     CyberCard {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -250,12 +262,21 @@ fun VaultScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                             }
-                            IconButton(onClick = { viewModel.deletePassenger(p.id) }) {
-                                Icon(
-                                    imageVector = Icons.Outlined.DeleteOutline,
-                                    contentDescription = stringResource(R.string.btn_delete),
-                                    tint = CyberPalette.Coral,
-                                )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(onClick = { editing = true }) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Edit,
+                                        contentDescription = stringResource(R.string.btn_edit),
+                                        tint = CyberPalette.Cyan,
+                                    )
+                                }
+                                IconButton(onClick = { viewModel.deletePassenger(p.id) }) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.DeleteOutline,
+                                        contentDescription = stringResource(R.string.btn_delete),
+                                        tint = CyberPalette.Coral,
+                                    )
+                                }
                             }
                         }
                     }
