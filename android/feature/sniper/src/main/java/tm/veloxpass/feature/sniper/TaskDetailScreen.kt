@@ -342,7 +342,7 @@ fun TaskDetailScreen(
         } else {
             items(state.selectedLogs, key = { it.id }) { log ->
                 val displayMsg = if (log.message.startsWith("@err:")) {
-                    formatErrorBannerText(context, log.message)
+                    formatErrorBannerText(ctx, log.message)
                 } else {
                     log.message
                 }

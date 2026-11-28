@@ -1231,11 +1231,7 @@ async fn midnight_release_retries_inventory_taken_immediately_and_expires_cleanl
             self.hold_attempts.fetch_add(1, Ordering::SeqCst);
             Err(DomainError::InventoryTaken)
         }
-        async fn cancel_booking(
-            &self,
-            _h: &BookingHold,
-            _l: Locale,
-        ) -> Result<(), DomainError> {
+        async fn cancel_booking(&self, _h: &BookingHold, _l: Locale) -> Result<(), DomainError> {
             Ok(())
         }
         async fn list_tickets(&self, _l: Locale) -> Result<Vec<TicketPass>, DomainError> {
