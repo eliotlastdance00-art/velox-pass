@@ -84,7 +84,7 @@ internal fun VaultReadinessAndAlarmCards(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Play alarm on lock/purchase", color = CyberPalette.TextPrimary)
+            Text(stringResource(R.string.vault_alarm_on_lock), color = CyberPalette.TextPrimary)
             Switch(checked = state.alarmSoundEnabled, onCheckedChange = vm::setAlarmSoundEnabled)
         }
         Row(
@@ -92,7 +92,7 @@ internal fun VaultReadinessAndAlarmCards(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Vibrate on alert", color = CyberPalette.TextPrimary)
+            Text(stringResource(R.string.vault_alarm_vibrate), color = CyberPalette.TextPrimary)
             Switch(checked = state.alarmVibrateEnabled, onCheckedChange = vm::setAlarmVibrateEnabled)
         }
     }
@@ -116,10 +116,10 @@ private fun ReadinessCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("00:00 TMT Readiness", color = CyberPalette.TextPrimary, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.vault_readiness_title), color = CyberPalette.TextPrimary, fontWeight = FontWeight.Bold)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 CyberStatusChip(
-                    label = if (status.allCoreReady) "ARMED" else "CHECK",
+                    label = stringResource(if (status.allCoreReady) R.string.vault_readiness_armed else R.string.vault_readiness_check),
                     color = if (status.allCoreReady) CyberPalette.Emerald else CyberPalette.Amber,
                 )
                 OutlinedButton(onClick = onRefresh) {
@@ -127,11 +127,11 @@ private fun ReadinessCard(
                 }
             }
         }
-        ReadinessRow("Notifications", status.notificationsGranted, onGrantNotifications)
-        ReadinessRow("Exact 00:00 Alarm", status.exactAlarmsAllowed, onGrantExactAlarms)
-        ReadinessRow("Battery Unrestricted", status.batteryUnrestricted, onGrantBattery)
-        ReadinessRow("SMS Auto-OTP (RECEIVE_SMS)", status.receiveSmsGranted, onGrantSms)
-        ReadinessRow("Notification OTP Listener", status.notifListenerEnabled, onGrantNotifListener)
+        ReadinessRow(stringResource(R.string.vault_readiness_notif), status.notificationsGranted, onGrantNotifications)
+        ReadinessRow(stringResource(R.string.vault_readiness_exact_alarm), status.exactAlarmsAllowed, onGrantExactAlarms)
+        ReadinessRow(stringResource(R.string.vault_readiness_battery), status.batteryUnrestricted, onGrantBattery)
+        ReadinessRow(stringResource(R.string.vault_readiness_sms), status.receiveSmsGranted, onGrantSms)
+        ReadinessRow(stringResource(R.string.vault_readiness_notif_listener), status.notifListenerEnabled, onGrantNotifListener)
     }
 }
 
@@ -156,7 +156,7 @@ private fun ReadinessRow(
             CyberStatusChip("OK", CyberPalette.Emerald)
         } else {
             OutlinedButton(onClick = onFix) {
-                Text("Enable", color = CyberPalette.Amber)
+                Text(stringResource(R.string.vault_readiness_enable), color = CyberPalette.Amber)
             }
         }
     }

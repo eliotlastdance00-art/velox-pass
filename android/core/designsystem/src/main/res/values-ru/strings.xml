@@ -124,7 +124,7 @@
     <string name="task_dep_max">Отпр &lt;= ЧЧ:ММ</string>
     <string name="task_max_budget">Макс. бюджет (TMT)</string>
     <string name="task_contact_email">Эл. почта (необяз.)</string>
-    <string name="task_sync_pax">Загрузить из РЖД</string>
+    <string name="task_sync_pax">Синхр. пассажиров ЖД</string>
     <string name="task_save_group">Сохр. группу</string>
     <string name="task_save_group_title">Сохранить группу</string>
     <string name="task_group_name_hint">Название (напр. Семья)</string>
@@ -138,4 +138,26 @@
     <string name="auth_resend_otp">Повторить SMS</string>
     <string name="vault_alert_sound">Звук уведомления задачи</string>
     <string name="vault_test_siren">Тест звука</string>
+    <string name="vault_alarm_on_lock">Сигнал при броне/покупке</string>
+    <string name="vault_alarm_vibrate">Вибрация при сигнале</string>
+    <string name="vault_readiness_title">Готовность к 00:00 TMT</string>
+    <string name="vault_readiness_armed">ГОТОВО</string>
+    <string name="vault_readiness_check">ПРОВЕРИТЬ</string>
+    <string name="vault_readiness_notif">Уведомления</string>
+    <string name="vault_readiness_exact_alarm">Точный будильник 00:00</string>
+    <string name="vault_readiness_battery">Без огранич. батареи</string>
+    <string name="vault_readiness_sms">Авто-OTP из SMS</string>
+    <string name="vault_readiness_notif_listener">Чтение OTP из уведомл.</string>
+    <string name="vault_readiness_enable">Включить</string>
+    <string name="vault_sync_pax_railway">Загрузить пассажиров из ЖД</string>
+    <string name="tickets_sort_soonest">↑ Ближайшие</string>
+    <string name="tickets_sort_latest">↓ Поздние</string>
+    <string name="tickets_next_dep_fmt">СЛЕД. РЕЙС · ЧЕРЕЗ %1$s</string>
+    <string name="tickets_book_return">Обратный билет</string>
+    <string name="tickets_save">Сохранить</string>
+    <string name="tickets_share">Поделиться</string>
+    <string name="tickets_filter_all">ВСЕ</string>
+    <string name="tickets_filter_upcoming">ПРЕДСТОЯЩИЕ</string>
+    <string name="tickets_filter_today">СЕГОДНЯ</string>
+    <string name="tickets_filter_yesterday">ВЧЕРА</string>
 </resources>

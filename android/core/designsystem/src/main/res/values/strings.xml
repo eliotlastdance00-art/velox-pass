@@ -138,4 +138,26 @@
     <string name="auth_resend_otp">Resend OTP</string>
     <string name="vault_alert_sound">Task Alert Sound</string>
     <string name="vault_test_siren">Test Alert</string>
+    <string name="vault_alarm_on_lock">Play alarm on lock/purchase</string>
+    <string name="vault_alarm_vibrate">Vibrate on alert</string>
+    <string name="vault_readiness_title">00:00 TMT Readiness</string>
+    <string name="vault_readiness_armed">ARMED</string>
+    <string name="vault_readiness_check">CHECK</string>
+    <string name="vault_readiness_notif">Notifications</string>
+    <string name="vault_readiness_exact_alarm">Exact 00:00 Alarm</string>
+    <string name="vault_readiness_battery">Battery Unrestricted</string>
+    <string name="vault_readiness_sms">SMS Auto-OTP</string>
+    <string name="vault_readiness_notif_listener">Notification OTP Listener</string>
+    <string name="vault_readiness_enable">Enable</string>
+    <string name="vault_sync_pax_railway">Sync Saved Passengers from Railway</string>
+    <string name="tickets_sort_soonest">↑ Soonest</string>
+    <string name="tickets_sort_latest">↓ Latest</string>
+    <string name="tickets_next_dep_fmt">NEXT DEPARTURE · IN %1$s</string>
+    <string name="tickets_book_return">Book Return</string>
+    <string name="tickets_save">Save</string>
+    <string name="tickets_share">Share</string>
+    <string name="tickets_filter_all">ALL</string>
+    <string name="tickets_filter_upcoming">UPCOMING</string>
+    <string name="tickets_filter_today">TODAY</string>
+    <string name="tickets_filter_yesterday">YESTERDAY</string>
 </resources>

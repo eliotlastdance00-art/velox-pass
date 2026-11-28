@@ -138,4 +138,26 @@
     <string name="auth_resend_otp">Täzeden al</string>
     <string name="vault_alert_sound">Tabşyryk duýduryş sesi</string>
     <string name="vault_test_siren">Sesi barla</string>
+    <string name="vault_alarm_on_lock">Bron/satyn alnanda ses çykart</string>
+    <string name="vault_alarm_vibrate">Duýduryşda titreme</string>
+    <string name="vault_readiness_title">00:00 TMT Taýýarlyk</string>
+    <string name="vault_readiness_armed">TAÝÝAR</string>
+    <string name="vault_readiness_check">BARLA</string>
+    <string name="vault_readiness_notif">Bildirişler</string>
+    <string name="vault_readiness_exact_alarm">Takyk 00:00 Jaňy</string>
+    <string name="vault_readiness_battery">Batareýa çäklendirmesiz</string>
+    <string name="vault_readiness_sms">SMS Awto-OTP</string>
+    <string name="vault_readiness_notif_listener">Bildiriş OTP diňleýjisi</string>
+    <string name="vault_readiness_enable">Işlet</string>
+    <string name="vault_sync_pax_railway">Demirýoldan ýolagçylary ýükle</string>
+    <string name="tickets_sort_soonest">↑ Iň ýakyn</string>
+    <string name="tickets_sort_latest">↓ Iň soňky</string>
+    <string name="tickets_next_dep_fmt">INDİKİ UGRAŞ · %1$s GALDY</string>
+    <string name="tickets_book_return">Yzyna bilet al</string>
+    <string name="tickets_save">Ýatda sakla</string>
+    <string name="tickets_share">Paýlaş</string>
+    <string name="tickets_filter_all">ÄHLISI</string>
+    <string name="tickets_filter_upcoming">GELJEK</string>
+    <string name="tickets_filter_today">ŞU GÜN</string>
+    <string name="tickets_filter_yesterday">DÜÝN</string>
 </resources>

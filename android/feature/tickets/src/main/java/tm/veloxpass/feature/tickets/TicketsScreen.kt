@@ -113,7 +113,13 @@ fun TicketsScreen(
                 }
                 OutlinedButton(onClick = viewModel::toggleSortOrder) {
                     Text(
-                        text = if (state.sortOrder == TicketSortOrder.SOONEST) "↑ Soonest" else "↓ Latest",
+                        text = stringResource(
+                            if (state.sortOrder == TicketSortOrder.SOONEST) {
+                                R.string.tickets_sort_soonest
+                            } else {
+                                R.string.tickets_sort_latest
+                            },
+                        ),
                         color = CyberPalette.Amber,
                     )
                 }
@@ -122,10 +128,16 @@ fun TicketsScreen(
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(TicketDateFilter.entries) { filter ->
+                    val labelRes = when (filter) {
+                        TicketDateFilter.ALL -> R.string.tickets_filter_all
+                        TicketDateFilter.UPCOMING -> R.string.tickets_filter_upcoming
+                        TicketDateFilter.TODAY -> R.string.tickets_filter_today
+                        TicketDateFilter.YESTERDAY -> R.string.tickets_filter_yesterday
+                    }
                     FilterChip(
                         selected = state.dateFilter == filter,
                         onClick = { viewModel.setDateFilter(filter) },
-                        label = { Text(filter.name) },
+                        label = { Text(stringResource(labelRes)) },
                     )
                 }
             }
@@ -141,7 +153,7 @@ fun TicketsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("NEXT DEPARTURE · IN $eta", color = CyberPalette.Emerald, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.tickets_next_dep_fmt, eta), color = CyberPalette.Emerald, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                             Text("#${pass.serviceNumber} · ${pass.origin} → ${pass.destination}", color = CyberPalette.TextPrimary, fontWeight = FontWeight.Bold)
                             Text("${pass.departureAt} · ${pass.unitAssignment}", color = CyberPalette.TextSecondary, style = MaterialTheme.typography.bodySmall)
                         }
@@ -257,7 +269,7 @@ private fun TicketPassCard(
                 }
             }
             OutlinedButton(onClick = onBookReturn, modifier = Modifier.weight(1f)) {
-                Text("Book Return", color = CyberPalette.Amber)
+                Text(stringResource(R.string.tickets_book_return), color = CyberPalette.Amber)
             }
         }
     }
@@ -309,10 +321,10 @@ private fun TicketPdfViewerDialog(
         dismissButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 TextButton(onClick = onSave, enabled = !loading && pages.isNotEmpty()) {
-                    Text("Save", color = CyberPalette.Emerald)
+                    Text(stringResource(R.string.tickets_save), color = CyberPalette.Emerald)
                 }
                 TextButton(onClick = onShare, enabled = !loading && pages.isNotEmpty()) {
-                    Text("Share", color = CyberPalette.Cyan)
+                    Text(stringResource(R.string.tickets_share), color = CyberPalette.Cyan)
                 }
             }
         },

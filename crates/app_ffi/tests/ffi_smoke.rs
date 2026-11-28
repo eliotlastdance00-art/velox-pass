@@ -137,5 +137,9 @@ async fn resume_locked_payment_rejects_missing_and_pending_tasks() {
         .resume_locked_payment(999, Box::new(DummyHost), Box::new(DummySink))
         .await
         .unwrap_err();
-    assert!(matches!(err, velox_app_ffi::FfiError::Protocol { .. }));
+    if velox_app_ffi::LICENSE_ENFORCEMENT_ENABLED {
+        assert!(matches!(err, velox_app_ffi::FfiError::Protocol { .. }));
+    } else {
+        assert!(matches!(err, velox_app_ffi::FfiError::InvalidForm { .. }));
+    }
 }

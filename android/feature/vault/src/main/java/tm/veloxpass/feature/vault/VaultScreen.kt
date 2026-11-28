@@ -193,7 +193,7 @@ fun VaultScreen(
                             CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = CyberPalette.Cyan)
                             Spacer(Modifier.width(6.dp))
                         }
-                        Text("Sync Saved Passengers from Railway", color = CyberPalette.Cyan)
+                        Text(stringResource(R.string.vault_sync_pax_railway), color = CyberPalette.Cyan)
                     }
                 }
                 items(state.passengers, key = { it.id }) { p ->
