@@ -1179,10 +1179,10 @@ async fn midnight_release_retries_inventory_taken_immediately_and_expires_cleanl
         fn mode(&self) -> TransportMode {
             TransportMode::Rail
         }
-        async fn is_authenticated(&self) -> bool {
-            true
+        async fn check_session_alive(&self, _locale: Locale) -> Result<bool, DomainError> {
+            Ok(true)
         }
-        async fn fetch_schedule(
+        async fn search_schedules(
             &self,
             _q: &RouteQuery,
             _l: Locale,
@@ -1198,7 +1198,7 @@ async fn midnight_release_retries_inventory_taken_immediately_and_expires_cleanl
                 offer_id: "606:3".into(),
                 mode: TransportMode::Rail,
                 service_number: "606".into(),
-                travel_date: "2026-12-05".into(),
+                travel_date: "2026-12-12".into(),
                 departure_time: "17:50".into(),
                 arrival_time: "08:02".into(),
                 origin_label: "Aşgabat".into(),
@@ -1254,6 +1254,9 @@ async fn midnight_release_retries_inventory_taken_immediately_and_expires_cleanl
         ) -> Result<String, DomainError> {
             unreachable!()
         }
+        async fn attempt_auto_relogin(&self, _id: i64, _l: Locale) -> Result<bool, DomainError> {
+            Ok(false)
+        }
     }
 
     let provider = Arc::new(MidnightProvider {
@@ -1261,7 +1264,7 @@ async fn midnight_release_retries_inventory_taken_immediately_and_expires_cleanl
     });
     let registry = Arc::new(ProviderRegistry::new().register_provider(provider.clone()));
     let repo = Arc::new(InMemoryRepo::new());
-    // 2026-11-27 23:59:59+05:00 = 2026-11-27 18:59:59 UTC (within prewarm/burst window)
+    // 2026-11-28 00:00:00+05:00 = 14 days before 2026-12-12
     let release_utc_ms = chrono::DateTime::parse_from_rfc3339("2026-11-28T00:00:00+05:00")
         .unwrap()
         .timestamp_millis();
@@ -1277,7 +1280,7 @@ async fn midnight_release_retries_inventory_taken_immediately_and_expires_cleanl
         mode: TransportMode::Rail,
         origin: LocationId::new("17"),
         destination: LocationId::new("4"),
-        travel_dates: vec!["2026-12-05".into()],
+        travel_dates: vec!["2026-12-12".into()],
         return_date: None,
         passengers: vec![sample_passenger()],
         contact: sample_contact(),
@@ -1285,7 +1288,7 @@ async fn midnight_release_retries_inventory_taken_immediately_and_expires_cleanl
         departure_time_min: None,
         departure_time_max: None,
         max_total_dirham: None,
-        trigger: TriggerMode::MidnightRelease { window_sec: 1 },
+        trigger: TriggerMode::MidnightRelease { window_sec: 2 },
         payment_policy: PaymentPolicy::ReserveOnly {
             bank: BankKind::AltynAsyr,
         },
