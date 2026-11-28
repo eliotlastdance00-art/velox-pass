@@ -85,6 +85,18 @@ async fn engine_catalogs_validation_and_task_crud_work() {
     );
     assert!(lic.device_id.starts_with("VR-"));
     assert_eq!(engine.rate_limit_cooldown_sec(), 0);
+    assert!(!engine.has_rail_mobile_session());
+    assert_eq!(
+        engine.get_rail_transport_mode(),
+        velox_app_ffi::FfiRailTransportMode::Auto
+    );
+    engine
+        .set_rail_transport_mode(velox_app_ffi::FfiRailTransportMode::MobileApi)
+        .unwrap();
+    assert_eq!(
+        engine.get_rail_transport_mode(),
+        velox_app_ffi::FfiRailTransportMode::MobileApi
+    );
 }
 
 #[allow(clippy::unwrap_used)]

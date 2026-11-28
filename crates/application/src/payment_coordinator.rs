@@ -59,7 +59,7 @@ pub async fn finalize_hold_payment(
         .submit_card_payment(&hold, &card, cfg.locale)
         .await?;
 
-    for attempt in 0..MAX_OTP_ATTEMPTS {
+    for attempt in 0..=MAX_OTP_ATTEMPTS {
         match outcome {
             PaymentOutcome::Completed | PaymentOutcome::Redirected { .. } => {
                 repo.mark_completed(task_id).await?;
@@ -74,6 +74,9 @@ pub async fn finalize_hold_payment(
                 });
             }
             PaymentOutcome::AcsOtpRequired { challenge } => {
+                if attempt == MAX_OTP_ATTEMPTS {
+                    return Err(DomainError::WrongOtp);
+                }
                 if let Some(ref bank_err) = challenge.error_message {
                     let msg = format!(
                         "3DS OTP retry ({}/{}): {bank_err}",

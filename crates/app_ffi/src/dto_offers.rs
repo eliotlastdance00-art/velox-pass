@@ -1,6 +1,7 @@
 use velox_domain::model::offer::{
     AirCabinClass, AirCabinOption, AirOfferDetails, OfferDetails, RailOfferDetails, TripOffer,
 };
+use velox_provider_railway::RailTransportMode;
 
 use crate::dto_common::FfiTransportMode;
 
@@ -121,6 +122,33 @@ impl From<TripOffer> for FfiTripOffer {
                 air_direct_flight: Some(direct_flight),
                 air_cabins: cabins.into_iter().map(FfiAirCabinOption::from).collect(),
             },
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum FfiRailTransportMode {
+    Auto,
+    MobileApi,
+    Web,
+}
+
+impl From<FfiRailTransportMode> for RailTransportMode {
+    fn from(m: FfiRailTransportMode) -> Self {
+        match m {
+            FfiRailTransportMode::Auto => Self::Auto,
+            FfiRailTransportMode::MobileApi => Self::MobileApi,
+            FfiRailTransportMode::Web => Self::Web,
+        }
+    }
+}
+
+impl From<RailTransportMode> for FfiRailTransportMode {
+    fn from(m: RailTransportMode) -> Self {
+        match m {
+            RailTransportMode::Auto => Self::Auto,
+            RailTransportMode::MobileApi => Self::MobileApi,
+            RailTransportMode::Web => Self::Web,
         }
     }
 }

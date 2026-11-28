@@ -1,14 +1,14 @@
-use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, RwLock};
 
 use async_trait::async_trait;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use tokio::sync::Mutex as AsyncMutex;
 use velox_domain::error::DomainError;
-use velox_domain::model::offer::{BookingCriteria, OfferDetails, TripOffer};
+use velox_domain::model::offer::{BookingCriteria, TripOffer};
 use velox_domain::model::passenger::{ContactInfo, PassengerInput};
-use velox_domain::model::ticket::{BankKind, BookingHold, TicketPass};
+use velox_domain::model::ticket::{BookingHold, TicketPass};
 use velox_domain::model::transport::{
     AvailabilityQuery, Locale, RouteQuery, ScheduleEntry, TransportMode,
 };
@@ -16,42 +16,135 @@ use velox_domain::policy::validation::{is_valid_otp, normalize_turkmen_phone};
 use velox_domain::ports::{AuthProvider, TransportProvider};
 use velox_infra_http::{HttpSessionPool, RequestPriority};
 
-use crate::booking_helpers::{
-    booking_extras_for, build_booking_search_path, build_hold_from_form_url,
-    filter_schedule_entries, inbound_criteria, leg_matches_rail_criteria, leg_price_dirham,
-    map_records_to_passes, map_trip_options_to_offers, parse_wagon_type_from_offer_id,
-};
+use crate::booking_helpers::filter_schedule_entries;
 use crate::client::RailwayClient;
-use crate::live_availability::{check_rail_live_availability, RailLiveTripAvailability};
-use crate::models::{
-    railway_api_client_for_bank, BookingRecord, CheckoutPageData, CreateBookingRequest,
-    RailwayContactWire, RailwayPassengerWire, RawCreateBookingData, RequestOtpResult,
-    SavedPassenger,
+use crate::hybrid_checkout::{
+    check_hybrid_session_alive, evaluate_hybrid_offer, list_hybrid_tickets,
+    search_hybrid_availability,
 };
-use crate::rsc_parser::{is_login_redirect, parse_search_trips};
+use crate::hybrid_helpers::{
+    create_hybrid_booking_hold, fetch_hybrid_checkout, should_fallback_to_web, HybridTransport,
+    RailTransportMode,
+};
+use crate::live_availability::{
+    check_mobile_live_availability, check_rail_live_availability, RailLiveTripAvailability,
+};
+use crate::mobile_client::{
+    RailwayMobileClient, TokenPersistHook, DEFAULT_RAILWAY_MOBILE_BASE_URL,
+};
+use crate::models::{CheckoutPageData, RequestOtpResult, SavedPassenger};
 use crate::schedule::parse_schedule_html;
-use crate::seat_allocator::allocate_seats_for_leg;
 
 pub use crate::booking_helpers::interleave_trip_options;
 pub use crate::client::DEFAULT_RAILWAY_BASE_URL;
 
-const MAX_SEAT_TAKEN_RETRIES: usize = 3;
-const MAX_CHECKOUT_CACHE_ENTRIES: usize = 128;
-
-/// Clean Architecture adapter for `railway.gov.tm` implementing both
-/// `TransportProvider` (`TransportMode::Rail`) and `AuthProvider`.
+/// Dual-transport adapter for Turkmenistan Railways (`railway.gov.tm` Web + `api.railway.gov.tm/v2/`).
 pub struct RailwayProvider {
     client: RailwayClient,
+    mobile_client: RailwayMobileClient,
+    transport_mode: RwLock<RailTransportMode>,
     availability_fetch_lock: AsyncMutex<()>,
     checkout_cache: AsyncMutex<HashMap<String, CheckoutPageData>>,
 }
 
 impl RailwayProvider {
     pub fn new(base_url: Option<&str>, pool: Arc<HttpSessionPool>) -> Self {
+        let mobile_url = if base_url.is_none() {
+            Some(DEFAULT_RAILWAY_MOBILE_BASE_URL)
+        } else {
+            None
+        };
+        Self::new_with_urls(base_url, mobile_url, pool)
+    }
+
+    pub fn new_with_urls(
+        web_base_url: Option<&str>,
+        mobile_base_url: Option<&str>,
+        pool: Arc<HttpSessionPool>,
+    ) -> Self {
         Self {
-            client: RailwayClient::new(base_url, pool),
+            client: RailwayClient::new(web_base_url, Arc::clone(&pool)),
+            mobile_client: RailwayMobileClient::new(mobile_base_url, pool),
+            transport_mode: RwLock::new(RailTransportMode::Auto),
             availability_fetch_lock: AsyncMutex::new(()),
             checkout_cache: AsyncMutex::new(HashMap::new()),
+        }
+    }
+
+    pub fn transport_mode(&self) -> RailTransportMode {
+        self.transport_mode
+            .read()
+            .map(|g| *g)
+            .unwrap_or(RailTransportMode::Auto)
+    }
+
+    pub fn set_transport_mode(&self, mode: RailTransportMode) {
+        if let Ok(mut g) = self.transport_mode.write() {
+            *g = mode;
+        }
+    }
+
+    pub fn set_mobile_token_persist_hook(&self, hook: Option<TokenPersistHook>) {
+        self.mobile_client.set_token_persist_hook(hook);
+    }
+
+    pub fn import_mobile_tokens_json(&self, raw: &str) -> Result<(), DomainError> {
+        self.mobile_client.import_tokens_json(raw)
+    }
+
+    pub fn export_mobile_tokens_json(&self) -> Result<Option<String>, DomainError> {
+        self.mobile_client.export_tokens_json()
+    }
+
+    pub fn has_mobile_session(&self) -> bool {
+        self.mobile_client.has_tokens()
+    }
+
+    pub async fn request_mobile_otp(
+        &self,
+        phone_digits: &str,
+        locale: Locale,
+    ) -> Result<(), DomainError> {
+        self.mobile_client.request_otp(phone_digits, locale).await
+    }
+
+    pub async fn verify_mobile_otp(
+        &self,
+        phone_digits: &str,
+        otp: &str,
+        locale: Locale,
+    ) -> Result<String, DomainError> {
+        let pair = self
+            .mobile_client
+            .verify_otp(phone_digits, otp, locale)
+            .await?;
+        serde_json::to_string(&pair)
+            .map_err(|e| DomainError::Internal(format!("serialize mobile tokens: {e}")))
+    }
+
+    pub async fn logout_mobile(&self, locale: Locale) -> Result<(), DomainError> {
+        self.mobile_client.logout(locale).await
+    }
+
+    fn prefer_mobile(&self) -> bool {
+        match self.transport_mode() {
+            RailTransportMode::MobileApi => self.mobile_client.is_configured(),
+            RailTransportMode::Web => false,
+            RailTransportMode::Auto => self.mobile_client.has_tokens(),
+        }
+    }
+
+    fn allow_web_fallback(&self) -> bool {
+        self.transport_mode() == RailTransportMode::Auto
+    }
+
+    fn hybrid_ctx(&self) -> HybridTransport<'_> {
+        HybridTransport {
+            web_client: &self.client,
+            mobile_client: &self.mobile_client,
+            checkout_cache: &self.checkout_cache,
+            prefer_mobile: self.prefer_mobile(),
+            allow_web_fallback: self.allow_web_fallback(),
         }
     }
 
@@ -72,13 +165,20 @@ impl RailwayProvider {
         checkout_path: &str,
         locale: Locale,
     ) -> Result<CheckoutPageData, DomainError> {
-        self.client.fetch_checkout(checkout_path, locale).await
+        fetch_hybrid_checkout(&self.hybrid_ctx(), checkout_path, locale).await
     }
 
     pub async fn list_saved_passengers(
         &self,
         locale: Locale,
     ) -> Result<Vec<SavedPassenger>, DomainError> {
+        if self.prefer_mobile() {
+            match self.mobile_client.list_saved_passengers(locale).await {
+                Ok(list) => return Ok(list),
+                Err(e) if self.allow_web_fallback() && should_fallback_to_web(&e) => {}
+                Err(e) => return Err(e),
+            }
+        }
         self.client.list_saved_passengers(locale).await
     }
 
@@ -94,6 +194,21 @@ impl RailwayProvider {
         locale: Locale,
     ) -> Result<Vec<RailLiveTripAvailability>, DomainError> {
         let _fetch_guard = self.availability_fetch_lock.lock().await;
+        if self.prefer_mobile() {
+            match check_mobile_live_availability(
+                &self.mobile_client,
+                source_id,
+                destination_id,
+                date,
+                locale,
+            )
+            .await
+            {
+                Ok(v) => return Ok(v),
+                Err(e) if self.allow_web_fallback() && should_fallback_to_web(&e) => {}
+                Err(e) => return Err(e),
+            }
+        }
         check_rail_live_availability(&self.client, source_id, destination_id, date, locale).await
     }
 
@@ -111,12 +226,7 @@ impl TransportProvider for RailwayProvider {
     }
 
     async fn check_session_alive(&self, locale: Locale) -> Result<bool, DomainError> {
-        let url = self.client.localized_url(locale, "/me");
-        let (final_url, body) = self
-            .client
-            .get_text(&url, RequestPriority::Normal, false)
-            .await?;
-        Ok(!is_login_redirect(&final_url, &body))
+        check_hybrid_session_alive(&self.hybrid_ctx(), locale).await
     }
 
     async fn search_schedules(
@@ -129,7 +239,6 @@ impl TransportProvider for RailwayProvider {
             .client
             .get_text(&url, RequestPriority::Normal, false)
             .await?;
-
         let routes = parse_schedule_html(&html)?;
         Ok(filter_schedule_entries(routes, query))
     }
@@ -140,40 +249,7 @@ impl TransportProvider for RailwayProvider {
         locale: Locale,
     ) -> Result<Vec<TripOffer>, DomainError> {
         let _fetch_guard = self.availability_fetch_lock.lock().await;
-
-        let source_id = query.origin.0.parse::<u64>().unwrap_or(0);
-        let destination_id = query.destination.0.parse::<u64>().unwrap_or(0);
-        let path = build_booking_search_path(query, source_id, destination_id);
-
-        let url = self.client.localized_url(locale, &path);
-        let (final_url, body) = self
-            .client
-            .get_text(&url, RequestPriority::Normal, true)
-            .await?;
-        let parsed = match parse_search_trips(&final_url, &body) {
-            Ok(v) => v,
-            Err(DomainError::RateLimited { retry_after_sec }) => {
-                let wait_s = self
-                    .client
-                    .pool()
-                    .governor()
-                    .record_rate_limited(retry_after_sec)
-                    .await;
-                return Err(DomainError::RateLimited {
-                    retry_after_sec: Some(wait_s),
-                });
-            }
-            Err(e) => return Err(e),
-        };
-
-        Ok(map_trip_options_to_offers(
-            parsed,
-            source_id,
-            destination_id,
-            &query.origin.0,
-            &query.destination.0,
-            locale,
-        ))
+        search_hybrid_availability(&self.hybrid_ctx(), query, locale).await
     }
 
     async fn evaluate_offer(
@@ -183,47 +259,10 @@ impl TransportProvider for RailwayProvider {
         passengers: &[PassengerInput],
         locale: Locale,
     ) -> Result<Option<u64>, DomainError> {
-        let (BookingCriteria::Rail(rc), OfferDetails::Rail(rail)) = (criteria, &offer.details)
-        else {
+        let BookingCriteria::Rail(rc) = criteria else {
             return Ok(None);
         };
-        let wagon_type_id = parse_wagon_type_from_offer_id(&offer.offer_id);
-        if !rc.wagon_type_priority.is_empty()
-            && !rc.wagon_type_priority.contains(&(wagon_type_id as i64))
-        {
-            return Ok(None);
-        }
-
-        let checkout = self.fetch_checkout(&rail.checkout_path, locale).await?;
-        let Some(outbound_leg) = checkout.legs.iter().find(|l| l.key == "outbound") else {
-            return Ok(None);
-        };
-        if !leg_matches_rail_criteria(outbound_leg, rc) {
-            return Ok(None);
-        }
-        if allocate_seats_for_leg(outbound_leg, passengers.len(), rc, &HashSet::new()).is_err() {
-            return Ok(None);
-        }
-
-        let mut total_dirham =
-            leg_price_dirham(outbound_leg, wagon_type_id, rc.extras_minimal).unwrap_or(0);
-        if let Some(inbound_leg) = checkout.legs.iter().find(|l| l.key == "inbound") {
-            let inbound_rc = inbound_criteria(rc);
-            if allocate_seats_for_leg(inbound_leg, passengers.len(), &inbound_rc, &HashSet::new())
-                .is_err()
-            {
-                return Ok(None);
-            }
-            total_dirham +=
-                leg_price_dirham(inbound_leg, wagon_type_id, rc.extras_minimal).unwrap_or(0);
-        }
-
-        let mut cache = self.checkout_cache.lock().await;
-        if cache.len() >= MAX_CHECKOUT_CACHE_ENTRIES {
-            cache.clear();
-        }
-        cache.insert(rail.checkout_path.clone(), checkout);
-        Ok(Some(total_dirham))
+        evaluate_hybrid_offer(&self.hybrid_ctx(), offer, rc, passengers, locale).await
     }
 
     async fn create_booking_hold(
@@ -234,97 +273,20 @@ impl TransportProvider for RailwayProvider {
         contact: &ContactInfo,
         locale: Locale,
     ) -> Result<BookingHold, DomainError> {
-        let (BookingCriteria::Rail(rc), OfferDetails::Rail(rail)) = (criteria, &offer.details)
-        else {
+        let BookingCriteria::Rail(rc) = criteria else {
             return Err(DomainError::InvalidForm(
                 "RailwayProvider requires Rail criteria & offer".into(),
             ));
         };
-        let wagon_type_id = parse_wagon_type_from_offer_id(&offer.offer_id);
-        let bank = rc.preferred_bank.unwrap_or(BankKind::AltynAsyr);
-        let mut excluded_seats: HashSet<(u64, u64)> = HashSet::new();
-
-        for retry_idx in 0..=MAX_SEAT_TAKEN_RETRIES {
-            let checkout = if retry_idx == 0 {
-                let cached = self.checkout_cache.lock().await.remove(&rail.checkout_path);
-                match cached {
-                    Some(c) => c,
-                    None => self.fetch_checkout(&rail.checkout_path, locale).await?,
-                }
-            } else {
-                self.fetch_checkout(&rail.checkout_path, locale).await?
-            };
-
-            let outbound_leg = checkout
-                .legs
-                .iter()
-                .find(|l| l.key == "outbound")
-                .ok_or(DomainError::InventoryTaken)?;
-            if !leg_matches_rail_criteria(outbound_leg, rc) {
-                return Err(DomainError::InventoryMismatch);
-            }
-            let out_alloc =
-                allocate_seats_for_leg(outbound_leg, passengers.len(), rc, &excluded_seats)?;
-
-            let mut total_dirham =
-                leg_price_dirham(outbound_leg, wagon_type_id, rc.extras_minimal).unwrap_or(0);
-            let extras = booking_extras_for(rc, wagon_type_id);
-            let (inbound_journeys, inbound_extras) =
-                if let Some(inbound_leg) = checkout.legs.iter().find(|l| l.key == "inbound") {
-                    let inbound_rc = inbound_criteria(rc);
-                    let in_alloc = allocate_seats_for_leg(
-                        inbound_leg,
-                        passengers.len(),
-                        &inbound_rc,
-                        &excluded_seats,
-                    )?;
-                    total_dirham += leg_price_dirham(inbound_leg, wagon_type_id, rc.extras_minimal)
-                        .unwrap_or(0);
-                    (Some(in_alloc.journey_selections), Some(extras.clone()))
-                } else {
-                    (None, None)
-                };
-
-            let req = CreateBookingRequest {
-                passengers: passengers.iter().map(RailwayPassengerWire::from).collect(),
-                contact: RailwayContactWire::from(contact),
-                outbound_journeys: out_alloc.journey_selections.clone(),
-                inbound_journeys,
-                wagon_type_id,
-                api_client: railway_api_client_for_bank(bank).to_string(),
-                outbound_extras: extras,
-                inbound_extras,
-            };
-
-            match self
-                .call_server_action::<_, RawCreateBookingData>(
-                    locale,
-                    "/booking/checkout",
-                    "createBooking",
-                    &[req],
-                )
-                .await
-            {
-                Ok(raw) => {
-                    return Ok(build_hold_from_form_url(
-                        raw.form_url,
-                        &offer.offer_id,
-                        bank,
-                        outbound_leg,
-                        &out_alloc,
-                        total_dirham,
-                    ));
-                }
-                Err(DomainError::InventoryTaken) if retry_idx < MAX_SEAT_TAKEN_RETRIES => {
-                    for s in out_alloc.chosen_seats {
-                        excluded_seats.insert((s.train_wagon_id, s.seat_id));
-                    }
-                }
-                Err(e) => return Err(e),
-            }
-        }
-
-        Err(DomainError::InventoryTaken)
+        create_hybrid_booking_hold(
+            &self.hybrid_ctx(),
+            offer,
+            rc,
+            passengers,
+            contact,
+            locale,
+        )
+        .await
     }
 
     async fn cancel_booking(
@@ -336,29 +298,16 @@ impl TransportProvider for RailwayProvider {
     }
 
     async fn list_tickets(&self, locale: Locale) -> Result<Vec<TicketPass>, DomainError> {
-        #[derive(Serialize)]
-        struct PageArgs {
-            offset: u32,
-            limit: u32,
-        }
-        let records: Vec<BookingRecord> = self
-            .call_server_action(
-                locale,
-                "/me/tickets",
-                "fetchMyTickets",
-                &[PageArgs {
-                    offset: 0,
-                    limit: 50,
-                }],
-            )
-            .await?;
-        Ok(map_records_to_passes(records))
+        list_hybrid_tickets(&self.hybrid_ctx(), locale).await
     }
 }
 
 #[async_trait]
 impl AuthProvider for RailwayProvider {
     async fn request_otp(&self, phone_digits: &str, locale: Locale) -> Result<(), DomainError> {
+        if self.transport_mode() == RailTransportMode::MobileApi {
+            return self.request_mobile_otp(phone_digits, locale).await;
+        }
         let local8 = normalize_turkmen_phone(phone_digits)?;
         let _: RequestOtpResult = self
             .call_server_action(locale, "/login", "requestOtp", &[local8])
@@ -372,6 +321,9 @@ impl AuthProvider for RailwayProvider {
         otp: &str,
         locale: Locale,
     ) -> Result<String, DomainError> {
+        if self.transport_mode() == RailTransportMode::MobileApi {
+            return self.verify_mobile_otp(phone_digits, otp, locale).await;
+        }
         let local8 = normalize_turkmen_phone(phone_digits)?;
         if !is_valid_otp(otp, 6) {
             return Err(DomainError::WrongOtp);
@@ -383,8 +335,16 @@ impl AuthProvider for RailwayProvider {
     }
 
     async fn logout(&self, locale: Locale) -> Result<(), DomainError> {
+        if self.transport_mode() == RailTransportMode::MobileApi {
+            return self.logout_mobile(locale).await;
+        }
         let empty: [serde_json::Value; 0] = [];
-        self.call_server_action::<_, ()>(locale, "/me", "logout", &empty)
-            .await
+        let _ = self
+            .call_server_action::<_, ()>(locale, "/me", "logout", &empty)
+            .await;
+        if self.has_mobile_session() {
+            let _ = self.logout_mobile(locale).await;
+        }
+        Ok(())
     }
 }

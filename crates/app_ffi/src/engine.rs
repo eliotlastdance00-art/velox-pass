@@ -15,8 +15,10 @@ use velox_infra_sqlite::SqliteTaskRepository;
 use velox_payment_gateway::gateway::TurkmenBankGateway;
 use velox_provider_aviation::{AviationConfig, AviationProvider};
 use velox_provider_railway::provider::{RailwayProvider, DEFAULT_RAILWAY_BASE_URL};
+use velox_provider_railway::RailTransportMode;
 
 use crate::callbacks::FfiCaptchaSolver;
+use crate::dto_offers::FfiRailTransportMode;
 use crate::dto_common::{
     FfiAirport, FfiLicenseRequest, FfiLicenseState, FfiLocale, FfiStation, FfiWagonLayout,
 };
@@ -30,6 +32,8 @@ use crate::error::FfiError;
 use crate::license_ops::LicenseGuard;
 
 pub const KV_RAIL_COOKIES: &str = "rail_cookies_json";
+pub const KV_RAIL_MOBILE_TOKENS: &str = "rail_mobile_tokens_json";
+pub const KV_RAIL_TRANSPORT_MODE: &str = "rail_transport_mode";
 pub const KV_AIR_CUSTOMER_TOKEN: &str = "air_customer_token";
 
 #[uniffi::export]
@@ -98,6 +102,26 @@ impl VeloxEngine {
             railway_base_url,
             Arc::clone(&rail_pool),
         ));
+
+        if let Ok(Some(tokens)) = storage.get_kv(KV_RAIL_MOBILE_TOKENS) {
+            if !tokens.trim().is_empty() {
+                let _ = railway.import_mobile_tokens_json(&tokens);
+            }
+        }
+        if let Ok(Some(mode_str)) = storage.get_kv(KV_RAIL_TRANSPORT_MODE) {
+            railway.set_transport_mode(RailTransportMode::from_str_lossy(&mode_str));
+        }
+        let storage_for_hook = Arc::clone(&storage);
+        railway.set_mobile_token_persist_hook(Some(Arc::new(move |maybe_json| {
+            match maybe_json {
+                Some(json) => {
+                    let _ = storage_for_hook.set_kv(KV_RAIL_MOBILE_TOKENS, json);
+                }
+                None => {
+                    let _ = storage_for_hook.delete_kv(KV_RAIL_MOBILE_TOKENS);
+                }
+            }
+        })));
 
         let mut air_cfg = AviationConfig::default();
         if let Some(url) = aviation_base_url {
@@ -235,6 +259,22 @@ impl VeloxEngine {
 
     pub fn has_rail_auth_cookies(&self) -> bool {
         self.railway.has_auth_cookies()
+    }
+
+    pub fn has_rail_mobile_session(&self) -> bool {
+        self.railway.has_mobile_session()
+    }
+
+    pub fn get_rail_transport_mode(&self) -> FfiRailTransportMode {
+        self.railway.transport_mode().into()
+    }
+
+    pub fn set_rail_transport_mode(&self, mode: FfiRailTransportMode) -> Result<(), FfiError> {
+        let domain_mode: RailTransportMode = mode.into();
+        self.railway.set_transport_mode(domain_mode);
+        self.storage
+            .set_kv(KV_RAIL_TRANSPORT_MODE, domain_mode.as_str())
+            .map_err(Into::into)
     }
 
     pub fn rate_limit_cooldown_sec(&self) -> u64 {

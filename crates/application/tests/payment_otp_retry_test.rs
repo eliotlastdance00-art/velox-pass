@@ -1,0 +1,266 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use tokio::sync::Mutex;
+use velox_application::payment_coordinator::finalize_hold_payment;
+use velox_application::registry::ProviderRegistry;
+use velox_domain::error::DomainError;
+use velox_domain::model::offer::{BerthPreference, BookingCriteria, RailCriteria};
+use velox_domain::model::passenger::ContactInfo;
+use velox_domain::model::task::{
+    LogLevel, PaymentPolicy, SniperTask, SniperTaskConfig, TaskOutcome, TaskStatus, TriggerMode,
+};
+use velox_domain::model::ticket::{
+    AcsChallenge, BankKind, BookingHold, CardCredentials, HoldSummary, PaymentOutcome,
+    PaymentSessionInfo,
+};
+use velox_domain::model::transport::{Locale, TransportMode};
+use velox_domain::ports::{CheckoutHostBridge, PaymentGateway, TaskEventSink, TaskRepository};
+
+struct MockGateway {
+    otp_calls: AtomicUsize,
+}
+
+#[async_trait]
+impl PaymentGateway for MockGateway {
+    fn bank(&self) -> BankKind {
+        BankKind::AltynAsyr
+    }
+
+    async fn get_session_info(
+        &self,
+        _md_order: &str,
+        _locale: Locale,
+    ) -> Result<PaymentSessionInfo, DomainError> {
+        Ok(PaymentSessionInfo {
+            is_paid: false,
+            remaining_secs: Some(120),
+            amount_dirham: Some(4395),
+        })
+    }
+
+    async fn submit_card_payment(
+        &self,
+        _hold: &BookingHold,
+        _card: &CardCredentials,
+        _locale: Locale,
+    ) -> Result<PaymentOutcome, DomainError> {
+        Ok(PaymentOutcome::AcsOtpRequired {
+            challenge: AcsChallenge {
+                bank: BankKind::AltynAsyr,
+                action_url: "https://acs.example/verify".into(),
+                hidden_fields: Vec::new(),
+                otp_field_name: "otp".into(),
+                masked_phone: Some("+99363***56".into()),
+                error_message: None,
+            },
+        })
+    }
+
+    async fn submit_acs_otp(
+        &self,
+        _action_url: &str,
+        _hidden_fields: &[(String, String)],
+        _otp_field_name: &str,
+        otp: &str,
+    ) -> Result<PaymentOutcome, DomainError> {
+        self.otp_calls.fetch_add(1, Ordering::SeqCst);
+        if otp == "654321" {
+            Ok(PaymentOutcome::Completed)
+        } else {
+            Ok(PaymentOutcome::AcsOtpRequired {
+                challenge: AcsChallenge {
+                    bank: BankKind::AltynAsyr,
+                    action_url: "https://acs.example/verify".into(),
+                    hidden_fields: Vec::new(),
+                    otp_field_name: "otp".into(),
+                    masked_phone: Some("+99363***56".into()),
+                    error_message: Some("Wrong OTP".into()),
+                },
+            })
+        }
+    }
+}
+
+struct MockRepo {
+    status: Mutex<TaskStatus>,
+}
+
+#[async_trait]
+impl TaskRepository for MockRepo {
+    async fn create_task(
+        &self,
+        _name: &str,
+        _config: &SniperTaskConfig,
+    ) -> Result<SniperTask, DomainError> {
+        unreachable!()
+    }
+    async fn get_task(&self, _id: i64) -> Result<Option<SniperTask>, DomainError> {
+        unreachable!()
+    }
+    async fn list_tasks(&self) -> Result<Vec<SniperTask>, DomainError> {
+        Ok(vec![])
+    }
+    async fn claim_for_execution(&self, _id: i64) -> Result<bool, DomainError> {
+        Ok(true)
+    }
+    async fn mark_booking_locked(
+        &self,
+        _id: i64,
+        _hold: &BookingHold,
+    ) -> Result<(), DomainError> {
+        Ok(())
+    }
+    async fn mark_paying(&self, _id: i64) -> Result<bool, DomainError> {
+        let mut s = self.status.lock().await;
+        if *s == TaskStatus::BookingLocked {
+            *s = TaskStatus::Paying;
+            Ok(true)
+        } else {
+            Ok(false)
+        }
+    }
+    async fn mark_completed(&self, _id: i64) -> Result<(), DomainError> {
+        *self.status.lock().await = TaskStatus::Completed;
+        Ok(())
+    }
+    async fn mark_failed(&self, _id: i64, _err: &str) -> Result<(), DomainError> {
+        *self.status.lock().await = TaskStatus::Failed;
+        Ok(())
+    }
+    async fn mark_cancelled(&self, _id: i64) -> Result<(), DomainError> {
+        *self.status.lock().await = TaskStatus::Cancelled;
+        Ok(())
+    }
+    async fn append_log(&self, _id: i64, _lvl: LogLevel, _msg: &str) -> Result<(), DomainError> {
+        Ok(())
+    }
+}
+
+struct MockHost {
+    otp_idx: AtomicUsize,
+}
+
+#[async_trait]
+impl CheckoutHostBridge for MockHost {
+    async fn load_card(&self, _card_profile_id: &str) -> Result<CardCredentials, DomainError> {
+        Ok(CardCredentials {
+            bank: BankKind::AltynAsyr,
+            cardholder: "MAKSAT BERDIYEV".into(),
+            pan: "9934111122223333".into(),
+            expiry_month: "12".into(),
+            expiry_year: "28".into(),
+            cvc: "123".into(),
+        })
+    }
+    async fn await_bank_otp(
+        &self,
+        _task_id: i64,
+        _bank: BankKind,
+        _masked_phone: Option<&str>,
+        _timeout_sec: u64,
+    ) -> Result<String, DomainError> {
+        let idx = self.otp_idx.fetch_add(1, Ordering::SeqCst);
+        Ok(if idx == 0 {
+            "000000".into()
+        } else {
+            "654321".into()
+        })
+    }
+    async fn attempt_auto_relogin(
+        &self,
+        _task_id: i64,
+        _locale: Locale,
+    ) -> Result<bool, DomainError> {
+        Ok(false)
+    }
+}
+
+struct NoopSink;
+impl TaskEventSink for NoopSink {
+    fn on_status_changed(&self, _task_id: i64, _status: TaskStatus) {}
+    fn on_log(&self, _task_id: i64, _level: LogLevel, _message: &str) {}
+    fn on_booking_locked(&self, _task_id: i64, _hold: &BookingHold) {}
+    fn on_acs_fallback(&self, _task_id: i64, _bank: BankKind, _action_url: &str) {}
+}
+
+#[tokio::test]
+async fn second_otp_attempt_succeeds_after_first_wrong_otp() {
+    let gw = Arc::new(MockGateway {
+        otp_calls: AtomicUsize::new(0),
+    });
+    let registry = Arc::new(ProviderRegistry::new().register_gateway(gw.clone()));
+    let repo: Arc<dyn TaskRepository> = Arc::new(MockRepo {
+        status: Mutex::new(TaskStatus::BookingLocked),
+    });
+    let host: Arc<dyn CheckoutHostBridge> = Arc::new(MockHost {
+        otp_idx: AtomicUsize::new(0),
+    });
+    let sink: Arc<dyn TaskEventSink> = Arc::new(NoopSink);
+
+    let cfg = SniperTaskConfig {
+        mode: TransportMode::Rail,
+        origin: "17".into(),
+        destination: "4".into(),
+        travel_dates: vec!["2026-12-01".into()],
+        return_date: None,
+        passengers: vec![],
+        contact: ContactInfo {
+            phone_digits: "63123456".into(),
+            email: "a@b.tm".into(),
+        },
+        criteria: BookingCriteria::Rail(RailCriteria {
+            allowed_train_numbers: vec![],
+            wagon_type_priority: vec![3],
+            allowed_wagon_numbers: vec![],
+            berth_preference: BerthPreference::Any,
+            require_same_compartment: false,
+            prefer_middle_compartments: false,
+            preferred_bank: Some(BankKind::AltynAsyr),
+            departure_time_min: None,
+            departure_time_max: None,
+            extras_minimal: true,
+        }),
+        departure_time_min: None,
+        departure_time_max: None,
+        max_total_dirham: None,
+        trigger: TriggerMode::Immediate {
+            poll_interval_sec: 10,
+        },
+        payment_policy: PaymentPolicy::AutoPay {
+            card_profile_id: "card-1".into(),
+            max_amount_dirham: None,
+        },
+        locale: Locale::Tk,
+        dry_run: false,
+    };
+
+    let hold = BookingHold {
+        hold_id: "h1".into(),
+        checkout_url: "https://mpi.gov.tm/pay?mdOrder=abc".into(),
+        bank: BankKind::AltynAsyr,
+        md_order: Some("abc".into()),
+        total_dirham: 4395,
+        expires_at_unix: None,
+        summary: HoldSummary {
+            mode: TransportMode::Rail,
+            service_number: "606".into(),
+            origin: "Aşgabat".into(),
+            destination: "Türkmenbaşy".into(),
+            departure_at: "2026-12-01T17:50:00+05:00".into(),
+            arrival_at: "2026-12-02T08:02:00+05:00".into(),
+            unit_label: "Wagon 4".into(),
+            total_dirham: 4395,
+            pnr_or_booking_code: None,
+        },
+    };
+
+    let outcome = finalize_hold_payment(&registry, &repo, 1, &cfg, hold, &host, &sink)
+        .await
+        .unwrap();
+    assert!(matches!(outcome, TaskOutcome::Completed { .. }));
+    assert_eq!(gw.otp_calls.load(Ordering::SeqCst), 2);
+}

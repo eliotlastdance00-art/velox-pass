@@ -1,0 +1,340 @@
+use std::collections::{HashMap, HashSet};
+use serde::{Deserialize, Serialize};
+use tokio::sync::Mutex as AsyncMutex;
+use url::Url;
+use velox_domain::error::DomainError;
+use velox_domain::model::offer::{OfferDetails, RailCriteria, TripOffer};
+use velox_domain::model::passenger::{ContactInfo, PassengerInput};
+use velox_domain::model::ticket::{BankKind, BookingHold};
+use velox_domain::model::transport::Locale;
+
+use crate::booking_helpers::{
+    booking_extras_for, build_hold_from_form_url, inbound_criteria, leg_matches_rail_criteria,
+    leg_price_dirham, parse_wagon_type_from_offer_id,
+};
+use crate::client::RailwayClient;
+use crate::mobile_booking_models::{
+    mobile_api_client_for_bank, MobileBookingContact, MobileBookingDirection,
+    MobileBookingPassenger, MobileCreateBookingRequest,
+};
+use crate::mobile_client::RailwayMobileClient;
+use crate::models::{
+    railway_api_client_for_bank, CheckoutPageData, CreateBookingRequest, JourneySelection,
+    RailwayContactWire, RailwayPassengerWire, RawCreateBookingData,
+};
+use crate::seat_allocator::allocate_seats_for_leg;
+
+const MAX_SEAT_TAKEN_RETRIES: usize = 3;
+
+pub struct HybridTransport<'a> {
+    pub web_client: &'a RailwayClient,
+    pub mobile_client: &'a RailwayMobileClient,
+    pub checkout_cache: &'a AsyncMutex<HashMap<String, CheckoutPageData>>,
+    pub prefer_mobile: bool,
+    pub allow_web_fallback: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RailTransportMode {
+    #[default]
+    Auto,
+    MobileApi,
+    Web,
+}
+
+impl RailTransportMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::MobileApi => "mobile_api",
+            Self::Web => "web",
+        }
+    }
+
+    pub fn from_str_lossy(raw: &str) -> Self {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "mobile" | "mobile_api" | "mobileapi" => Self::MobileApi,
+            "web" => Self::Web,
+            _ => Self::Auto,
+        }
+    }
+}
+
+pub struct CheckoutParams {
+    pub trip_id: u64,
+    pub wagon_type_id: u64,
+    pub adult: u32,
+    pub child: u32,
+    pub source_id: u64,
+    pub destination_id: u64,
+    pub inbound_date: Option<String>,
+}
+
+pub fn parse_checkout_params(checkout_path: &str) -> Option<CheckoutParams> {
+    let synthetic = if checkout_path.starts_with("http") {
+        checkout_path.to_string()
+    } else {
+        format!("https://railway.gov.tm{checkout_path}")
+    };
+    let parsed = Url::parse(&synthetic).ok()?;
+    let mut trip_id = None;
+    let mut wagon_type_id = None;
+    let mut adult = 1u32;
+    let mut child = 0u32;
+    let mut source_id = 0u64;
+    let mut destination_id = 0u64;
+    let mut inbound_date = None;
+
+    for (k, v) in parsed.query_pairs() {
+        match k.as_ref() {
+            "trip" => trip_id = v.parse::<u64>().ok(),
+            "wagon" => wagon_type_id = v.parse::<u64>().ok(),
+            "adult" => adult = v.parse::<u32>().unwrap_or(1),
+            "child" => child = v.parse::<u32>().unwrap_or(0),
+            "source" => source_id = v.parse::<u64>().unwrap_or(0),
+            "destination" => destination_id = v.parse::<u64>().unwrap_or(0),
+            "inbound_date" if !v.trim().is_empty() => inbound_date = Some(v.to_string()),
+            _ => {}
+        }
+    }
+    Some(CheckoutParams {
+        trip_id: trip_id?,
+        wagon_type_id: wagon_type_id?,
+        adult,
+        child,
+        source_id,
+        destination_id,
+        inbound_date,
+    })
+}
+
+pub async fn fetch_mobile_checkout_by_path(
+    mobile: &RailwayMobileClient,
+    checkout_path: &str,
+    locale: Locale,
+) -> Result<CheckoutPageData, DomainError> {
+    let params = parse_checkout_params(checkout_path).ok_or_else(|| {
+        DomainError::InvalidForm(format!("unparseable checkout path: {checkout_path}"))
+    })?;
+    let inbound_trip_id = if let Some(ref in_date) = params.inbound_date {
+        if params.source_id > 0 && params.destination_id > 0 {
+            let ret_trips = mobile
+                .search_trips(
+                    params.destination_id,
+                    params.source_id,
+                    in_date,
+                    params.adult,
+                    locale,
+                )
+                .await
+                .ok();
+            ret_trips.and_then(|data| {
+                data.trips
+                    .iter()
+                    .find(|t| {
+                        t.wagon_types
+                            .iter()
+                            .any(|w| w.wagon_type_id == params.wagon_type_id && w.has_seats)
+                    })
+                    .or_else(|| data.trips.first())
+                    .map(|t| t.id)
+            })
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
+    mobile
+        .fetch_checkout_data(
+            params.trip_id,
+            params.wagon_type_id,
+            params.adult,
+            params.child,
+            inbound_trip_id,
+            locale,
+        )
+        .await
+}
+
+pub fn should_fallback_to_web(err: &DomainError) -> bool {
+    matches!(
+        err,
+        DomainError::RateLimited { .. } | DomainError::SessionExpired | DomainError::Protocol(_)
+    )
+}
+
+pub async fn fetch_hybrid_checkout(
+    ctx: &HybridTransport<'_>,
+    checkout_path: &str,
+    locale: Locale,
+) -> Result<CheckoutPageData, DomainError> {
+    if ctx.prefer_mobile {
+        match fetch_mobile_checkout_by_path(ctx.mobile_client, checkout_path, locale).await {
+            Ok(data) => return Ok(data),
+            Err(e) if ctx.allow_web_fallback && should_fallback_to_web(&e) => {}
+            Err(e) => return Err(e),
+        }
+    }
+    ctx.web_client.fetch_checkout(checkout_path, locale).await
+}
+
+pub async fn create_hybrid_booking_hold(
+    ctx: &HybridTransport<'_>,
+    offer: &TripOffer,
+    rc: &RailCriteria,
+    passengers: &[PassengerInput],
+    contact: &ContactInfo,
+    locale: Locale,
+) -> Result<BookingHold, DomainError> {
+    let OfferDetails::Rail(rail) = &offer.details else {
+        return Err(DomainError::InvalidForm(
+            "RailwayProvider requires Rail criteria & offer".into(),
+        ));
+    };
+    let checkout_path = &rail.checkout_path;
+    let offer_id = &offer.offer_id;
+    let wagon_type_id = parse_wagon_type_from_offer_id(offer_id);
+    let bank = rc.preferred_bank.unwrap_or(BankKind::AltynAsyr);
+    let mut excluded_seats: HashSet<(u64, u64)> = HashSet::new();
+
+    for retry_idx in 0..=MAX_SEAT_TAKEN_RETRIES {
+        let checkout = if retry_idx == 0 {
+            let cached = ctx.checkout_cache.lock().await.remove(checkout_path);
+            match cached {
+                Some(c) => c,
+                None => fetch_hybrid_checkout(ctx, checkout_path, locale).await?,
+            }
+        } else {
+            fetch_hybrid_checkout(ctx, checkout_path, locale).await?
+        };
+
+        let outbound_leg = checkout
+            .legs
+            .iter()
+            .find(|l| l.key == "outbound")
+            .ok_or(DomainError::InventoryTaken)?;
+        if !leg_matches_rail_criteria(outbound_leg, rc) {
+            return Err(DomainError::InventoryMismatch);
+        }
+        let out_alloc =
+            allocate_seats_for_leg(outbound_leg, passengers.len(), rc, &excluded_seats)?;
+
+        let mut total_dirham =
+            leg_price_dirham(outbound_leg, wagon_type_id, rc.extras_minimal).unwrap_or(0);
+        let extras = booking_extras_for(rc, wagon_type_id);
+        let (inbound_journeys, inbound_extras) =
+            if let Some(inbound_leg) = checkout.legs.iter().find(|l| l.key == "inbound") {
+                let inbound_rc = inbound_criteria(rc);
+                let in_alloc = allocate_seats_for_leg(
+                    inbound_leg,
+                    passengers.len(),
+                    &inbound_rc,
+                    &excluded_seats,
+                )?;
+                total_dirham +=
+                    leg_price_dirham(inbound_leg, wagon_type_id, rc.extras_minimal).unwrap_or(0);
+                (Some(in_alloc.journey_selections), Some(extras.clone()))
+            } else {
+                (None, None)
+            };
+
+        let resolved = submit_hybrid_hold(
+            ctx,
+            passengers,
+            contact,
+            &out_alloc.journey_selections,
+            inbound_journeys,
+            wagon_type_id,
+            bank,
+            rc,
+            extras,
+            inbound_extras,
+            locale,
+        )
+        .await;
+
+        match resolved {
+            Ok(form_url) => {
+                return Ok(build_hold_from_form_url(
+                    form_url,
+                    offer_id,
+                    bank,
+                    outbound_leg,
+                    &out_alloc,
+                    total_dirham,
+                ));
+            }
+            Err(DomainError::InventoryTaken) if retry_idx < MAX_SEAT_TAKEN_RETRIES => {
+                for s in out_alloc.chosen_seats {
+                    excluded_seats.insert((s.train_wagon_id, s.seat_id));
+                }
+            }
+            Err(e) => return Err(e),
+        }
+    }
+
+    Err(DomainError::InventoryTaken)
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn submit_hybrid_hold(
+    ctx: &HybridTransport<'_>,
+    passengers: &[PassengerInput],
+    contact: &ContactInfo,
+    outbound_journeys: &[JourneySelection],
+    inbound_journeys: Option<Vec<JourneySelection>>,
+    wagon_type_id: u64,
+    bank: BankKind,
+    rc: &RailCriteria,
+    outbound_extras: crate::models::BookingExtras,
+    inbound_extras: Option<crate::models::BookingExtras>,
+    locale: Locale,
+) -> Result<String, DomainError> {
+    if ctx.prefer_mobile {
+        let extras = booking_extras_for(rc, wagon_type_id);
+        let req = MobileCreateBookingRequest {
+            api_client: mobile_api_client_for_bank(bank).to_string(),
+            contact: MobileBookingContact::from_contact(contact, passengers),
+            outbound: MobileBookingDirection::from_leg(outbound_journeys, &extras),
+            inbound: inbound_journeys
+                .as_deref()
+                .map(|j| MobileBookingDirection::from_leg(j, &extras)),
+            passengers: passengers.iter().map(MobileBookingPassenger::from).collect(),
+        };
+        match ctx.mobile_client.create_booking(&req, locale).await {
+            Ok(created) if !created.booking.form_url.trim().is_empty() => {
+                return Ok(created.booking.form_url);
+            }
+            Ok(_) => {
+                return Err(DomainError::Protocol(
+                    "Mobile API /bookings returned empty formUrl".to_string(),
+                ));
+            }
+            Err(e) if ctx.allow_web_fallback && should_fallback_to_web(&e) => {}
+            Err(e) => return Err(e),
+        }
+    }
+
+    let req = CreateBookingRequest {
+        passengers: passengers.iter().map(RailwayPassengerWire::from).collect(),
+        contact: RailwayContactWire::from(contact),
+        outbound_journeys: outbound_journeys.to_vec(),
+        inbound_journeys,
+        wagon_type_id,
+        api_client: railway_api_client_for_bank(bank).to_string(),
+        outbound_extras,
+        inbound_extras,
+    };
+    ctx.web_client
+        .call_server_action::<_, RawCreateBookingData>(
+            locale,
+            "/booking/checkout",
+            "createBooking",
+            &[req],
+        )
+        .await
+        .map(|raw| raw.form_url)
+}

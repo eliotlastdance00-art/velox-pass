@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 async-trait.workspace = true
 chrono.workspace = true
+rand.workspace = true
 regex.workspace = true
 reqwest.workspace = true
 scraper.workspace = true

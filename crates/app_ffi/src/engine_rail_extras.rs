@@ -56,4 +56,38 @@ impl VeloxEngine {
             .await
             .map_err(Into::into)
     }
+
+    pub async fn request_rail_mobile_otp(
+        &self,
+        phone_digits: String,
+        locale: FfiLocale,
+    ) -> Result<(), FfiError> {
+        let loc: Locale = locale.into();
+        self.railway
+            .request_mobile_otp(&phone_digits, loc)
+            .await
+            .map_err(|e| FfiError::from_domain(e, loc))
+    }
+
+    pub async fn verify_rail_mobile_otp(
+        &self,
+        phone_digits: String,
+        otp: String,
+        locale: FfiLocale,
+    ) -> Result<(), FfiError> {
+        let loc: Locale = locale.into();
+        self.railway
+            .verify_mobile_otp(&phone_digits, &otp, loc)
+            .await
+            .map_err(|e| FfiError::from_domain(e, loc))?;
+        Ok(())
+    }
+
+    pub async fn logout_rail_mobile(&self, locale: FfiLocale) -> Result<(), FfiError> {
+        let loc: Locale = locale.into();
+        self.railway
+            .logout_mobile(loc)
+            .await
+            .map_err(|e| FfiError::from_domain(e, loc))
+    }
 }
