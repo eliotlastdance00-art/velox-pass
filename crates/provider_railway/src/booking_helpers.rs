@@ -360,4 +360,3 @@ pub(crate) fn build_booking_search_path(
     }
     path
 }
-

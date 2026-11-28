@@ -278,9 +278,8 @@ impl TransportProvider for RailwayProvider {
                         &inbound_rc,
                         &excluded_seats,
                     )?;
-                    total_dirham +=
-                        leg_price_dirham(inbound_leg, wagon_type_id, rc.extras_minimal)
-                            .unwrap_or(0);
+                    total_dirham += leg_price_dirham(inbound_leg, wagon_type_id, rc.extras_minimal)
+                        .unwrap_or(0);
                     (Some(in_alloc.journey_selections), Some(extras.clone()))
                 } else {
                     (None, None)

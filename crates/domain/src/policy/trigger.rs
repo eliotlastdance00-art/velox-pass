@@ -75,7 +75,8 @@ pub fn adaptive_poll_interval_ms(
                 let elapsed_from_midnight = now_unix_ms - target_ms;
                 if elapsed_from_midnight < -MIDNIGHT_BURST_LEAD_MS {
                     // Pre-warm window before 00:00: wake right at 00:00:00 - 300ms.
-                    ((-elapsed_from_midnight - 300).max(50) as u64).min(MIDNIGHT_PREWARM_LEAD_MS as u64)
+                    ((-elapsed_from_midnight - 300).max(50) as u64)
+                        .min(MIDNIGHT_PREWARM_LEAD_MS as u64)
                 } else if elapsed_from_midnight <= MIDNIGHT_BURST_MS {
                     // Burst window [-350ms .. +4s] around 00:00: ~850ms cadence.
                     MIDNIGHT_BURST_INTERVAL_MS
