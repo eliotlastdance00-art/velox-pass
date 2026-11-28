@@ -124,7 +124,7 @@ pub async fn fetch_mobile_checkout_by_path(
                     params.destination_id,
                     params.source_id,
                     in_date,
-                    params.adult,
+                    params.adult.max(1),
                     locale,
                 )
                 .await
@@ -136,6 +136,11 @@ pub async fn fetch_mobile_checkout_by_path(
                         t.wagon_types
                             .iter()
                             .any(|w| w.wagon_type_id == params.wagon_type_id && w.has_seats)
+                    })
+                    .or_else(|| {
+                        data.trips
+                            .iter()
+                            .find(|t| t.wagon_types.iter().any(|w| w.has_seats))
                     })
                     .or_else(|| data.trips.first())
                     .map(|t| t.id)
@@ -198,7 +203,8 @@ pub async fn create_hybrid_booking_hold(
     let offer_id = &offer.offer_id;
     let wagon_type_id = parse_wagon_type_from_offer_id(offer_id);
     let bank = rc.preferred_bank.unwrap_or(BankKind::AltynAsyr);
-    let mut excluded_seats: HashSet<(u64, u64)> = HashSet::new();
+    let mut excluded_out_seats: HashSet<(u64, u64)> = HashSet::new();
+    let mut excluded_in_seats: HashSet<(u64, u64)> = HashSet::new();
 
     for retry_idx in 0..=MAX_SEAT_TAKEN_RETRIES {
         let checkout = if retry_idx == 0 {
@@ -220,25 +226,29 @@ pub async fn create_hybrid_booking_hold(
             return Err(DomainError::InventoryMismatch);
         }
         let out_alloc =
-            allocate_seats_for_leg(outbound_leg, passengers.len(), rc, &excluded_seats)?;
+            allocate_seats_for_leg(outbound_leg, passengers.len(), rc, &excluded_out_seats)?;
 
         let mut total_dirham =
             leg_price_dirham(outbound_leg, wagon_type_id, rc.extras_minimal).unwrap_or(0);
         let extras = booking_extras_for(rc, wagon_type_id);
-        let (inbound_journeys, inbound_extras) =
+        let (inbound_journeys, inbound_chosen_seats, inbound_extras) =
             if let Some(inbound_leg) = checkout.legs.iter().find(|l| l.key == "inbound") {
                 let inbound_rc = inbound_criteria(rc);
                 let in_alloc = allocate_seats_for_leg(
                     inbound_leg,
                     passengers.len(),
                     &inbound_rc,
-                    &excluded_seats,
+                    &excluded_in_seats,
                 )?;
                 total_dirham +=
                     leg_price_dirham(inbound_leg, wagon_type_id, rc.extras_minimal).unwrap_or(0);
-                (Some(in_alloc.journey_selections), Some(extras.clone()))
+                (
+                    Some(in_alloc.journey_selections),
+                    in_alloc.chosen_seats,
+                    Some(extras.clone()),
+                )
             } else {
-                (None, None)
+                (None, Vec::new(), None)
             };
 
         let resolved = submit_hybrid_hold(
@@ -269,7 +279,10 @@ pub async fn create_hybrid_booking_hold(
             }
             Err(DomainError::InventoryTaken) if retry_idx < MAX_SEAT_TAKEN_RETRIES => {
                 for s in out_alloc.chosen_seats {
-                    excluded_seats.insert((s.train_wagon_id, s.seat_id));
+                    excluded_out_seats.insert((s.train_wagon_id, s.seat_id));
+                }
+                for s in inbound_chosen_seats {
+                    excluded_in_seats.insert((s.train_wagon_id, s.seat_id));
                 }
             }
             Err(e) => return Err(e),

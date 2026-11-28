@@ -3,6 +3,7 @@ use std::collections::{HashMap, HashSet};
 use velox_domain::error::DomainError;
 use velox_domain::model::offer::{BerthPreference, RailCriteria};
 
+use crate::booking_helpers::train_number_matches;
 use crate::models::{CheckoutLeg, JourneySelection, Seat, SeatRef, TrainWagon};
 use crate::stations::WAGON_LAYOUTS;
 
@@ -98,12 +99,7 @@ pub fn allocate_seats_for_leg(
             continue;
         }
 
-        if !criteria.allowed_train_numbers.is_empty()
-            && !criteria
-                .allowed_train_numbers
-                .iter()
-                .any(|t| t.eq_ignore_ascii_case(&journey.train_run_number))
-        {
+        if !train_number_matches(&criteria.allowed_train_numbers, &journey.train_run_number) {
             return Err(DomainError::InventoryTaken);
         }
 
@@ -168,7 +164,7 @@ fn pick_best_wagon_seats(
             .filter(|s| {
                 s.available
                     && !excluded_seats.contains(&(wagon.id, s.id))
-                    && is_seat_tier_allowed(s, criteria)
+                    && is_seat_tier_allowed(s, wagon, criteria)
             })
             .map(|s| {
                 let comp = comp_map.get(&s.label).copied().unwrap_or(0);
@@ -243,9 +239,16 @@ fn pick_best_wagon_seats(
     best_candidate.map(|(_, seats)| seats)
 }
 
-fn is_seat_tier_allowed(seat: &Seat, criteria: &RailCriteria) -> bool {
+fn is_seated_coach(wagon: &TrainWagon) -> bool {
+    wagon.wagon_type_id == 6 || wagon.layout_code() == Some("UW80")
+}
+
+fn is_seat_tier_allowed(seat: &Seat, wagon: &TrainWagon, criteria: &RailCriteria) -> bool {
+    if is_seated_coach(wagon) {
+        return true;
+    }
     let tier = seat.tier();
-    if tier == 3 {
+    if tier == 3 && criteria.berth_preference != BerthPreference::Any {
         return false;
     }
     match criteria.berth_preference {

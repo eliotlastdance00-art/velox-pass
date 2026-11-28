@@ -283,3 +283,133 @@ async fn auto_mode_falls_back_to_web_on_mobile_rate_limit_while_mobile_mode_erro
         .unwrap_err();
     assert!(matches!(err, DomainError::RateLimited { .. }));
 }
+
+#[tokio::test]
+async fn round_trip_inventory_taken_excludes_both_outbound_and_inbound_seats_on_retry() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let booking_attempts = Arc::new(AtomicUsize::new(0));
+    let attempts_srv = Arc::clone(&booking_attempts);
+    let posted_bodies: Arc<Mutex<Vec<serde_json::Value>>> = Arc::new(Mutex::new(Vec::new()));
+    let bodies_srv = Arc::clone(&posted_bodies);
+
+    let mobile_base = spawn_mock_server(move |req| {
+        match (req.method.as_str(), req.path.as_str()) {
+            ("GET", p) if p.starts_with("/trips?") && p.contains("source=4&destination=17") => (
+                200,
+                r#"{"success":true,"data":{"trips":[{"id":88001,"wagon_types":[{"wagon_type_id":2,"wagon_type_title":"Kupe","has_seats":false,"price":60.0}],"journeys":[]},{"id":88002,"wagon_types":[{"wagon_type_id":2,"wagon_type_title":"Kupe","has_seats":true,"price":60.0}],"journeys":[]}]}}"#.into(),
+            ),
+            ("GET", p) if p.starts_with("/trips/77001") => (
+                200,
+                r#"{"success":true,"data":{"trip":{"id":77001,"journeys":[{"id":77011,"source":"Aşgabat","destination":"Türkmenbaşy","departure_time":"2026-12-01T17:50:00+05:00","arrival_time":"2026-12-02T08:02:00+05:00","travel_time":852,"train_run_number":"606","service_type_id":2,"service_type_title":"Ýolagçy otly","distance":557,"train_wagons":[{"id":1001,"number":3,"wagon_type_title":"Kupe","wagon_type_id":2,"layout_map":"KP24.svg","seats":[{"id":101,"label":"1","level":"1","available":true},{"id":102,"label":"3","level":"1","available":true}]}]}]}}}"#.into(),
+            ),
+            ("GET", p) if p.starts_with("/trips/88002") => (
+                200,
+                r#"{"success":true,"data":{"trip":{"id":88002,"journeys":[{"id":88012,"source":"Türkmenbaşy","destination":"Aşgabat","departure_time":"2026-12-05T17:50:00+05:00","arrival_time":"2026-12-06T08:02:00+05:00","travel_time":852,"train_run_number":"605","service_type_id":2,"service_type_title":"Ýolagçy otly","distance":557,"train_wagons":[{"id":2002,"number":4,"wagon_type_title":"Kupe","wagon_type_id":2,"layout_map":"KP24.svg","seats":[{"id":201,"label":"5","level":"1","available":true},{"id":202,"label":"7","level":"1","available":true}]}]}]}}}"#.into(),
+            ),
+            ("GET", p) if p.starts_with("/price_formations?") => (
+                200,
+                r#"{"success":true,"data":{"price_formation":{"wagon_type_id":2,"wagon_type_name":"Kupe","adult":1,"child":0,"required":[{"id":1,"title":"Ýol","adult_amount":60.0,"child_amount":30.0,"total":60.0}],"optional":[],"grand_total":60.0}}}"#.into(),
+            ),
+            ("GET", "/users/me/passengers") => {
+                (200, r#"{"success":true,"data":{"passengers":[]}}"#.into())
+            }
+            ("POST", "/bookings") => {
+                let n = attempts_srv.fetch_add(1, Ordering::SeqCst);
+                let json: serde_json::Value = serde_json::from_str(&req.body).unwrap();
+                bodies_srv.lock().unwrap().push(json);
+                if n == 0 {
+                    (
+                        400,
+                        r#"{"success":false,"error":{"id":"booking.seatTaken","message":"Seat taken"}}"#
+                            .into(),
+                    )
+                } else {
+                    (
+                        200,
+                        r#"{"success":true,"data":{"booking":{"booking_number":"BN-RT1","formUrl":"https://mpi.gov.tm/payment/merchants/rws/payment_en.html?mdOrder=rt-order-1","orderNumber":"rt-order-1"}}}"#
+                            .into(),
+                    )
+                }
+            }
+            _ => (404, r#"{"success":false,"error":{"id":"notFound"}}"#.into()),
+        }
+    })
+    .await;
+
+    let pool = Arc::new(HttpSessionPool::new().unwrap());
+    let provider =
+        RailwayProvider::new_with_urls(Some("http://127.0.0.1:9"), Some(&mobile_base), pool);
+    provider
+        .import_mobile_tokens_json(r#"{"access_token":"t1","refresh_token":"r1","device_id":"d1"}"#)
+        .unwrap();
+    provider.set_transport_mode(RailTransportMode::MobileApi);
+
+    let offer = velox_domain::model::offer::TripOffer {
+        offer_id: "77001:2".into(),
+        mode: TransportMode::Rail,
+        service_number: "606".into(),
+        travel_date: "2026-12-01".into(),
+        departure_time: "17:50".into(),
+        arrival_time: "08:02".into(),
+        origin_label: "Aşgabat".into(),
+        destination_label: "Türkmenbaşy".into(),
+        min_price_dirham: 6000,
+        available_count: 2,
+        details: velox_domain::model::offer::OfferDetails::Rail(
+            velox_domain::model::offer::RailOfferDetails {
+                checkout_path: "/booking/checkout?trip=77001&wagon=2&adult=1&child=0&source=17&destination=4&date=2026-12-01&inbound_date=2026-12-05".into(),
+                wagon_classes: vec!["Kupe".into()],
+            },
+        ),
+    };
+    let criteria = BookingCriteria::Rail(RailCriteria {
+        wagon_type_priority: vec![2],
+        berth_preference: BerthPreference::LowerPreferred,
+        preferred_bank: Some(BankKind::AltynAsyr),
+        ..Default::default()
+    });
+    let passengers = vec![PassengerInput {
+        name: "Aman".into(),
+        surname: "Myradow".into(),
+        dob: "1995-03-14".into(),
+        gender: Gender::Male,
+        tariff: Tariff::Adult,
+        identity_type: IdentityType::Passport,
+        identity_prefix: "I-AS".into(),
+        identity_number: "123456".into(),
+        nationality: None,
+        passport_expiry: None,
+    }];
+    let contact = ContactInfo {
+        phone_digits: "63123456".into(),
+        email: "m@velox.tm".into(),
+    };
+
+    let hold = provider
+        .create_booking_hold(&offer, &criteria, &passengers, &contact, Locale::Tk)
+        .await
+        .unwrap();
+    assert_eq!(hold.md_order.as_deref(), Some("rt-order-1"));
+    assert_eq!(hold.total_dirham, 12000);
+    assert_eq!(booking_attempts.load(Ordering::SeqCst), 2);
+
+    let bodies = posted_bodies.lock().unwrap();
+    assert_eq!(bodies.len(), 2);
+    let first_out = bodies[0]["outbound"]["selected_journeys"][0]["seats"][0]["id"]
+        .as_u64()
+        .unwrap();
+    let second_out = bodies[1]["outbound"]["selected_journeys"][0]["seats"][0]["id"]
+        .as_u64()
+        .unwrap();
+    let first_in = bodies[0]["inbound"]["selected_journeys"][0]["seats"][0]["id"]
+        .as_u64()
+        .unwrap();
+    let second_in = bodies[1]["inbound"]["selected_journeys"][0]["seats"][0]["id"]
+        .as_u64()
+        .unwrap();
+    assert_eq!(first_out, 101);
+    assert_eq!(second_out, 102);
+    assert_eq!(first_in, 201);
+    assert_eq!(second_in, 202);
+}

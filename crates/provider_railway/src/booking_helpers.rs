@@ -10,7 +10,7 @@ use crate::rsc_parser::{calculate_leg_total, tmt_to_dirham};
 use crate::schedule::ScheduleRoute;
 use crate::seat_allocator::LegAllocation;
 
-const RAIL_HOLD_TTL_SECS: i64 = 180;
+const RAIL_HOLD_TTL_SECS: i64 = 900;
 
 /// Group `TripOption` rows by `trip_id` and interleave across trains so multiple trains
 /// get fair representation when exploring or probing offers.
@@ -89,20 +89,28 @@ pub(crate) fn booking_extras_for(rc: &RailCriteria, wagon_type_id: u64) -> Booki
     }
 }
 
+pub(crate) fn train_number_matches(allowed_list: &[String], actual_run: &str) -> bool {
+    if allowed_list.is_empty() {
+        return true;
+    }
+    let actual = actual_run.trim();
+    if actual.is_empty() {
+        return false;
+    }
+    allowed_list.iter().any(|allowed| {
+        let a = allowed.trim();
+        !a.is_empty()
+            && (actual.eq_ignore_ascii_case(a)
+                || actual.trim_start_matches('0') == a.trim_start_matches('0'))
+    })
+}
+
 pub(crate) fn leg_matches_rail_criteria(leg: &CheckoutLeg, rc: &RailCriteria) -> bool {
     if leg.trip.journeys.is_empty() {
         return false;
     }
     leg.trip.journeys.iter().any(|j| {
-        let train_ok = rc.allowed_train_numbers.is_empty()
-            || rc.allowed_train_numbers.iter().any(|allowed| {
-                let a = allowed.trim();
-                let actual = j.train_run_number.trim();
-                !a.is_empty()
-                    && (actual.eq_ignore_ascii_case(a)
-                        || actual.trim_start_matches('0') == a.trim_start_matches('0'))
-            });
-        if !train_ok {
+        if !train_number_matches(&rc.allowed_train_numbers, &j.train_run_number) {
             return false;
         }
         let hhmm = extract_hhmm(&j.departure_time);
