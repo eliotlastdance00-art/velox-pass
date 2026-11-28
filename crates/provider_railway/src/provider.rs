@@ -278,15 +278,7 @@ impl TransportProvider for RailwayProvider {
                 "RailwayProvider requires Rail criteria & offer".into(),
             ));
         };
-        create_hybrid_booking_hold(
-            &self.hybrid_ctx(),
-            offer,
-            rc,
-            passengers,
-            contact,
-            locale,
-        )
-        .await
+        create_hybrid_booking_hold(&self.hybrid_ctx(), offer, rc, passengers, contact, locale).await
     }
 
     async fn cancel_booking(

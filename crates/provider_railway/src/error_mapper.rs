@@ -5,8 +5,8 @@ use velox_domain::error::DomainError;
 pub fn map_railway_server_code(code: &str, retry_after_sec: Option<u64>) -> DomainError {
     match code {
         "badPhone" => DomainError::BadPhone,
-        "wrongOtp" | "errBadOtp" | "errOtpExpired" | "errOtpUsed" | "otp.wrong"
-        | "otp.invalid" | "otp.expired" => DomainError::WrongOtp,
+        "wrongOtp" | "errBadOtp" | "errOtpExpired" | "errOtpUsed" | "otp.wrong" | "otp.invalid"
+        | "otp.expired" => DomainError::WrongOtp,
         "rateLimit" | "api.rateLimited" | "rate_limited" | "ERR_RATE_LIMIT" | "5" => {
             DomainError::RateLimited { retry_after_sec }
         }

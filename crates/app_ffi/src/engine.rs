@@ -18,10 +18,10 @@ use velox_provider_railway::provider::{RailwayProvider, DEFAULT_RAILWAY_BASE_URL
 use velox_provider_railway::RailTransportMode;
 
 use crate::callbacks::FfiCaptchaSolver;
-use crate::dto_offers::FfiRailTransportMode;
 use crate::dto_common::{
     FfiAirport, FfiLicenseRequest, FfiLicenseState, FfiLocale, FfiStation, FfiWagonLayout,
 };
+use crate::dto_offers::FfiRailTransportMode;
 use crate::dto_tasks::FfiTaskLogEntry;
 use crate::engine_helpers::{
     configure_license_sync, get_airports_sync, get_all_stations_sync, get_logs_sync,
@@ -112,14 +112,12 @@ impl VeloxEngine {
             railway.set_transport_mode(RailTransportMode::from_str_lossy(&mode_str));
         }
         let storage_for_hook = Arc::clone(&storage);
-        railway.set_mobile_token_persist_hook(Some(Arc::new(move |maybe_json| {
-            match maybe_json {
-                Some(json) => {
-                    let _ = storage_for_hook.set_kv(KV_RAIL_MOBILE_TOKENS, json);
-                }
-                None => {
-                    let _ = storage_for_hook.delete_kv(KV_RAIL_MOBILE_TOKENS);
-                }
+        railway.set_mobile_token_persist_hook(Some(Arc::new(move |maybe_json| match maybe_json {
+            Some(json) => {
+                let _ = storage_for_hook.set_kv(KV_RAIL_MOBILE_TOKENS, json);
+            }
+            None => {
+                let _ = storage_for_hook.delete_kv(KV_RAIL_MOBILE_TOKENS);
             }
         })));
 

@@ -1,5 +1,5 @@
-use std::collections::{HashMap, HashSet};
 use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
 use tokio::sync::Mutex as AsyncMutex;
 use url::Url;
 use velox_domain::error::DomainError;
@@ -302,7 +302,10 @@ async fn submit_hybrid_hold(
             inbound: inbound_journeys
                 .as_deref()
                 .map(|j| MobileBookingDirection::from_leg(j, &extras)),
-            passengers: passengers.iter().map(MobileBookingPassenger::from).collect(),
+            passengers: passengers
+                .iter()
+                .map(MobileBookingPassenger::from)
+                .collect(),
         };
         match ctx.mobile_client.create_booking(&req, locale).await {
             Ok(created) if !created.booking.form_url.trim().is_empty() => {

@@ -107,11 +107,7 @@ impl TaskRepository for MockRepo {
     async fn claim_for_execution(&self, _id: i64) -> Result<bool, DomainError> {
         Ok(true)
     }
-    async fn mark_booking_locked(
-        &self,
-        _id: i64,
-        _hold: &BookingHold,
-    ) -> Result<(), DomainError> {
+    async fn mark_booking_locked(&self, _id: i64, _hold: &BookingHold) -> Result<(), DomainError> {
         Ok(())
     }
     async fn mark_paying(&self, _id: i64) -> Result<bool, DomainError> {

@@ -206,7 +206,11 @@ pub async fn check_mobile_live_availability(
 
     let mut out = Vec::new();
     let mut first_err: Option<DomainError> = None;
-    for summary in trips_data.trips.into_iter().take(MAX_LIVE_AVAILABILITY_PROBES) {
+    for summary in trips_data
+        .trips
+        .into_iter()
+        .take(MAX_LIVE_AVAILABILITY_PROBES)
+    {
         let trip = match mobile
             .fetch_trip_detail(summary.id, 1, 0, None, locale)
             .await

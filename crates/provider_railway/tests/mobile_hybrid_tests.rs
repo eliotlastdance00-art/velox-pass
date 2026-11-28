@@ -127,11 +127,8 @@ async fn mobile_api_auth_refresh_and_booking_flow_works() {
     .await;
 
     let pool = Arc::new(HttpSessionPool::new().unwrap());
-    let provider = RailwayProvider::new_with_urls(
-        Some("http://127.0.0.1:9"),
-        Some(&mobile_base),
-        pool,
-    );
+    let provider =
+        RailwayProvider::new_with_urls(Some("http://127.0.0.1:9"), Some(&mobile_base), pool);
 
     let persisted: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
     let persisted_hook = Arc::clone(&persisted);
@@ -141,7 +138,10 @@ async fn mobile_api_auth_refresh_and_booking_flow_works() {
         }
     })));
 
-    provider.request_mobile_otp("63123456", Locale::Tk).await.unwrap();
+    provider
+        .request_mobile_otp("63123456", Locale::Tk)
+        .await
+        .unwrap();
     provider
         .verify_mobile_otp("63123456", "123456", Locale::Tk)
         .await
@@ -158,7 +158,10 @@ async fn mobile_api_auth_refresh_and_booking_flow_works() {
         child_count: 0,
         infant_count: 0,
     };
-    let offers = provider.search_availability(&query, Locale::Tk).await.unwrap();
+    let offers = provider
+        .search_availability(&query, Locale::Tk)
+        .await
+        .unwrap();
     assert_eq!(offers.len(), 1);
     assert_eq!(offers[0].service_number, "606");
     assert_eq!(offers[0].min_price_dirham, 4395);
@@ -245,12 +248,9 @@ async fn auto_mode_falls_back_to_web_on_mobile_rate_limit_while_mobile_mode_erro
     .await;
 
     let pool = Arc::new(HttpSessionPool::new().unwrap());
-    let provider =
-        RailwayProvider::new_with_urls(Some(&web_base), Some(&mobile_base), pool);
+    let provider = RailwayProvider::new_with_urls(Some(&web_base), Some(&mobile_base), pool);
     provider
-        .import_mobile_tokens_json(
-            r#"{"access_token":"t1","refresh_token":"r1","device_id":"d1"}"#,
-        )
+        .import_mobile_tokens_json(r#"{"access_token":"t1","refresh_token":"r1","device_id":"d1"}"#)
         .unwrap();
 
     let query = AvailabilityQuery {
@@ -266,7 +266,10 @@ async fn auto_mode_falls_back_to_web_on_mobile_rate_limit_while_mobile_mode_erro
 
     // Auto mode falls back to Web when Mobile API returns 429
     provider.set_transport_mode(RailTransportMode::Auto);
-    let web_offers = provider.search_availability(&query, Locale::Tk).await.unwrap();
+    let web_offers = provider
+        .search_availability(&query, Locale::Tk)
+        .await
+        .unwrap();
     assert_eq!(web_offers.len(), 1);
     assert_eq!(web_offers[0].offer_id, "9023127:3");
 
