@@ -96,6 +96,7 @@ fn ffi_err_to_domain(err: FfiError) -> DomainError {
         FfiError::UserNotFound { .. } => DomainError::UserNotFound,
         FfiError::InventoryTaken { .. } => DomainError::InventoryTaken,
         FfiError::InventoryMismatch { .. } => DomainError::InventoryMismatch,
+        FfiError::MidnightWindowExpired { .. } => DomainError::MidnightWindowExpired,
         FfiError::TripDeparted { .. } => DomainError::TripDeparted,
         FfiError::InvalidForm { detail } => DomainError::InvalidForm(detail),
         FfiError::PriceLimitExceeded {

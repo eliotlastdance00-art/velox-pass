@@ -39,6 +39,10 @@ class FfiErrorClassifierTest {
         assertEquals(AppErrorCode.SERVICE_UNAVAILABLE, protocolErr.code)
         assertEquals("@err:SERVICE_UNAVAILABLE", protocolErr.message)
         assertFalse(protocolErr.message.contains("502"))
+
+        val midnightErr = classifyFfiError(FfiException.MidnightWindowExpired("window elapsed"))
+        assertEquals(AppErrorCode.MIDNIGHT_WINDOW_EXPIRED, midnightErr.code)
+        assertEquals("@err:MIDNIGHT_WINDOW_EXPIRED", midnightErr.message)
     }
 
     @Test

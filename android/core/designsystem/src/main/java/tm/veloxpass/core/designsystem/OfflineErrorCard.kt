@@ -91,6 +91,7 @@ fun resolveAppErrorCode(context: Context, code: AppErrorCode, arg: String? = nul
     AppErrorCode.BUDGET_INVALID -> context.getString(R.string.err_budget_invalid)
     AppErrorCode.INVENTORY_TAKEN -> context.getString(R.string.err_inventory_taken)
     AppErrorCode.INVENTORY_MISMATCH -> context.getString(R.string.err_inventory_mismatch)
+    AppErrorCode.MIDNIGHT_WINDOW_EXPIRED -> context.getString(R.string.err_midnight_window_expired)
     AppErrorCode.TRIP_DEPARTED -> context.getString(R.string.err_trip_departed)
     AppErrorCode.PRICE_LIMIT_EXCEEDED -> context.getString(R.string.err_price_limit_exceeded)
     AppErrorCode.CARD_LUHN_INVALID -> context.getString(R.string.err_card_luhn_invalid)
@@ -229,6 +230,8 @@ fun classifyUiMessage(context: Context, rawMessage: String?): UiErrorInfo {
             context.getString(R.string.err_payment_expired)
         lower.contains("inventory taken") || lower.contains("places are taken") ->
             context.getString(R.string.err_inventory_taken)
+        lower.contains("midnight release window") ->
+            context.getString(R.string.err_midnight_window_expired)
         lower.contains("departed") || lower.contains("sales closed") ->
             context.getString(R.string.err_trip_departed)
         lower.contains("price limit") ->

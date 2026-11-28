@@ -382,6 +382,15 @@ impl TaskRepository for SqliteTaskRepository {
                 params![task_id, now, kv::log_level_to_str(level), msg_owned],
             )
             .map_err(|e| DomainError::Protocol(format!("append_log failed: {e}")))?;
+            conn.execute(
+                "DELETE FROM task_logs
+                 WHERE task_id = ?1
+                   AND id NOT IN (
+                       SELECT id FROM task_logs WHERE task_id = ?1 ORDER BY id DESC LIMIT ?2
+                   )",
+                params![task_id, schema::MAX_LOGS_PER_TASK],
+            )
+            .map_err(|e| DomainError::Protocol(format!("prune_logs failed: {e}")))?;
             Ok(())
         })
         .await

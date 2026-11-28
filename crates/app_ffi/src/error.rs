@@ -27,6 +27,8 @@ pub enum FfiError {
     #[error("{detail}")]
     InventoryMismatch { detail: String },
     #[error("{detail}")]
+    MidnightWindowExpired { detail: String },
+    #[error("{detail}")]
     TripDeparted { detail: String },
     #[error("{detail}")]
     InvalidForm { detail: String },
@@ -79,6 +81,7 @@ impl FfiError {
             DomainError::UserNotFound => Self::UserNotFound { detail },
             DomainError::InventoryTaken => Self::InventoryTaken { detail },
             DomainError::InventoryMismatch => Self::InventoryMismatch { detail },
+            DomainError::MidnightWindowExpired => Self::MidnightWindowExpired { detail },
             DomainError::TripDeparted => Self::TripDeparted { detail },
             DomainError::InvalidForm(_) => Self::InvalidForm { detail },
             DomainError::PriceLimitExceeded {
@@ -193,6 +196,15 @@ pub fn localized_domain_message(err: &DomainError, locale: Locale) -> String {
         }
         (DomainError::InventoryMismatch, Locale::En) => {
             "Available seats did not match the passenger count".into()
+        }
+        (DomainError::MidnightWindowExpired, Locale::Tk) => {
+            "00:00 penjiresi tamamlandy, laýyk ýer tapylmady".into()
+        }
+        (DomainError::MidnightWindowExpired, Locale::Ru) => {
+            "Окно 00:00 истекло, подходящих мест не найдено".into()
+        }
+        (DomainError::MidnightWindowExpired, Locale::En) => {
+            "Midnight release window ended with no matching seats".into()
         }
         (DomainError::TripDeparted, Locale::Tk) => {
             "Bu gatnaw eýýäm ugrady ýa-da satuwy ýapyldy".into()

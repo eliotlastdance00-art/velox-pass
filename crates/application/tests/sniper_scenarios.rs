@@ -1168,3 +1168,149 @@ async fn air_guest_polling_still_triggers_customer_relogin_on_booking() {
     assert_eq!(host.relogins.load(Ordering::SeqCst), 1);
     assert!(matches!(outcome, TaskOutcome::BookingLocked { .. }));
 }
+
+#[tokio::test]
+async fn midnight_release_retries_inventory_taken_immediately_and_expires_cleanly() {
+    struct MidnightProvider {
+        hold_attempts: AtomicUsize,
+    }
+    #[async_trait]
+    impl TransportProvider for MidnightProvider {
+        fn mode(&self) -> TransportMode {
+            TransportMode::Rail
+        }
+        async fn is_authenticated(&self) -> bool {
+            true
+        }
+        async fn fetch_schedule(
+            &self,
+            _q: &RouteQuery,
+            _l: Locale,
+        ) -> Result<Vec<ScheduleEntry>, DomainError> {
+            Ok(Vec::new())
+        }
+        async fn search_availability(
+            &self,
+            _q: &AvailabilityQuery,
+            _l: Locale,
+        ) -> Result<Vec<TripOffer>, DomainError> {
+            Ok(vec![TripOffer {
+                offer_id: "606:3".into(),
+                mode: TransportMode::Rail,
+                service_number: "606".into(),
+                travel_date: "2026-12-05".into(),
+                departure_time: "17:50".into(),
+                arrival_time: "08:02".into(),
+                origin_label: "Aşgabat".into(),
+                destination_label: "Türkmenbaşy".into(),
+                min_price_dirham: 4500,
+                available_count: 5,
+                details: OfferDetails::Rail(RailOfferDetails {
+                    checkout_path: "/booking/checkout?trip=606".into(),
+                    wagon_classes: vec!["Plaskart".into()],
+                }),
+            }])
+        }
+        async fn evaluate_offer(
+            &self,
+            offer: &TripOffer,
+            _c: &BookingCriteria,
+            _p: &[PassengerInput],
+            _l: Locale,
+        ) -> Result<Option<u64>, DomainError> {
+            Ok(Some(offer.min_price_dirham))
+        }
+        async fn create_booking_hold(
+            &self,
+            _o: &TripOffer,
+            _c: &BookingCriteria,
+            _p: &[PassengerInput],
+            _ct: &ContactInfo,
+            _l: Locale,
+        ) -> Result<BookingHold, DomainError> {
+            self.hold_attempts.fetch_add(1, Ordering::SeqCst);
+            Err(DomainError::InventoryTaken)
+        }
+        async fn cancel_booking(
+            &self,
+            _h: &BookingHold,
+            _l: Locale,
+        ) -> Result<(), DomainError> {
+            Ok(())
+        }
+        async fn list_tickets(&self, _l: Locale) -> Result<Vec<TicketPass>, DomainError> {
+            Ok(Vec::new())
+        }
+    }
+
+    struct IdleHost;
+    #[async_trait]
+    impl CheckoutHostBridge for IdleHost {
+        async fn load_card(&self, _id: &str) -> Result<CardCredentials, DomainError> {
+            unreachable!()
+        }
+        async fn await_bank_otp(
+            &self,
+            _id: i64,
+            _b: BankKind,
+            _p: Option<&str>,
+            _t: u64,
+        ) -> Result<String, DomainError> {
+            unreachable!()
+        }
+    }
+
+    let provider = Arc::new(MidnightProvider {
+        hold_attempts: AtomicUsize::new(0),
+    });
+    let registry = Arc::new(ProviderRegistry::new().register_provider(provider.clone()));
+    let repo = Arc::new(InMemoryRepo::new());
+    // 2026-11-27 23:59:59+05:00 = 2026-11-27 18:59:59 UTC (within prewarm/burst window)
+    let release_utc_ms = chrono::DateTime::parse_from_rfc3339("2026-11-28T00:00:00+05:00")
+        .unwrap()
+        .timestamp_millis();
+    let clock = Arc::new(FakeClock::new(release_utc_ms - 500));
+    let runner = SniperRunner::new(
+        registry,
+        repo.clone(),
+        clock,
+        Arc::new(AuthCoordinator::new()),
+    );
+
+    let cfg = SniperTaskConfig {
+        mode: TransportMode::Rail,
+        origin: LocationId::new("17"),
+        destination: LocationId::new("4"),
+        travel_dates: vec!["2026-12-05".into()],
+        return_date: None,
+        passengers: vec![sample_passenger()],
+        contact: sample_contact(),
+        criteria: BookingCriteria::Rail(RailCriteria::default()),
+        departure_time_min: None,
+        departure_time_max: None,
+        max_total_dirham: None,
+        trigger: TriggerMode::MidnightRelease { window_sec: 1 },
+        payment_policy: PaymentPolicy::ReserveOnly {
+            bank: BankKind::AltynAsyr,
+        },
+        locale: Locale::Tk,
+        dry_run: false,
+    };
+
+    let task = repo.create_task("Midnight Test", &cfg).await.unwrap();
+    let err = runner
+        .run_task(
+            task.id,
+            Arc::new(IdleHost),
+            Arc::new(NoopEventSink),
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(err, DomainError::MidnightWindowExpired);
+    // Within 1000ms window (~250ms polls), InventoryTaken must NOT be suppressed for 5s!
+    assert!(
+        provider.hold_attempts.load(Ordering::SeqCst) >= 2,
+        "expected immediate retry on InventoryTaken during MidnightRelease"
+    );
+}

@@ -181,6 +181,7 @@
     <string name="err_user_not_found">Bu telefon belgisi boýunça hasap tapylmady.</string>
     <string name="err_inventory_taken">Saýlanan ýerler ýaňy alyndy — täzeden gözlenýär.</string>
     <string name="err_inventory_mismatch">Elýeterli ýerleriň sany ýolagçy sanyna gabat gelmedi.</string>
+    <string name="err_midnight_window_expired">00:00 penjiresi tamamlandy, laýyk ýer tapylmady.</string>
     <string name="err_trip_departed">Bu gatnaw eýýäm ugrady ýa-da satuwy ýapyldy.</string>
     <string name="err_price_limit_exceeded">Bilet bahasy bellenen iň ýokary býujetden ýokary.</string>
     <string name="err_route_same">Ugraýan we barýan nokatlar tapawutly bolmaly.</string>
@@ -282,4 +283,28 @@
     <string name="hud_unmask">GÖRKEZ</string>
     <string name="hud_test_siren">SESİ BARLA</string>
     <string name="hud_cooldown_fmt">%1$ds GARAŞ</string>
+
+    <string name="notif_channel_sniper">VeloxPass Snaýper</string>
+    <string name="notif_channel_alerts">Bron Duýduryşlary</string>
+    <string name="notif_channel_health">00:00 Öňüsyra Taýýarlyk</string>
+    <string name="notif_sniper_title">VeloxPass Snaýper</string>
+    <string name="notif_sniper_active_fmt">Işjeň tabşyryklar: %1$d</string>
+    <string name="notif_ticket_purchased_title">Bilet satyn alyndy!</string>
+    <string name="notif_ticket_purchased_body_fmt">Tabşyryk #%1$d tölendi — Biletler bölümini barlaň.</string>
+    <string name="notif_stop_siren">Sesi duruz</string>
+    <string name="notif_otp_label">3DS SMS Kody</string>
+    <string name="notif_otp_action">OTP giriz</string>
+    <string name="notif_otp_title_fmt">3DS OTP · %1$s</string>
+    <string name="notif_otp_sent_fmt">SMS %1$s belgä iberildi</string>
+    <string name="notif_otp_enter_prompt">Bank OTP koduny giriziň</string>
+    <string name="notif_midnight_health_title">00:00 TMT Snaýper Duýduryşy</string>
+    <string name="notif_midnight_health_rail_body">Demirýol sessiýasy işjeň däl — 00:00 satuwyndan öň VeloxPass-a giriň.</string>
+    <string name="notif_midnight_health_air_body">Awia sessiýasy işjeň däl — 00:00 satuwyndan öň VeloxPass-a giriň.</string>
+
+    <string name="task_extras_minimal">Goşmaça hyzmatlarsyz (Wi-Fi/düşekçesiz)</string>
+    <string name="vault_edit_passenger_title">Ýolagçyny üýtgetmek</string>
+    <string name="btn_edit">Üýtget</string>
+    <string name="btn_save">Ýatda sakla</string>
+    <string name="tickets_cached_offline">Awtonom keş — iň soňky ýüklenen biletler görkezilýär</string>
+    <string name="schedule_cached_offline">Awtonom keş — iň soňky ýüklenen tertip görkezilýär</string>
 </resources>

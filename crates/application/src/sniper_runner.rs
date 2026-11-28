@@ -17,8 +17,8 @@ use crate::auth_coordinator::AuthCoordinator;
 use crate::payment_coordinator::finalize_hold_payment;
 use crate::registry::ProviderRegistry;
 use crate::sniper_logs::{
-    log_armed, log_burst_armed, log_midnight_expired, log_prewarmed, log_rate_limited,
-    log_reauthed, log_transient_backoff,
+    log_armed, log_burst_armed, log_prewarmed, log_rate_limited, log_reauthed,
+    log_transient_backoff,
 };
 
 pub(crate) const NON_MATCHING_COOLDOWN_MS: i64 = 60_000;
@@ -308,9 +308,7 @@ impl SniperRunner {
         {
             let deadline = rel + (*window_sec as i64) * 1000;
             if self.clock.now_unix_ms() > deadline {
-                return Err(DomainError::Protocol(
-                    log_midnight_expired(cfg.locale).to_string(),
-                ));
+                return Err(DomainError::MidnightWindowExpired);
             }
         }
         Ok(())

@@ -4,6 +4,7 @@ use velox_domain::error::DomainError;
 use velox_domain::model::task::TaskStatus;
 
 pub const SCHEMA_VERSION: i64 = 1;
+pub const MAX_LOGS_PER_TASK: i64 = 500;
 
 pub fn status_to_str(status: TaskStatus) -> &'static str {
     match status {
@@ -35,6 +36,7 @@ pub fn init_schema(conn: &Connection) -> Result<(), DomainError> {
     conn.execute_batch(
         r#"
         PRAGMA journal_mode = WAL;
+        PRAGMA busy_timeout = 5000;
         PRAGMA foreign_keys = ON;
         CREATE TABLE IF NOT EXISTS schema_migrations (
             version INTEGER PRIMARY KEY,

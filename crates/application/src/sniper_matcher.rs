@@ -256,7 +256,9 @@ impl SniperRunner {
                 {
                     Ok(h) => h,
                     Err(DomainError::InventoryTaken | DomainError::InventoryMismatch) => {
-                        non_matching_cache.insert(cache_key, now_ms + 5_000);
+                        if !is_midnight {
+                            non_matching_cache.insert(cache_key, now_ms + 5_000);
+                        }
                         continue;
                     }
                     Err(e) => return Err(e),

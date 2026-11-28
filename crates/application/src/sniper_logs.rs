@@ -61,11 +61,3 @@ pub(crate) fn log_price_skipped(
         Locale::En => format!("Skipped {service} ({date}): {est} > max {max}"),
     }
 }
-
-pub(crate) fn log_midnight_expired(locale: Locale) -> &'static str {
-    match locale {
-        Locale::Tk => "00:00 penjiresi tamamlandy, laýyk ýer tapylmady",
-        Locale::Ru => "Окно 00:00 истекло, подходящих мест не найдено",
-        Locale::En => "Midnight release window expired with no matching availability",
-    }
-}

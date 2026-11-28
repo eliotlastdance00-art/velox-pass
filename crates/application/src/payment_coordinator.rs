@@ -35,15 +35,26 @@ pub async fn finalize_hold_payment(
 
     // Idempotent pre-check: reconcile with bank RBS before transitioning to Paying / charging.
     if let Some(ref md_order) = hold.md_order {
-        if let Ok(session) = gateway.get_session_info(md_order, cfg.locale).await {
-            if session.is_paid {
+        match gateway.get_session_info(md_order, cfg.locale).await {
+            Ok(session) => {
+                if session.is_paid {
+                    repo.mark_completed(task_id).await?;
+                    sink.on_status_changed(task_id, TaskStatus::Completed);
+                    return Ok(TaskOutcome::Completed { hold });
+                }
+                if session.remaining_secs == Some(0) {
+                    return Err(DomainError::PaymentExpired);
+                }
+            }
+            Err(DomainError::OrderAlreadyPaid) => {
                 repo.mark_completed(task_id).await?;
                 sink.on_status_changed(task_id, TaskStatus::Completed);
                 return Ok(TaskOutcome::Completed { hold });
             }
-            if session.remaining_secs == Some(0) {
+            Err(DomainError::PaymentExpired) => {
                 return Err(DomainError::PaymentExpired);
             }
+            Err(_) => {}
         }
     }
 

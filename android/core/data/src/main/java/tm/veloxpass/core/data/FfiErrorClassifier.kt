@@ -60,6 +60,7 @@ fun classifyFfiError(error: Throwable): UiErrorInfo {
         is FfiException.UserNotFound -> AppErrorCode.USER_NOT_FOUND
         is FfiException.InventoryTaken -> AppErrorCode.INVENTORY_TAKEN
         is FfiException.InventoryMismatch -> AppErrorCode.INVENTORY_MISMATCH
+        is FfiException.MidnightWindowExpired -> AppErrorCode.MIDNIGHT_WINDOW_EXPIRED
         is FfiException.TripDeparted -> AppErrorCode.TRIP_DEPARTED
         is FfiException.InvalidForm -> mapInvalidFormCode(lower)
         is FfiException.PriceLimitExceeded -> AppErrorCode.PRICE_LIMIT_EXCEEDED

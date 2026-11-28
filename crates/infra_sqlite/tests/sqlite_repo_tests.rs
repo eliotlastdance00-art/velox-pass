@@ -87,3 +87,53 @@ async fn atomic_task_lifecycle_and_kv_work() {
     repo.delete_kv("k1").unwrap();
     assert_eq!(repo.get_kv("k1").unwrap(), None);
 }
+
+#[tokio::test]
+async fn paying_crash_recovers_to_booking_locked_and_logs_are_pruned_to_500() {
+    use velox_domain::model::task::LogLevel;
+
+    let repo = SqliteTaskRepository::open_in_memory().unwrap();
+    let task = repo
+        .create_task("Crash Recovery", &sample_cfg(TransportMode::Rail))
+        .await
+        .unwrap();
+    assert!(repo.claim_for_execution(task.id).await.unwrap());
+    let hold = BookingHold {
+        hold_id: "h-crash".into(),
+        checkout_url: "https://railway.gov.tm/pay".into(),
+        bank: BankKind::AltynAsyr,
+        md_order: Some("md-crash".into()),
+        total_dirham: 5000,
+        expires_at_unix: Some(1_900_000_900),
+        summary: HoldSummary {
+            mode: TransportMode::Rail,
+            service_number: "606".into(),
+            origin: "Aşgabat".into(),
+            destination: "Türkmenbaşy".into(),
+            departure_at: "2026-12-10 18:40".into(),
+            arrival_at: "06:15".into(),
+            unit_label: "Wagon 2".into(),
+            total_dirham: 5000,
+            pnr_or_booking_code: None,
+        },
+    };
+    repo.mark_booking_locked(task.id, &hold).await.unwrap();
+    assert!(repo.mark_paying(task.id).await.unwrap());
+
+    // Simulate process crash while Paying -> recovery rolls back to BookingLocked with hold intact
+    repo.recover_stale_tasks().unwrap();
+    let recovered = repo.get_task(task.id).await.unwrap().unwrap();
+    assert_eq!(recovered.status, TaskStatus::BookingLocked);
+    assert!(recovered.booking_hold.is_some());
+
+    // Log pruning keeps the newest 500 entries per task
+    for i in 0..520 {
+        repo.append_log(task.id, LogLevel::Info, &format!("msg-{i}"))
+            .await
+            .unwrap();
+    }
+    let logs = repo.get_logs(task.id, 600).unwrap();
+    assert_eq!(logs.len(), 500);
+    assert_eq!(logs[0].message, "msg-519");
+    assert_eq!(logs[499].message, "msg-20");
+}

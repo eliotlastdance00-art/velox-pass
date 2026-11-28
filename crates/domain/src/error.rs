@@ -38,6 +38,9 @@ pub enum DomainError {
     #[error("Selected inventory count does not match passenger count")]
     InventoryMismatch,
 
+    #[error("Midnight release window expired with no matching availability")]
+    MidnightWindowExpired,
+
     #[error("Trip or flight has already departed")]
     TripDeparted,
 

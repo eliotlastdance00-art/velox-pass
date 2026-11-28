@@ -181,6 +181,7 @@
     <string name="err_user_not_found">Аккаунт с этим номером не найден.</string>
     <string name="err_inventory_taken">Выбранные места только что заняли — продолжаем поиск.</string>
     <string name="err_inventory_mismatch">Число доступных мест не совпадает с числом пассажиров.</string>
+    <string name="err_midnight_window_expired">Окно 00:00 истекло, подходящих мест не найдено.</string>
     <string name="err_trip_departed">Рейс уже отправился или продажи закрыты.</string>
     <string name="err_price_limit_exceeded">Стоимость превышает заданный вами лимит бюджета.</string>
     <string name="err_route_same">Пункты отправления и назначения должны различаться.</string>
@@ -282,4 +283,28 @@
     <string name="hud_unmask">ПОКАЗАТЬ</string>
     <string name="hud_test_siren">ТЕСТ ЗВУКА</string>
     <string name="hud_cooldown_fmt">%1$dс ПАУЗА</string>
+
+    <string name="notif_channel_sniper">Снайпер VeloxPass</string>
+    <string name="notif_channel_alerts">Уведомления о бронях</string>
+    <string name="notif_channel_health">Проверка перед 00:00</string>
+    <string name="notif_sniper_title">Снайпер VeloxPass</string>
+    <string name="notif_sniper_active_fmt">Активных задач: %1$d</string>
+    <string name="notif_ticket_purchased_title">Билет куплен!</string>
+    <string name="notif_ticket_purchased_body_fmt">Задача #%1$d оплачена — проверьте вкладку Билеты.</string>
+    <string name="notif_stop_siren">Стоп сигнал</string>
+    <string name="notif_otp_label">3DS SMS-код</string>
+    <string name="notif_otp_action">Ввести OTP</string>
+    <string name="notif_otp_title_fmt">3DS OTP · %1$s</string>
+    <string name="notif_otp_sent_fmt">SMS отправлен на %1$s</string>
+    <string name="notif_otp_enter_prompt">Введите OTP-код банка</string>
+    <string name="notif_midnight_health_title">Предупреждение 00:00 TMT</string>
+    <string name="notif_midnight_health_rail_body">ЖД-сессия неактивна — откройте VeloxPass и войдите до старта продаж в 00:00.</string>
+    <string name="notif_midnight_health_air_body">Авиа-сессия неактивна — откройте VeloxPass и войдите до старта продаж в 00:00.</string>
+
+    <string name="task_extras_minimal">Минимум доп. услуг (без лишнего Wi-Fi/белья)</string>
+    <string name="vault_edit_passenger_title">Редактировать пассажира</string>
+    <string name="btn_edit">Изменить</string>
+    <string name="btn_save">Сохранить</string>
+    <string name="tickets_cached_offline">Офлайн-кэш — показаны последние загруженные билеты</string>
+    <string name="schedule_cached_offline">Офлайн-кэш — показан последний загруженный график</string>
 </resources>

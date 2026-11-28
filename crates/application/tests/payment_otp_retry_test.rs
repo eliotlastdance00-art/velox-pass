@@ -260,3 +260,105 @@ async fn second_otp_attempt_succeeds_after_first_wrong_otp() {
     assert!(matches!(outcome, TaskOutcome::Completed { .. }));
     assert_eq!(gw.otp_calls.load(Ordering::SeqCst), 2);
 }
+
+#[tokio::test]
+async fn precheck_order_already_paid_completes_idempotently_without_charging() {
+    struct PaidGateway {
+        card_submits: AtomicUsize,
+    }
+
+    #[async_trait]
+    impl PaymentGateway for PaidGateway {
+        fn bank(&self) -> BankKind {
+            BankKind::AltynAsyr
+        }
+        async fn get_session_info(
+            &self,
+            _md_order: &str,
+            _locale: Locale,
+        ) -> Result<PaymentSessionInfo, DomainError> {
+            Err(DomainError::OrderAlreadyPaid)
+        }
+        async fn submit_card_payment(
+            &self,
+            _hold: &BookingHold,
+            _card: &CardCredentials,
+            _locale: Locale,
+        ) -> Result<PaymentOutcome, DomainError> {
+            self.card_submits.fetch_add(1, Ordering::SeqCst);
+            Ok(PaymentOutcome::Completed)
+        }
+        async fn submit_acs_otp(
+            &self,
+            _action_url: &str,
+            _hidden_fields: &[(String, String)],
+            _otp_field_name: &str,
+            _otp: &str,
+        ) -> Result<PaymentOutcome, DomainError> {
+            unreachable!()
+        }
+    }
+
+    let gw = Arc::new(PaidGateway {
+        card_submits: AtomicUsize::new(0),
+    });
+    let registry = Arc::new(ProviderRegistry::new().register_gateway(gw.clone()));
+    let repo: Arc<dyn TaskRepository> = Arc::new(MockRepo {
+        status: Mutex::new(TaskStatus::BookingLocked),
+    });
+    let host: Arc<dyn CheckoutHostBridge> = Arc::new(MockHost {
+        otp_idx: AtomicUsize::new(0),
+    });
+    let sink: Arc<dyn TaskEventSink> = Arc::new(NoopSink);
+
+    let cfg = SniperTaskConfig {
+        mode: TransportMode::Rail,
+        origin: LocationId::new("17"),
+        destination: LocationId::new("4"),
+        travel_dates: vec!["2026-12-01".into()],
+        return_date: None,
+        passengers: vec![],
+        contact: ContactInfo {
+            phone_digits: "63123456".into(),
+            email: "a@b.tm".into(),
+        },
+        criteria: BookingCriteria::Rail(RailCriteria::default()),
+        departure_time_min: None,
+        departure_time_max: None,
+        max_total_dirham: None,
+        trigger: TriggerMode::Immediate {
+            poll_interval_sec: 10,
+        },
+        payment_policy: PaymentPolicy::AutoPay {
+            card_profile_id: "card-1".into(),
+            bank: BankKind::AltynAsyr,
+        },
+        locale: Locale::Tk,
+        dry_run: false,
+    };
+    let hold = BookingHold {
+        hold_id: "h-paid".into(),
+        checkout_url: "https://mpi.gov.tm/pay?mdOrder=paid-1".into(),
+        bank: BankKind::AltynAsyr,
+        md_order: Some("paid-1".into()),
+        total_dirham: 4395,
+        expires_at_unix: None,
+        summary: HoldSummary {
+            mode: TransportMode::Rail,
+            service_number: "606".into(),
+            origin: "Aşgabat".into(),
+            destination: "Türkmenbaşy".into(),
+            departure_at: "2026-12-01T17:50:00+05:00".into(),
+            arrival_at: "2026-12-02T08:02:00+05:00".into(),
+            unit_label: "Wagon 4".into(),
+            total_dirham: 4395,
+            pnr_or_booking_code: None,
+        },
+    };
+
+    let outcome = finalize_hold_payment(&registry, &repo, 1, &cfg, hold, &host, &sink)
+        .await
+        .unwrap();
+    assert!(matches!(outcome, TaskOutcome::Completed { .. }));
+    assert_eq!(gw.card_submits.load(Ordering::SeqCst), 0);
+}
