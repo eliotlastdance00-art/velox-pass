@@ -17,7 +17,7 @@ use velox_domain::model::ticket::{
     AcsChallenge, BankKind, BookingHold, CardCredentials, HoldSummary, PaymentOutcome,
     PaymentSessionInfo,
 };
-use velox_domain::model::transport::{Locale, TransportMode};
+use velox_domain::model::transport::{Locale, LocationId, TransportMode};
 use velox_domain::ports::{CheckoutHostBridge, PaymentGateway, TaskEventSink, TaskRepository};
 
 struct MockGateway {
@@ -199,8 +199,8 @@ async fn second_otp_attempt_succeeds_after_first_wrong_otp() {
 
     let cfg = SniperTaskConfig {
         mode: TransportMode::Rail,
-        origin: "17".into(),
-        destination: "4".into(),
+        origin: LocationId::new("17"),
+        destination: LocationId::new("4"),
         travel_dates: vec!["2026-12-01".into()],
         return_date: None,
         passengers: vec![],
@@ -228,7 +228,7 @@ async fn second_otp_attempt_succeeds_after_first_wrong_otp() {
         },
         payment_policy: PaymentPolicy::AutoPay {
             card_profile_id: "card-1".into(),
-            max_amount_dirham: None,
+            bank: BankKind::AltynAsyr,
         },
         locale: Locale::Tk,
         dry_run: false,
