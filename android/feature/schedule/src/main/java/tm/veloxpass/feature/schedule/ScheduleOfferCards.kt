@@ -157,6 +157,7 @@ fun FiveDaySeatRadarStrip(
     selectedDate: String,
     scanning: Boolean,
     onScan: () -> Unit,
+    onCancelScan: () -> Unit,
     onSelectDate: (String) -> Unit,
 ) {
     CyberCard(borderColor = CyberPalette.Hairline) {
@@ -170,8 +171,9 @@ fun FiveDaySeatRadarStrip(
                 color = CyberPalette.TextPrimary,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
             )
-            OutlinedButton(onClick = onScan, enabled = !scanning) {
+            OutlinedButton(onClick = { if (scanning) onCancelScan() else onScan() }) {
                 if (scanning) {
                     CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = CyberPalette.Cyan)
                     Spacer(Modifier.width(6.dp))
@@ -181,6 +183,8 @@ fun FiveDaySeatRadarStrip(
                         if (scanning) R.string.schedule_radar_scanning else R.string.schedule_radar_scan_btn,
                     ),
                     color = CyberPalette.Cyan,
+                    maxLines = 1,
+                    softWrap = false,
                 )
             }
         }
@@ -188,10 +192,12 @@ fun FiveDaySeatRadarStrip(
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(days, key = { it.dateIso }) { day ->
                     val selected = day.dateIso == selectedDate
+                    val available = day.hasSeats || (day.totalSeats ?: 0) > 0
+                    val minPrice = day.minPriceTmt
                     val accent = when {
                         day.loading -> CyberPalette.Cyan
                         day.failed -> CyberPalette.TextSecondary
-                        (day.totalSeats ?: 0) > 0 -> CyberPalette.Emerald
+                        available -> CyberPalette.Emerald
                         else -> CyberPalette.Coral
                     }
                     Surface(
@@ -215,10 +221,16 @@ fun FiveDaySeatRadarStrip(
                                 text = when {
                                     day.loading -> "…"
                                     day.failed -> stringResource(R.string.schedule_radar_err)
-                                    else -> stringResource(R.string.schedule_seats_count_fmt, day.totalSeats ?: 0)
+                                    day.totalSeats != null -> stringResource(R.string.schedule_seats_count_fmt, day.totalSeats)
+                                    day.hasSeats && minPrice != null && minPrice > 0.0 ->
+                                        stringResource(R.string.schedule_radar_avail_fmt, minPrice.toInt())
+                                    day.hasSeats -> stringResource(R.string.schedule_radar_has_seats)
+                                    else -> stringResource(R.string.schedule_seats_count_fmt, 0)
                                 },
                                 color = accent,
                                 style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                softWrap = false,
                             )
                         }
                     }

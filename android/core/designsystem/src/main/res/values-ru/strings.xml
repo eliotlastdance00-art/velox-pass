@@ -318,7 +318,7 @@
     <string name="auth_edit_name_title">Имя профиля</string>
     <string name="auth_display_name_hint">Полное имя</string>
     <string name="auth_midnight_guard_on">Защита 23:30: ВКЛ</string>
-    <string name="auth_midnight_guard_off">Защита 23:30: Пров.</string>
+    <string name="auth_midnight_guard_off">Защита 23:30: ВЫКЛ</string>
     <string name="checkout_pay_bank_web">Оплатить на сайте банка</string>
     <string name="checkout_bank_web_title">Платёжная страница банка</string>
     <string name="checkout_choose_saved_card">Или выбрать сохранённую карту</string>
@@ -329,4 +329,14 @@
     <string name="sniper_logs_copy">Копировать</string>
     <string name="sniper_logs_copied">Логи скопированы</string>
     <string name="sniper_details_btn">Детали</string>
+    <string name="hud_idle">ОЖИД.</string>
+    <string name="btn_done">Готово</string>
+    <string name="checkout_3ds_short_title">Банк 3D-Secure</string>
+    <string name="checkout_invalid_bank_url">Некорректный или небезопасный адрес банка</string>
+    <string name="schedule_radar_avail_fmt">От %1$d TMT</string>
+    <string name="schedule_radar_has_seats">Есть места</string>
+    <string name="crash_title">Диагностика запуска VeloxPass</string>
+    <string name="crash_copy">Копировать</string>
+    <string name="crash_restart">Перезапуск</string>
+    <string name="crash_copied">Скопировано</string>
 </resources>

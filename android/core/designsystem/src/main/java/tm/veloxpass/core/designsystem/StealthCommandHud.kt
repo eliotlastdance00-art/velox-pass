@@ -79,6 +79,7 @@ data class HudLabels(
     val statusGatePrefix: String = "429 GATE",
     val statusArmedSuffix: String = "ARMED",
     val statusIdle: String = "HUD STANDBY",
+    val statusIdleTile: String = "IDLE",
     val metricTasks: String = "TASKS",
     val metricGate: String = "RATE GATE",
     val metricMidnight: String = "00:00 TMT",
@@ -301,7 +302,7 @@ fun StealthCommandHudDrawer(
                     value = if (telemetry.activeTasks > 0) {
                         "${telemetry.activeTasks} ${labels.statusArmedSuffix}"
                     } else {
-                        "IDLE"
+                        labels.statusIdleTile
                     },
                     valueColor = if (telemetry.activeTasks > 0) CyberPalette.Emerald else CyberPalette.TextSecondary,
                 )

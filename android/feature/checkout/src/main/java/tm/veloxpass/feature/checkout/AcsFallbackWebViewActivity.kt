@@ -35,10 +35,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import tm.veloxpass.core.designsystem.CyberPalette
+import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.designsystem.VeloxPassTheme
 import tm.veloxpass.core.security.TicketAlarmPlayer
 
@@ -75,7 +77,7 @@ class AcsFallbackWebViewActivity : AppCompatActivity() {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "Bank 3D-Secure",
+                            text = stringResource(R.string.checkout_3ds_short_title),
                             color = CyberPalette.TextPrimary,
                             fontWeight = FontWeight.Bold,
                         )
@@ -90,7 +92,7 @@ class AcsFallbackWebViewActivity : AppCompatActivity() {
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = CyberPalette.Emerald),
                             ) {
-                                Text("Done", color = CyberPalette.Obsidian, fontWeight = FontWeight.Bold)
+                                Text(stringResource(R.string.btn_done), color = CyberPalette.Obsidian, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -109,7 +111,7 @@ class AcsFallbackWebViewActivity : AppCompatActivity() {
                             verticalArrangement = Arrangement.Center,
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Text("Invalid or insecure bank URL", color = CyberPalette.Coral)
+                            Text(stringResource(R.string.checkout_invalid_bank_url), color = CyberPalette.Coral)
                         }
                     } else {
                         AndroidView(

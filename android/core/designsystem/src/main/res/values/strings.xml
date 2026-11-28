@@ -318,7 +318,7 @@
     <string name="auth_edit_name_title">Profile Display Name</string>
     <string name="auth_display_name_hint">Full name</string>
     <string name="auth_midnight_guard_on">23:30 Guard: ON</string>
-    <string name="auth_midnight_guard_off">23:30 Guard: Check</string>
+    <string name="auth_midnight_guard_off">23:30 Guard: OFF</string>
     <string name="checkout_pay_bank_web">Pay on Bank Page</string>
     <string name="checkout_bank_web_title">Bank Payment Page</string>
     <string name="checkout_choose_saved_card">Or use a saved card</string>
@@ -329,4 +329,14 @@
     <string name="sniper_logs_copy">Copy</string>
     <string name="sniper_logs_copied">Logs copied</string>
     <string name="sniper_details_btn">Details</string>
+    <string name="hud_idle">IDLE</string>
+    <string name="btn_done">Done</string>
+    <string name="checkout_3ds_short_title">Bank 3D-Secure</string>
+    <string name="checkout_invalid_bank_url">Invalid or insecure bank URL</string>
+    <string name="schedule_radar_avail_fmt">From %1$d TMT</string>
+    <string name="schedule_radar_has_seats">Available</string>
+    <string name="crash_title">VeloxPass Startup Diagnostics</string>
+    <string name="crash_copy">Copy Report</string>
+    <string name="crash_restart">Restart App</string>
+    <string name="crash_copied">Copied</string>
 </resources>

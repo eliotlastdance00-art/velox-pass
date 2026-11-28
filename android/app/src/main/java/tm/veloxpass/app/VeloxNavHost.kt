@@ -122,6 +122,7 @@ fun VeloxRootScreen(vm: MainViewModel) {
         statusGatePrefix = stringResource(DesignR.string.hud_rate_gate),
         statusArmedSuffix = stringResource(DesignR.string.hud_armed),
         statusIdle = stringResource(DesignR.string.hud_standby),
+        statusIdleTile = stringResource(DesignR.string.hud_idle),
         metricTasks = stringResource(DesignR.string.hud_tasks),
         metricGate = stringResource(DesignR.string.hud_rate_gate),
         metricMidnight = stringResource(DesignR.string.sniper_trigger_midnight_short),

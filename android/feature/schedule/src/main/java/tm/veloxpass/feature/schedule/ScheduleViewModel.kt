@@ -3,12 +3,15 @@ package tm.veloxpass.feature.schedule
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import tm.veloxpass.core.data.VeloxRepository
 import tm.veloxpass.core.data.classifyFfiError
 import tm.veloxpass.core.designsystem.LocationChoice
@@ -36,6 +39,7 @@ enum class ScheduleTabKind {
 data class SeatRadarDay(
     val dateIso: String,
     val loading: Boolean = false,
+    val hasSeats: Boolean = false,
     val totalSeats: Int? = null,
     val minPriceTmt: Double? = null,
     val failed: Boolean = false,
@@ -197,6 +201,7 @@ class ScheduleViewModel @Inject constructor(
     }
 
     fun swapLocations() {
+        cancelRadarScan()
         _uiState.update {
             it.copy(
                 originId = it.destinationId,
@@ -219,6 +224,7 @@ class ScheduleViewModel @Inject constructor(
 
     fun selectLocation(choice: LocationChoice) {
         val target = _uiState.value.pickerTarget ?: return
+        cancelRadarScan()
         _uiState.update {
             when (target) {
                 PickerTarget.ORIGIN -> it.copy(
@@ -238,6 +244,7 @@ class ScheduleViewModel @Inject constructor(
     }
 
     fun applyRecentRoute(route: RecentRouteRecord) {
+        cancelRadarScan()
         _uiState.update {
             it.copy(
                 mode = route.mode,
@@ -262,12 +269,27 @@ class ScheduleViewModel @Inject constructor(
 
     fun todayAshgabat(): LocalDate = LocalDate.now(ashgabatZone)
 
+    fun cancelRadarScan() {
+        radarJob?.cancel()
+        radarJob = null
+        _uiState.update { cur ->
+            if (!cur.radarScanning) {
+                cur
+            } else {
+                cur.copy(
+                    radarScanning = false,
+                    radarDays = cur.radarDays.map { day ->
+                        if (day.loading) day.copy(loading = false, failed = true) else day
+                    },
+                )
+            }
+        }
+    }
+
     fun scanFiveDayRadar() {
         val s = _uiState.value
         if (s.mode != TransportVertical.RAIL) return
-        val srcId = s.originId.toLongOrNull() ?: return
-        val dstId = s.destinationId.toLongOrNull() ?: return
-        if (srcId == dstId) return
+        if (s.originId.isBlank() || s.destinationId.isBlank() || s.originId == s.destinationId) return
 
         val baseDate = runCatching { LocalDate.parse(s.travelDateIso) }.getOrElse { todayAshgabat().plusDays(1) }
         val dates = (0L..4L).map { baseDate.plusDays(it).toString() }
@@ -278,32 +300,56 @@ class ScheduleViewModel @Inject constructor(
                 radarDays = dates.map { d -> SeatRadarDay(dateIso = d, loading = true) },
             )
         }
-        radarJob = viewModelScope.launch {
+        radarJob = viewModelScope.launch(Dispatchers.IO) {
             for ((idx, dateIso) in dates.withIndex()) {
-                val res = repo.checkRailLiveAvailability(srcId, dstId, dateIso)
+                if (!isActive) break
+                val res = withTimeoutOrNull(18_000L) {
+                    repo.searchAvailability(
+                        mode = TransportVertical.RAIL,
+                        origin = s.originId,
+                        destination = s.destinationId,
+                        travelDate = dateIso,
+                    )
+                } ?: Result.failure(IllegalStateException("timeout"))
+
+                var abortRemaining = false
                 _uiState.update { cur ->
                     val nextList = cur.radarDays.toMutableList()
                     if (idx in nextList.indices) {
                         nextList[idx] = res.fold(
-                            onSuccess = { trips ->
-                                val seats = trips.sumOf { t -> t.wagonClasses.sumOf { w -> w.availableSeats } }
-                                val minPrice = trips.flatMap { it.wagonClasses }
-                                    .filter { it.availableSeats > 0 && it.priceTmt > 0.0 }
-                                    .minOfOrNull { it.priceTmt }
+                            onSuccess = { offers ->
+                                val hasSeats = offers.isNotEmpty()
+                                val minPriceTmt = offers
+                                    .filter { it.minPriceDirham > 0uL }
+                                    .minOfOrNull { it.minPriceDirham.toDouble() / 100.0 }
                                 SeatRadarDay(
                                     dateIso = dateIso,
                                     loading = false,
-                                    totalSeats = seats,
-                                    minPriceTmt = minPrice,
+                                    hasSeats = hasSeats,
+                                    totalSeats = if (hasSeats) null else 0,
+                                    minPriceTmt = minPriceTmt,
                                 )
                             },
-                            onFailure = {
+                            onFailure = { err ->
+                                val code = classifyFfiError(err).code
+                                if (code == AppErrorCode.RATE_LIMITED ||
+                                    code == AppErrorCode.OFFLINE ||
+                                    code == AppErrorCode.SESSION_EXPIRED
+                                ) {
+                                    abortRemaining = true
+                                }
                                 SeatRadarDay(dateIso = dateIso, loading = false, failed = true)
                             },
                         )
                     }
+                    if (abortRemaining) {
+                        for (remIdx in (idx + 1) until nextList.size) {
+                            nextList[remIdx] = nextList[remIdx].copy(loading = false, failed = true)
+                        }
+                    }
                     cur.copy(radarDays = nextList)
                 }
+                if (abortRemaining) break
             }
             _uiState.update { it.copy(radarScanning = false) }
         }
@@ -316,6 +362,7 @@ class ScheduleViewModel @Inject constructor(
             _uiState.update { it.copy(errorMessage = errorToken(AppErrorCode.ROUTE_SAME)) }
             return
         }
+        cancelRadarScan()
         vault.pushRecentRoute(
             RecentRouteRecord(
                 mode = s.mode,

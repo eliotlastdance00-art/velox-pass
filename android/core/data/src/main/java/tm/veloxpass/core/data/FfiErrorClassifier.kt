@@ -1,6 +1,8 @@
 package tm.veloxpass.core.data
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import tm.veloxpass.core.model.AppErrorCode
 import uniffi.velox_app_ffi.FfiException
 
@@ -18,15 +20,16 @@ data class UiErrorInfo(
     }
 }
 
-suspend inline fun <T> runFfiCatching(crossinline block: suspend () -> T): Result<T> {
-    return try {
-        Result.success(block())
-    } catch (c: CancellationException) {
-        throw c
-    } catch (t: Throwable) {
-        Result.failure(t)
+suspend inline fun <T> runFfiCatching(crossinline block: suspend () -> T): Result<T> =
+    withContext(Dispatchers.IO) {
+        try {
+            Result.success(block())
+        } catch (c: CancellationException) {
+            throw c
+        } catch (t: Throwable) {
+            Result.failure(t)
+        }
     }
-}
 
 fun classifyFfiError(error: Throwable): UiErrorInfo {
     val raw = error.message.orEmpty()

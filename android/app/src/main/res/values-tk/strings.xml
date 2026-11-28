@@ -12,11 +12,11 @@
     <string name="label_origin">Nireden</string>
     <string name="label_destination">Nirä</string>
     <string name="btn_search">Gözle</string>
-    <string name="btn_snipe">+ Tabşyryk döret</string>
+    <string name="btn_snipe">Tabşyryk döret</string>
     <string name="pick_location">Bekedi / Howa menzilini saýlaň</string>
     <string name="search_placeholder">Şäher, beket ýa-da IATA ýazyň...</string>
     <string name="btn_close">Ýap</string>
-    <string name="empty_schedule">Gatnawlary we boş ýerleri görmek üçin gözleg ediň</string>
+    <string name="empty_schedule">Gatnawlary we boş ýerleri görmek üçin gözläň</string>
     <string name="seats_left">ýer bar</string>
     <string name="btn_new_task">Täze tabşyryk</string>
     <string name="empty_tasks">Entek tabşyryk ýok</string>
@@ -26,7 +26,7 @@
     <string name="vault_cards">Kartlar</string>
     <string name="vault_passengers">Ýolagçylar</string>
     <string name="session_active">IŞJEŇ</string>
-    <string name="session_offline">DAŞYNDA</string>
+    <string name="session_offline">OFLAÝN</string>
     <string name="phone_hint">Telefon belgi</string>
     <string name="request_otp">SMS Kod Al</string>
     <string name="otp_hint">6 belgili SMS kod</string>

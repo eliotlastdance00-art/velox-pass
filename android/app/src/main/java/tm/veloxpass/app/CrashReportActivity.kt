@@ -28,11 +28,13 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import tm.veloxpass.core.designsystem.CyberPalette
+import tm.veloxpass.core.designsystem.R as DesignR
 import tm.veloxpass.core.designsystem.VeloxPassTheme
 
 class CrashReportActivity : AppCompatActivity() {
@@ -59,7 +61,7 @@ class CrashReportActivity : AppCompatActivity() {
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Text(
-                        text = "VeloxPass Startup Diagnostics",
+                        text = stringResource(DesignR.string.crash_title),
                         color = CyberPalette.Coral,
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.ExtraBold,
@@ -90,11 +92,15 @@ class CrashReportActivity : AppCompatActivity() {
                             onClick = {
                                 val cm = getSystemService(ClipboardManager::class.java)
                                 cm?.setPrimaryClip(ClipData.newPlainText("crash", summary))
-                                Toast.makeText(this@CrashReportActivity, "Copied", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(
+                                    this@CrashReportActivity,
+                                    getString(DesignR.string.crash_copied),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
                             },
                             modifier = Modifier.weight(1f),
                         ) {
-                            Text("Copy Report", color = CyberPalette.Cyan)
+                            Text(stringResource(DesignR.string.crash_copy), color = CyberPalette.Cyan)
                         }
                         Button(
                             onClick = {
@@ -108,7 +114,11 @@ class CrashReportActivity : AppCompatActivity() {
                             colors = ButtonDefaults.buttonColors(containerColor = CyberPalette.Cyan),
                             modifier = Modifier.weight(1f),
                         ) {
-                            Text("Restart App", color = CyberPalette.Obsidian, fontWeight = FontWeight.Bold)
+                            Text(
+                                stringResource(DesignR.string.crash_restart),
+                                color = CyberPalette.Obsidian,
+                                fontWeight = FontWeight.Bold,
+                            )
                         }
                     }
                 }

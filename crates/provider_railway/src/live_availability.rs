@@ -209,6 +209,7 @@ pub async fn check_mobile_live_availability(
     for summary in trips_data
         .trips
         .into_iter()
+        .filter(|s| s.wagon_types.iter().any(|w| w.has_seats))
         .take(MAX_LIVE_AVAILABILITY_PROBES)
     {
         let trip = match mobile

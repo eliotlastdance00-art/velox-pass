@@ -50,13 +50,13 @@
     <string name="sniper_back">Yza</string>
     <string name="sniper_next">Indiki</string>
     <string name="sniper_launch">Tabşyryk döret</string>
-    <string name="sniper_logs_title">Tabşyryk #%1$d ýazgylary</string>
+    <string name="sniper_logs_title">Tabşyryk #%1$d loglary</string>
     <string name="sniper_otp_needed">Bank 3DS SMS kody gerek (Tabşyryk #%1$d)</string>
     <string name="sniper_send">Ugrat</string>
     <string name="sniper_stop">Sakla</string>
     <string name="sniper_run">Başlat</string>
     <string name="sniper_pay">Töle</string>
-    <string name="sniper_logs">Ýazgylar</string>
+    <string name="sniper_logs">Loglar</string>
     <string name="sniper_delete">Poz</string>
     <string name="checkout_timer">Töleg wagty: %1$s</string>
     <string name="checkout_3ds_webview">Bank 3D-Secure Tassyklamasy</string>
@@ -73,7 +73,7 @@
     <string name="vault_license">Ygtyýarnama</string>
     <string name="vault_refresh_license">Ygtyýarnamany Täzele</string>
     <string name="vault_auto_otp">SMS OTP awtomatiki tut</string>
-    <string name="vault_biometric_lock">Kartlar üçin biometrik gulpy</string>
+    <string name="vault_biometric_lock">Kartlar üçin biometrik gulp</string>
     <string name="vault_add_card">Bank Karty Goş</string>
     <string name="vault_card_label">Kart ady</string>
     <string name="vault_card_pan">Kart belgisi (PAN)</string>
@@ -99,12 +99,12 @@
     <string name="sniper_book_return">Yzyna Bilet</string>
     <string name="sniper_retry">Gaýtala</string>
     <string name="sniper_verify_session">Sessiýany Barla</string>
-    <string name="sniper_no_logs">Ilkinji wakanyň ýazgysyna garaşylýar…</string>
+    <string name="sniper_no_logs">Ilkinji waka garaşylýar…</string>
     <string name="perm_onboarding_title">Arka Fon we OTP Sazlamasy</string>
     <string name="perm_onboarding_desc">00:00 awto-bronlama tabşyryklarynyň takyk işlemegi we 3DS bank OTP koduny çalt almak üçin arka fon hem bildiriş rugsatlaryny beriň.</string>
     <string name="perm_onboarding_open">Rugsatlary Aç</string>
     <string name="perm_onboarding_later">Soňra</string>
-    <string name="ticket_reminder_set">Ugradan 2 sagat öň duýduryş goýuldy</string>
+    <string name="ticket_reminder_set">Ugramazdan 2 sagat öň duýduryş goýuldy</string>
     <string name="ticket_reminder_btn">2s Ýatlat</string>
     <string name="task_list_title">Tabşyryklar</string>
     <string name="task_builder_title">Täze Awto-Bilet Tabşyrygy</string>
@@ -117,11 +117,11 @@
     <string name="task_scheduled_time">Bellenen wagt</string>
     <string name="task_midnight_window">Satuw penjiresi</string>
     <string name="task_window_min_fmt">%1$d min</string>
-    <string name="task_seat_map">Wagon kartasy</string>
+    <string name="task_seat_map">Wagon oturgyç çyzgysy</string>
     <string name="task_allowed_wagons">Belli wagon # (mysal: 3, 4)</string>
     <string name="task_prefer_middle">Orta kupeleri ileri tut</string>
-    <string name="task_dep_min">Ugraş &gt;= HH:MM</string>
-    <string name="task_dep_max">Ugraş &lt;= HH:MM</string>
+    <string name="task_dep_min">Ugraş &gt;= SS:MM</string>
+    <string name="task_dep_max">Ugraş &lt;= SS:MM</string>
     <string name="task_max_budget">Iň ýokary býujet (TMT)</string>
     <string name="task_contact_email">E-poçta (islege görä)</string>
     <string name="task_sync_pax">Demirýoldan ýükle</string>
@@ -147,7 +147,7 @@
     <string name="vault_readiness_exact_alarm">Takyk 00:00 Jaňy</string>
     <string name="vault_readiness_battery">Batareýa çäklendirmesiz</string>
     <string name="vault_readiness_sms">SMS Awto-OTP</string>
-    <string name="vault_readiness_notif_listener">Bildiriş OTP diňleýjisi</string>
+    <string name="vault_readiness_notif_listener">Bildirişden OTP okamak</string>
     <string name="vault_readiness_enable">Işlet</string>
     <string name="vault_sync_pax_railway">Demirýoldan ýolagçylary ýükle</string>
     <string name="tickets_sort_soonest">↑ Iň ýakyn</string>
@@ -171,7 +171,7 @@
 
     <string name="err_service_desc">Hyzmat wagtlaýyn elýeterli däl. Birazdan gaýtadan synanyşyň.</string>
     <string name="err_rate_limit_wait_fmt">Örän köp synanyşyk — %1$d sek garaşyň.</string>
-    <string name="err_bad_phone">+993-dan soň 8 belgili dogry telefon nomerini giriziň.</string>
+    <string name="err_bad_phone">+993-dan soň 8 belgili dogry telefon belgisini giriziň.</string>
     <string name="err_bad_operator">Operator kody nädogry (61–65 ýa-da 71 bolmaly).</string>
     <string name="err_wrong_otp">SMS tassyklama kody nädogry ýa-da möhleti gutardy.</string>
     <string name="err_otp_required">6 belgili SMS koduny giriziň.</string>
@@ -210,7 +210,7 @@
     <string name="err_card_declined">Töleg bank tarapyndan ret edildi.</string>
     <string name="err_payment_expired">Töleg wagty gutardy — täzeden bronlaň.</string>
     <string name="err_order_already_paid">Bu bron eýýäm tölenen.</string>
-    <string name="err_otp_attempts_exceeded">SMS kod nädogry synanyşyk çägi doldy.</string>
+    <string name="err_otp_attempts_exceeded">Nädogry SMS kod synanyşyklarynyň çägi doldy.</string>
     <string name="err_payment_failed">Töleg geçmedi. Kart maglumatlaryny barlap täzeden synanyşyň.</string>
     <string name="err_cancelled">Amal ýatyryldy.</string>
     <string name="err_internal">Näsazlyk ýüze çykdy. Täzeden synanyşyň.</string>
@@ -259,9 +259,9 @@
     <string name="sniper_trigger_midnight_short">00:00 TMT</string>
     <string name="sniper_trigger_immediate_fmt">%1$ds</string>
     <string name="sniper_pax_count_fmt">%1$d ýolagçy</string>
-    <string name="sniper_wagon_map_title">Wagon oturgyç kartasy</string>
+    <string name="sniper_wagon_map_title">Wagon oturgyç çyzgysy</string>
     <string name="sniper_wagon_map_legend">Täk = Aşaky ýer (gök) · Jübüt = Ýokarky ýer (çal)</string>
-    <string name="sniper_wagon_map_unavailable">Karta elýeterli däl</string>
+    <string name="sniper_wagon_map_unavailable">Çyzgy elýeterli däl</string>
     <string name="sniper_wagon_seats_fmt">%1$d ýer</string>
 
     <string name="vault_bank_altyn_asyr">Altyn Asyr</string>
@@ -310,23 +310,33 @@
 
     <string name="vault_bank_visa">VISA</string>
     <string name="vault_security_alerts_title">Howpsuzlyk we Duýduryş</string>
-    <string name="vault_alarm_pick_custom">+ Öz jaňyňy goş (MP3 / Audio)</string>
-    <string name="vault_alarm_custom_selected">Öz saýlanan jaň</string>
+    <string name="vault_alarm_pick_custom">+ Öz sesiňi goş (MP3 / Audio)</string>
+    <string name="vault_alarm_custom_selected">Saýlanan ses</string>
     <string name="vault_readiness_count_fmt">%1$d/5 Taýýar</string>
     <string name="vault_add_passenger_btn">Täze ýolagçy</string>
-    <string name="auth_account_default_name">VeloxPass Hasap</string>
+    <string name="auth_account_default_name">VeloxPass hasaby</string>
     <string name="auth_edit_name_title">Profil Ady</string>
     <string name="auth_display_name_hint">Doly adyňyz</string>
     <string name="auth_midnight_guard_on">23:30 Gorag: Açyk</string>
-    <string name="auth_midnight_guard_off">23:30 Gorag: Barla</string>
+    <string name="auth_midnight_guard_off">23:30 Gorag: Öçük</string>
     <string name="checkout_pay_bank_web">Bankyň öz sahypasynda töle</string>
     <string name="checkout_bank_web_title">Bank Töleg Sahypasy</string>
-    <string name="checkout_choose_saved_card">Ýa-da Profil kartalaryny saýla</string>
+    <string name="checkout_choose_saved_card">Ýa-da Profildäki karty saýla</string>
     <string name="sniper_tap_for_logs">Loglary görmek üçin üstüne basyň</string>
     <string name="sniper_logs_filter_all">Ählisi</string>
-    <string name="sniper_logs_filter_success">Sargyt</string>
+    <string name="sniper_logs_filter_success">Bron</string>
     <string name="sniper_logs_filter_error">Ýalňyşlyk</string>
     <string name="sniper_logs_copy">Göçür</string>
     <string name="sniper_logs_copied">Loglar göçürildi</string>
     <string name="sniper_details_btn">Giňişleýin</string>
+    <string name="hud_idle">BOŞ</string>
+    <string name="btn_done">Taýýar</string>
+    <string name="checkout_3ds_short_title">Bank 3D-Secure</string>
+    <string name="checkout_invalid_bank_url">Nädogry ýa-da howpsuz däl bank salgysy</string>
+    <string name="schedule_radar_avail_fmt">%1$d TMT+</string>
+    <string name="schedule_radar_has_seats">Ýer bar</string>
+    <string name="crash_title">VeloxPass Başlangyç Barlagy</string>
+    <string name="crash_copy">Hasabaty Göçür</string>
+    <string name="crash_restart">Täzeden Aç</string>
+    <string name="crash_copied">Göçürildi</string>
 </resources>

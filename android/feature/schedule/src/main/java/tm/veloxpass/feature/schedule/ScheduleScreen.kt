@@ -264,6 +264,7 @@ fun ScheduleScreen(
                     selectedDate = state.travelDateIso,
                     scanning = state.radarScanning,
                     onScan = viewModel::scanFiveDayRadar,
+                    onCancelScan = viewModel::cancelRadarScan,
                     onSelectDate = { d ->
                         viewModel.updateDate(d)
                         viewModel.search()
