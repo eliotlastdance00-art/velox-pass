@@ -234,6 +234,8 @@ mod tests {
             identity_type: IdentityType::MilitaryCard,
             identity_prefix: "I-AS".into(),
             identity_number: "123456".into(),
+            nationality: None,
+            passport_expiry: None,
         };
         let wire = MobileBookingPassenger::from(&input);
         assert_eq!(wire.identity_type, "military_id");

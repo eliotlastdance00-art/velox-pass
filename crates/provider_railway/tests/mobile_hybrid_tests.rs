@@ -187,6 +187,8 @@ async fn mobile_api_auth_refresh_and_booking_flow_works() {
         identity_type: IdentityType::MilitaryCard,
         identity_prefix: "I-AS".into(),
         identity_number: "123456".into(),
+        nationality: None,
+        passport_expiry: None,
     }];
     let contact = ContactInfo {
         phone_digits: "63123456".into(),
