@@ -8,7 +8,9 @@ use serde::Serialize;
 use tokio::sync::Mutex as AsyncMutex;
 use velox_domain::error::DomainError;
 use velox_domain::model::transport::Locale;
-use velox_infra_http::{parse_retry_after_header, HttpSessionPool, RequestPriority};
+use velox_infra_http::{
+    parse_retry_after_header, HttpSessionPool, RateGovernor, RequestPriority,
+};
 
 use crate::error_mapper::map_railway_server_code;
 use crate::mobile_models::{MobileApiEnvelope, MobileTokenPair};
@@ -24,6 +26,7 @@ pub type TokenPersistHook = Arc<dyn Fn(Option<&str>) + Send + Sync>;
 pub struct RailwayMobileClient {
     base_url: Option<String>,
     pool: Arc<HttpSessionPool>,
+    governor: RateGovernor,
     device_id: RwLock<String>,
     tokens: RwLock<Option<MobileTokenPair>>,
     pub(crate) refresh_lock: AsyncMutex<()>,
@@ -36,6 +39,7 @@ impl RailwayMobileClient {
         Self {
             base_url: resolved,
             pool,
+            governor: RateGovernor::new(),
             device_id: RwLock::new(random_hex_id(16)),
             tokens: RwLock::new(None),
             refresh_lock: AsyncMutex::new(()),
@@ -186,7 +190,7 @@ impl RailwayMobileClient {
         let base = self.base_url.as_deref().ok_or_else(|| {
             DomainError::Protocol("railway mobile API base URL is disabled".to_string())
         })?;
-        self.pool.governor().acquire(priority).await?;
+        self.governor.acquire(priority).await?;
         let url = format!("{base}{path}");
         let mut req = self
             .pool
@@ -220,7 +224,7 @@ impl RailwayMobileClient {
             .map_err(|e| DomainError::Protocol(format!("Mobile API {path} read failed: {e}")))?;
 
         if status.as_u16() == 429 {
-            let wait_s = self.pool.governor().record_rate_limited(retry_hdr).await;
+            let wait_s = self.governor.record_rate_limited(retry_hdr).await;
             return Err(DomainError::RateLimited {
                 retry_after_sec: Some(wait_s),
             });
@@ -229,7 +233,7 @@ impl RailwayMobileClient {
         if let Ok(env) = serde_json::from_str::<MobileApiEnvelope<R>>(&text) {
             if env.success {
                 if let Some(data) = env.data {
-                    self.pool.governor().record_success().await;
+                    self.governor.record_success().await;
                     return Ok(data);
                 }
             }
@@ -237,7 +241,7 @@ impl RailwayMobileClient {
                 let wait = err.retry_after.or(retry_hdr);
                 let mapped = map_railway_server_code(&err.id, wait);
                 if matches!(mapped, DomainError::RateLimited { .. }) {
-                    let wait_s = self.pool.governor().record_rate_limited(wait).await;
+                    let wait_s = self.governor.record_rate_limited(wait).await;
                     return Err(DomainError::RateLimited {
                         retry_after_sec: Some(wait_s),
                     });
