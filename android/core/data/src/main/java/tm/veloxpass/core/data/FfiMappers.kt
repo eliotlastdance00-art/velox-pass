@@ -6,19 +6,15 @@ import tm.veloxpass.core.model.AirCabinDomain
 import tm.veloxpass.core.model.AirCabinOptionDomain
 import tm.veloxpass.core.model.AirportItem
 import tm.veloxpass.core.model.AppLanguage
-import tm.veloxpass.core.model.BerthPreferenceDomain
 import tm.veloxpass.core.model.BookingHoldDomain
-import tm.veloxpass.core.model.CreateSniperTaskRequest
 import tm.veloxpass.core.model.HoldSummaryDomain
 import tm.veloxpass.core.model.LicenseStatusKind
 import tm.veloxpass.core.model.LicenseUiState
 import tm.veloxpass.core.model.PassengerDraft
 import tm.veloxpass.core.model.PaymentOutcomeDomain
-import tm.veloxpass.core.model.PaymentPolicyKind
 import tm.veloxpass.core.model.PaymentSessionInfoDomain
 import tm.veloxpass.core.model.SavedCardProfile
 import tm.veloxpass.core.model.ScheduleEntryDomain
-import tm.veloxpass.core.model.SniperTaskDomain
 import tm.veloxpass.core.model.StationItem
 import tm.veloxpass.core.model.TaskLogDomain
 import tm.veloxpass.core.model.TaskStatusDomain
@@ -30,14 +26,10 @@ import uniffi.velox_app_ffi.FfiAcsChallenge
 import uniffi.velox_app_ffi.FfiAcsHiddenField
 import uniffi.velox_app_ffi.FfiAirCabinClass
 import uniffi.velox_app_ffi.FfiAirCabinOption
-import uniffi.velox_app_ffi.FfiAirCriteria
 import uniffi.velox_app_ffi.FfiAirport
 import uniffi.velox_app_ffi.FfiBankKind
-import uniffi.velox_app_ffi.FfiBerthPreference
-import uniffi.velox_app_ffi.FfiBookingCriteria
 import uniffi.velox_app_ffi.FfiBookingHold
 import uniffi.velox_app_ffi.FfiCardCredentials
-import uniffi.velox_app_ffi.FfiContactInfo
 import uniffi.velox_app_ffi.FfiGender
 import uniffi.velox_app_ffi.FfiHoldSummary
 import uniffi.velox_app_ffi.FfiIdentityType
@@ -46,19 +38,14 @@ import uniffi.velox_app_ffi.FfiLicenseStatus
 import uniffi.velox_app_ffi.FfiLocale
 import uniffi.velox_app_ffi.FfiPassengerInput
 import uniffi.velox_app_ffi.FfiPaymentOutcome
-import uniffi.velox_app_ffi.FfiPaymentPolicy
 import uniffi.velox_app_ffi.FfiPaymentSessionInfo
-import uniffi.velox_app_ffi.FfiRailCriteria
 import uniffi.velox_app_ffi.FfiScheduleEntry
-import uniffi.velox_app_ffi.FfiSniperTask
-import uniffi.velox_app_ffi.FfiSniperTaskConfig
 import uniffi.velox_app_ffi.FfiStation
 import uniffi.velox_app_ffi.FfiTariff
 import uniffi.velox_app_ffi.FfiTaskLogEntry
 import uniffi.velox_app_ffi.FfiTaskStatus
 import uniffi.velox_app_ffi.FfiTicketPass
 import uniffi.velox_app_ffi.FfiTransportMode
-import uniffi.velox_app_ffi.FfiTriggerMode
 import uniffi.velox_app_ffi.FfiTripOffer
 
 fun AppLanguage.toFfi(): FfiLocale = when (this) {
@@ -248,6 +235,7 @@ fun FfiTicketPass.toDomain(): TicketPassDomain = TicketPassDomain(
     totalDirham = totalDirham.toLong(),
     qrPayload = qrPayload,
     statusLabel = statusLabel,
+    pdfUrl = pdfUrl,
 )
 
 fun FfiTaskStatus.toDomain(): TaskStatusDomain = when (this) {
@@ -266,81 +254,6 @@ fun FfiTaskLogEntry.toDomain(): TaskLogDomain = TaskLogDomain(
     timestampUnix = ts,
     message = message,
 )
-
-fun FfiSniperTask.toDomain(): SniperTaskDomain = SniperTaskDomain(
-    id = id,
-    name = name,
-    mode = config.mode.toDomain(),
-    travelDates = config.travelDates,
-    status = status.toDomain(),
-    bookingHold = bookingHold?.toDomain(),
-    lastError = lastError,
-)
-
-fun CreateSniperTaskRequest.toFfiConfig(locale: AppLanguage): FfiSniperTaskConfig {
-    val criteria = if (mode == TransportVertical.RAIL) {
-        FfiBookingCriteria.Rail(
-            FfiRailCriteria(
-                allowedTrainNumbers = allowedServiceNumbers,
-                wagonTypePriority = railWagonTypes,
-                allowedWagonNumbers = emptyList(),
-                berthPreference = when (railBerthPref) {
-                    BerthPreferenceDomain.ANY -> FfiBerthPreference.ANY
-                    BerthPreferenceDomain.LOWER_ONLY -> FfiBerthPreference.LOWER_ONLY
-                    BerthPreferenceDomain.UPPER_ONLY -> FfiBerthPreference.UPPER_ONLY
-                    BerthPreferenceDomain.LOWER_PREFERRED -> FfiBerthPreference.LOWER_PREFERRED
-                },
-                requireSameCompartment = railSameCompartment,
-                preferMiddleCompartments = true,
-                preferredBank = preferredBank.toFfi(),
-            ),
-        )
-    } else {
-        FfiBookingCriteria.Air(
-            FfiAirCriteria(
-                allowedFlightNumbers = allowedServiceNumbers,
-                cabinPriority = airCabins.map {
-                    when (it) {
-                        AirCabinDomain.ECONOMY -> FfiAirCabinClass.ECONOMY
-                        AirCabinDomain.COMFORT -> FfiAirCabinClass.COMFORT
-                        AirCabinDomain.BUSINESS -> FfiAirCabinClass.BUSINESS
-                    }
-                },
-                directOnly = airDirectOnly,
-                requireBaggage = airRequireBaggage,
-                refundableOnly = airRefundableOnly,
-                preferredBank = preferredBank.toFfi(),
-            ),
-        )
-    }
-    val trigger = if (isMidnightRelease) {
-        FfiTriggerMode.MidnightRelease(midnightWindowSec.toULong())
-    } else {
-        FfiTriggerMode.Immediate(pollIntervalSec.toULong())
-    }
-    val paymentPolicy = when (paymentPolicyMode) {
-        PaymentPolicyKind.NOTIFY_ONLY -> FfiPaymentPolicy.NotifyOnly
-        PaymentPolicyKind.RESERVE_ONLY -> FfiPaymentPolicy.ReserveOnly(preferredBank.toFfi())
-        PaymentPolicyKind.AUTO_PAY -> FfiPaymentPolicy.AutoPay(autoPayCardId, preferredBank.toFfi())
-    }
-    return FfiSniperTaskConfig(
-        mode = mode.toFfi(),
-        origin = originId,
-        destination = destinationId,
-        travelDates = travelDates,
-        returnDate = null,
-        passengers = passengers.map { it.toFfi() },
-        contact = FfiContactInfo(phoneDigits = contactPhoneDigits, email = contactEmail),
-        criteria = criteria,
-        departureTimeMin = null,
-        departureTimeMax = null,
-        maxTotalDirham = null,
-        trigger = trigger,
-        paymentPolicy = paymentPolicy,
-        locale = locale.toFfi(),
-        dryRun = dryRun,
-    )
-}
 
 fun FfiAcsChallenge.toDomain(): AcsChallengeDomain = AcsChallengeDomain(
     bank = bank.toVault(),

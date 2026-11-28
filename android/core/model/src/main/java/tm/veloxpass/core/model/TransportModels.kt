@@ -35,6 +35,13 @@ data class SchedulePrefill(
 )
 
 @Serializable
+data class PassengerGroupRecord(
+    val id: String,
+    val name: String,
+    val passengerIds: List<String>,
+)
+
+@Serializable
 data class RecentRouteRecord(
     val mode: TransportVertical,
     val originId: String,

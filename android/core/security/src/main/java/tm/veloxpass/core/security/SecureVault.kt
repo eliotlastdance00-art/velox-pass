@@ -10,6 +10,7 @@ import kotlinx.serialization.json.Json
 import tm.veloxpass.core.model.AlarmSoundPreset
 import tm.veloxpass.core.model.AppLanguage
 import tm.veloxpass.core.model.PassengerDraft
+import tm.veloxpass.core.model.PassengerGroupRecord
 import tm.veloxpass.core.model.RecentRouteRecord
 import tm.veloxpass.core.model.SavedCardProfile
 import javax.inject.Inject
@@ -90,6 +91,34 @@ class SecureVault @Inject constructor(
     fun setAlarmPreset(preset: AlarmSoundPreset) =
         prefs.edit().putString(KEY_ALARM_PRESET, preset.id).apply()
 
+    fun isAlarmSoundEnabled(): Boolean = prefs.getBoolean(KEY_ALARM_SOUND, true)
+    fun setAlarmSoundEnabled(enabled: Boolean) =
+        prefs.edit().putBoolean(KEY_ALARM_SOUND, enabled).apply()
+
+    fun isAlarmVibrateEnabled(): Boolean = prefs.getBoolean(KEY_ALARM_VIBRATE, true)
+    fun setAlarmVibrateEnabled(enabled: Boolean) =
+        prefs.edit().putBoolean(KEY_ALARM_VIBRATE, enabled).apply()
+
+    fun isPermissionsOnboardingAcked(): Boolean = prefs.getBoolean(KEY_PERMISSIONS_ACKED, false)
+    fun setPermissionsOnboardingAcked(acked: Boolean) =
+        prefs.edit().putBoolean(KEY_PERMISSIONS_ACKED, acked).apply()
+
+    fun getPassengerGroups(): List<PassengerGroupRecord> {
+        val raw = prefs.getString(KEY_PASSENGER_GROUPS, null) ?: return emptyList()
+        return runCatching { json.decodeFromString<List<PassengerGroupRecord>>(raw) }
+            .getOrDefault(emptyList())
+    }
+
+    fun upsertPassengerGroup(group: PassengerGroupRecord) {
+        val list = getPassengerGroups().filterNot { it.id == group.id } + group
+        prefs.edit().putString(KEY_PASSENGER_GROUPS, json.encodeToString(list)).apply()
+    }
+
+    fun deletePassengerGroup(groupId: String) {
+        val list = getPassengerGroups().filterNot { it.id == groupId }
+        prefs.edit().putString(KEY_PASSENGER_GROUPS, json.encodeToString(list)).apply()
+    }
+
     fun getCards(): List<SavedCardProfile> {
         val raw = prefs.getString(KEY_CARDS, null) ?: return emptyList()
         return runCatching { json.decodeFromString<List<SavedCardProfile>>(raw) }
@@ -157,8 +186,12 @@ class SecureVault @Inject constructor(
         const val KEY_BIOMETRIC_CARDS = "biometric_cards"
         const val KEY_GHOST_CLOAK = "ghost_cloak"
         const val KEY_ALARM_PRESET = "alarm_preset"
+        const val KEY_ALARM_SOUND = "alarm_sound_enabled"
+        const val KEY_ALARM_VIBRATE = "alarm_vibrate_enabled"
+        const val KEY_PERMISSIONS_ACKED = "permissions_onboarding_acked"
         const val KEY_CARDS = "cards_json"
         const val KEY_PASSENGERS = "passengers_json"
+        const val KEY_PASSENGER_GROUPS = "passenger_groups_json"
         const val KEY_RECENT_ROUTES = "recent_routes_json"
     }
 }

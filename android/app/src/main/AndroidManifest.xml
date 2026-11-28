@@ -8,10 +8,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
-    <uses-permission android:name="android.permission.READ_SMS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
     <application
@@ -29,12 +30,34 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".CrashReportActivity"
+            android:exported="false"
+            android:process=":crash"
+            android:theme="@style/Theme.VeloxPass" />
+
+        <activity
+            android:name="tm.veloxpass.feature.checkout.AcsFallbackWebViewActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
         <service
             android:name="tm.veloxpass.feature.sniper.SniperForegroundService"
@@ -46,7 +69,25 @@
             android:exported="false">
             <intent-filter>
                 <action android:name="tm.veloxpass.ACTION_MIDNIGHT_WAKEUP" />
+                <action android:name="tm.veloxpass.ACTION_PRE_MIDNIGHT_HEALTH" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name="tm.veloxpass.core.security.StopAlarmReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="tm.veloxpass.action.STOP_ALARM" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name="tm.veloxpass.core.security.OtpQuickReplyReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="tm.veloxpass.action.QUICK_OTP" />
             </intent-filter>
         </receiver>
 
@@ -61,7 +102,8 @@
 
         <service
             android:name="tm.veloxpass.core.security.OtpNotificationListenerService"
-            android:exported="false"
+            android:exported="true"
+            android:label="@string/app_name"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />

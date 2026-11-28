@@ -4,7 +4,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use chrono::NaiveDate;
 use serde::de::DeserializeOwned;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use tokio::sync::Mutex as AsyncMutex;
 use velox_domain::error::DomainError;
 use velox_domain::model::offer::{BookingCriteria, OfferDetails, TripOffer};
@@ -22,9 +22,11 @@ use crate::booking_helpers::{
     parse_wagon_type_from_offer_id,
 };
 use crate::client::RailwayClient;
+use crate::live_availability::{check_rail_live_availability, RailLiveTripAvailability};
 use crate::models::{
     railway_api_client_for_bank, BookingExtras, BookingRecord, CheckoutPageData,
-    CreateBookingRequest, RailwayContactWire, RailwayPassengerWire, SavedPassenger,
+    CreateBookingRequest, RailwayContactWire, RailwayPassengerWire, RawCreateBookingData,
+    RequestOtpResult, SavedPassenger,
 };
 use crate::rsc_parser::{is_login_redirect, parse_search_trips};
 use crate::schedule::parse_schedule_html;
@@ -35,22 +37,6 @@ pub use crate::client::DEFAULT_RAILWAY_BASE_URL;
 
 const MAX_SEAT_TAKEN_RETRIES: usize = 3;
 const MAX_CHECKOUT_CACHE_ENTRIES: usize = 128;
-
-#[derive(Debug, Deserialize)]
-struct RawCreateBookingData {
-    #[serde(rename = "formUrl")]
-    form_url: String,
-    #[serde(rename = "customPage", default)]
-    _custom_page: bool,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct RequestOtpResult {
-    #[serde(rename = "hasUser")]
-    pub has_user: bool,
-    #[serde(rename = "isVerified")]
-    pub is_verified: bool,
-}
 
 /// Clean Architecture adapter for `railway.gov.tm` implementing both
 /// `TransportProvider` (`TransportMode::Rail`) and `AuthProvider`.
@@ -98,6 +84,23 @@ impl RailwayProvider {
 
     pub async fn download_ticket_pdf(&self, pdf_url: &str) -> Result<Vec<u8>, DomainError> {
         self.client.download_ticket_pdf(pdf_url).await
+    }
+
+    pub async fn check_live_availability(
+        &self,
+        source_id: u64,
+        destination_id: u64,
+        date: &str,
+        locale: Locale,
+    ) -> Result<Vec<RailLiveTripAvailability>, DomainError> {
+        let _fetch_guard = self.availability_fetch_lock.lock().await;
+        check_rail_live_availability(&self.client, source_id, destination_id, date, locale).await
+    }
+
+    pub fn has_auth_cookies(&self) -> bool {
+        self.client
+            .pool()
+            .has_any_cookie(&["rws_access", "rws_refresh", "rws_session"])
     }
 }
 

@@ -5,11 +5,11 @@ use parking_lot::Mutex;
 use velox_infra_http::HttpSessionPool;
 use velox_infra_sqlite::SqliteTaskRepository;
 use velox_security::{
-    check_license_remote, derive_device_id, effective_license_now, verify_grant_json,
-    DeviceIdentity, LAST_SEEN_UNIX_KV_KEY, LICENSE_KV_KEY,
+    build_check_request, check_license_remote, derive_device_id, effective_license_now,
+    verify_grant_json, DeviceIdentity, LAST_SEEN_UNIX_KV_KEY, LICENSE_KV_KEY,
 };
 
-use crate::dto_common::{FfiLicenseState, FfiLicenseStatus};
+use crate::dto_common::{FfiLicenseRequest, FfiLicenseState, FfiLicenseStatus};
 use crate::error::FfiError;
 
 pub struct LicenseGuard {
@@ -115,6 +115,44 @@ impl LicenseGuard {
             })?;
         let wall_now = self.wall_clock_now_unix();
         let (raw_json, state) = check_license_remote(&ident, timeout_ms, wall_now).await?;
+        self.storage.set_kv(LICENSE_KV_KEY, &raw_json)?;
+        let anchored = wall_now.max(state.issued_at);
+        let _ = self
+            .storage
+            .set_kv(LAST_SEEN_UNIX_KV_KEY, &anchored.to_string());
+        Ok(state.into())
+    }
+
+    pub fn prepare_request(&self) -> Result<FfiLicenseRequest, FfiError> {
+        let ident = self
+            .identity
+            .lock()
+            .clone()
+            .ok_or_else(|| FfiError::Protocol {
+                detail: "Device identity not configured".to_string(),
+            })?;
+        let (url, nonce, body_json) = build_check_request(&ident)?;
+        Ok(FfiLicenseRequest {
+            url,
+            nonce,
+            body_json,
+        })
+    }
+
+    pub fn complete_remote(
+        &self,
+        nonce: String,
+        raw_json: String,
+    ) -> Result<FfiLicenseState, FfiError> {
+        let ident = self
+            .identity
+            .lock()
+            .clone()
+            .ok_or_else(|| FfiError::Protocol {
+                detail: "Device identity not configured".to_string(),
+            })?;
+        let wall_now = self.wall_clock_now_unix();
+        let state = verify_grant_json(&ident.device_id, &raw_json, Some(&nonce), wall_now)?;
         self.storage.set_kv(LICENSE_KV_KEY, &raw_json)?;
         let anchored = wall_now.max(state.issued_at);
         let _ = self

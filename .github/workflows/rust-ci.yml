@@ -2,7 +2,7 @@ name: Rust CI
 
 on:
   push:
-    branches: [main, "feat/**", "phase/**"]
+    branches: [main, "feat/**", "phase/**", "fix/**"]
   pull_request:
     branches: [main]
 
