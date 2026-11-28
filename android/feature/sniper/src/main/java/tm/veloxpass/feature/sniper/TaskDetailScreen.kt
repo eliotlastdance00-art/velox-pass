@@ -341,16 +341,21 @@ fun TaskDetailScreen(
             }
         } else {
             items(state.selectedLogs, key = { it.id }) { log ->
-                val lower = log.message.lowercase()
+                val displayMsg = if (log.message.startsWith("@err:")) {
+                    formatErrorBannerText(context, log.message)
+                } else {
+                    log.message
+                }
+                val lower = displayMsg.lowercase()
                 val color = when {
-                    lower.contains("error") || lower.contains("fail") || lower.contains("expired") || lower.contains("säwlik") || lower.contains("сбой") -> CyberPalette.Coral
+                    log.message.startsWith("@err:") || lower.contains("error") || lower.contains("fail") || lower.contains("expired") || lower.contains("säwlik") || lower.contains("сбой") -> CyberPalette.Coral
                     lower.contains("429") || lower.contains("warn") || lower.contains("cooldown") || lower.contains("çäklendirme") || lower.contains("пауза") -> CyberPalette.Amber
                     lower.contains("locked") || lower.contains("paid") || lower.contains("success") || lower.contains("bron") -> CyberPalette.Emerald
                     lower.contains("00:00") || lower.contains("burst") || lower.contains("hüjüm") || lower.contains("импульс") -> CyberPalette.Cyan
                     else -> CyberPalette.TextSecondary
                 }
                 Text(
-                    text = "• ${log.message}",
+                    text = "• $displayMsg",
                     color = color,
                     fontFamily = FontFamily.Monospace,
                     style = MaterialTheme.typography.bodySmall,

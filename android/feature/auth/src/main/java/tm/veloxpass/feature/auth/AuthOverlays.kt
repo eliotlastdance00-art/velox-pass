@@ -260,7 +260,10 @@ fun LicenseGateScreen(
             }
             if (!errorMessage.isNullOrBlank()) {
                 Text(
-                    text = errorMessage,
+                    text = tm.veloxpass.core.designsystem.formatErrorBannerText(
+                        androidx.compose.ui.platform.LocalContext.current,
+                        errorMessage,
+                    ),
                     color = CyberPalette.Coral,
                     style = MaterialTheme.typography.bodySmall,
                 )

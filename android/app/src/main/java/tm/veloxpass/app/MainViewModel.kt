@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import tm.veloxpass.core.data.VeloxRepository
+import tm.veloxpass.core.data.classifyFfiError
 import tm.veloxpass.core.designsystem.HudTelemetry
 import tm.veloxpass.core.model.AppFeatures
 import tm.veloxpass.core.model.AppLanguage
@@ -131,7 +132,7 @@ class MainViewModel @Inject constructor(
             }
             val remoteRes = repo.refreshLicenseRemote()
             val state = remoteRes.getOrElse { err ->
-                _licenseError.value = err.message ?: "License check failed"
+                _licenseError.value = classifyFfiError(err).toUiToken()
                 initRes.getOrDefault(repo.licenseState.value)
             }
             _licenseChecking.value = false

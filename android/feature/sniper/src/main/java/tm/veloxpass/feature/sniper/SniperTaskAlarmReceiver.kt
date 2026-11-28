@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import tm.veloxpass.core.data.ExactTaskAlarmScheduler
 import tm.veloxpass.core.data.VeloxRepository
+import tm.veloxpass.core.designsystem.R as DesignR
 import tm.veloxpass.core.model.TaskStatusDomain
 import tm.veloxpass.core.model.TransportVertical
 import javax.inject.Inject
@@ -32,13 +33,19 @@ class SniperTaskAlarmReceiver : BroadcastReceiver() {
                 }
             }
             ACTION_PRE_MIDNIGHT_HEALTH -> {
+                val taskId = intent.getLongExtra(SniperForegroundService.EXTRA_TASK_ID, -1L)
                 val pendingResult = goAsync()
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
                         repo.initEngineAsync()
-                        val alive = repo.checkSession(TransportVertical.RAIL)
+                        val mode = if (taskId > 0L) {
+                            repo.getTask(taskId).getOrNull()?.mode ?: TransportVertical.RAIL
+                        } else {
+                            TransportVertical.RAIL
+                        }
+                        val alive = repo.checkSession(mode)
                         if (!alive) {
-                            notifyHealthWarning(context)
+                            notifyHealthWarning(context, mode)
                         }
                     } finally {
                         pendingResult.finish()
@@ -95,17 +102,26 @@ class SniperTaskAlarmReceiver : BroadcastReceiver() {
         }
     }
 
-    private fun notifyHealthWarning(context: Context) {
+    private fun notifyHealthWarning(context: Context, mode: TransportVertical) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_HEALTH, "Pre-Midnight Readiness", NotificationManager.IMPORTANCE_HIGH),
+                NotificationChannel(
+                    CHANNEL_HEALTH,
+                    context.getString(DesignR.string.notif_channel_health),
+                    NotificationManager.IMPORTANCE_HIGH,
+                ),
             )
+        }
+        val bodyRes = if (mode == TransportVertical.RAIL) {
+            DesignR.string.notif_midnight_health_rail_body
+        } else {
+            DesignR.string.notif_midnight_health_air_body
         }
         val notif = NotificationCompat.Builder(context, CHANNEL_HEALTH)
             .setSmallIcon(android.R.drawable.ic_dialog_alert)
-            .setContentTitle("00:00 TMT Sniper Alert")
-            .setContentText("Rail session is offline — open VeloxPass and sign in before midnight release.")
+            .setContentTitle(context.getString(DesignR.string.notif_midnight_health_title))
+            .setContentText(context.getString(bodyRes))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .build()

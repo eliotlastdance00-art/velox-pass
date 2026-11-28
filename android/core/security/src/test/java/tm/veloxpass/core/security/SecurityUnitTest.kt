@@ -8,11 +8,15 @@ import tm.veloxpass.core.model.VaultBankKind
 class SecurityUnitTest {
     @Test
     fun redactionMasksSensitiveValues() {
-        val raw = "pan=1234567890123456 Bearer secret_token_12345 password=mysecret"
+        val raw = "pan=1234567890123456 Bearer secret_token_12345 password=mysecret " +
+            "\"cvc\":\"777\" mdOrder=ord-9988-xyz +99363123456"
         val masked = RedactionHelper.redact(raw)
         assertFalse(masked.contains("56789012"))
         assertFalse(masked.contains("secret_token_12345"))
         assertFalse(masked.contains("mysecret"))
+        assertFalse(masked.contains("777"))
+        assertFalse(masked.contains("ord-9988-xyz"))
+        assertFalse(masked.contains("6312"))
     }
 
     @Test

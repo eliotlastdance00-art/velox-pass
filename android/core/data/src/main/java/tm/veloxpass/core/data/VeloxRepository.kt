@@ -30,6 +30,7 @@ import tm.veloxpass.core.model.TransportVertical
 import tm.veloxpass.core.model.TripOfferDomain
 import tm.veloxpass.core.model.VaultBankKind
 import tm.veloxpass.core.model.WagonLayoutDomain
+import tm.veloxpass.core.security.RedactionHelper
 import tm.veloxpass.core.security.SecureVault
 import uniffi.velox_app_ffi.VeloxEngine
 import uniffi.velox_app_ffi.getAirports
@@ -99,7 +100,7 @@ class VeloxRepository @Inject constructor(
             _startupError.value = null
             state
         }.onFailure { err ->
-            _startupError.value = err.message ?: err.javaClass.simpleName
+            _startupError.value = classifyFfiError(err).toUiToken()
         }
     }
 
@@ -166,10 +167,6 @@ class VeloxRepository @Inject constructor(
     fun getWagonLayoutByCode(code: String): WagonLayoutDomain? = runCatching {
         getWagonLayout(code)?.toDomain()
     }.getOrNull()
-
-    suspend fun pingRailSiteLatencyMs(): Long? = withContext(Dispatchers.IO) {
-        LicenseHttpFallback.pingSiteLatencyMs("https://railway.gov.tm/")
-    }
 
     suspend fun checkSession(mode: TransportVertical): Boolean {
         val alive = runFfiCatching {
@@ -315,12 +312,15 @@ class VeloxRepository @Inject constructor(
 
     suspend fun getTaskLogs(taskId: Long, limit: Int = 100): List<TaskLogDomain> = withContext(Dispatchers.IO) {
         runCatching {
-            requireEngine().getTaskLogs(taskId, limit.toUInt()).map { it.toDomain() }
+            requireEngine().getTaskLogs(taskId, limit.toUInt()).map { entry ->
+                val domain = entry.toDomain()
+                domain.copy(message = RedactionHelper.redact(domain.message))
+            }
         }.getOrDefault(emptyList())
     }
 
     suspend fun appendTaskLog(taskId: Long, message: String) {
-        runCatching { requireEngine().appendTaskLog(taskId, message) }
+        runCatching { requireEngine().appendTaskLog(taskId, RedactionHelper.redact(message)) }
     }
 
     suspend fun listTickets(mode: TransportVertical): Result<List<TicketPassDomain>> = runFfiCatching {

@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import android.util.Log
 import dagger.hilt.android.HiltAndroidApp
+import tm.veloxpass.core.security.RedactionHelper
 import java.io.PrintWriter
 import java.io.StringWriter
 import kotlin.system.exitProcess
@@ -22,7 +23,7 @@ class VeloxApplication : Application() {
             runCatching {
                 val sw = StringWriter()
                 throwable.printStackTrace(PrintWriter(sw))
-                val trace = "Thread: ${thread.name}\n$sw"
+                val trace = RedactionHelper.redact("Thread: ${thread.name}\n$sw")
                 Log.e("VeloxCrash", trace)
                 val intent = Intent(this, CrashReportActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)

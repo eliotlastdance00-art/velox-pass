@@ -24,6 +24,8 @@ import kotlinx.coroutines.runBlocking
 import tm.veloxpass.core.data.TaskRunnerEventSink
 import tm.veloxpass.core.data.TaskRunnerHostBridge
 import tm.veloxpass.core.data.VeloxRepository
+import tm.veloxpass.core.data.classifyFfiError
+import tm.veloxpass.core.designsystem.R as DesignR
 import tm.veloxpass.core.model.AppLanguage
 import tm.veloxpass.core.model.BookingHoldDomain
 import tm.veloxpass.core.model.SavedCardProfile
@@ -32,6 +34,7 @@ import tm.veloxpass.core.model.TransportVertical
 import tm.veloxpass.core.model.VaultBankKind
 import tm.veloxpass.core.security.OtpCaptureBus
 import tm.veloxpass.core.security.OtpQuickReplyReceiver
+import tm.veloxpass.core.security.RedactionHelper
 import tm.veloxpass.core.security.SecureVault
 import tm.veloxpass.core.security.StopAlarmReceiver
 import tm.veloxpass.core.security.TicketAlarmPlayer
@@ -86,7 +89,7 @@ class SniperForegroundService : Service() {
                 }
                 res.onFailure { err ->
                     SniperEventBus.emit(
-                        SniperLiveEvent.LogAdded(taskId, err.message ?: "Task failed"),
+                        SniperLiveEvent.LogAdded(taskId, classifyFfiError(err).toUiToken()),
                     )
                 }
             } finally {
@@ -156,7 +159,7 @@ class SniperForegroundService : Service() {
 
     private fun buildEventSink(): TaskRunnerEventSink = object : TaskRunnerEventSink {
         override fun onLog(taskId: Long, message: String) {
-            SniperEventBus.emit(SniperLiveEvent.LogAdded(taskId, message))
+            SniperEventBus.emit(SniperLiveEvent.LogAdded(taskId, RedactionHelper.redact(message)))
         }
 
         override fun onStatusChanged(taskId: Long, status: TaskStatusDomain) {
@@ -164,8 +167,8 @@ class SniperForegroundService : Service() {
             if (status == TaskStatusDomain.COMPLETED) {
                 TicketAlarmPlayer.startAlarm(this@SniperForegroundService, vault, isPurchase = true)
                 notifyUrgent(
-                    "Ticket Purchased!",
-                    "Task #$taskId completed payment — check Tickets tab.",
+                    getString(DesignR.string.notif_ticket_purchased_title),
+                    getString(DesignR.string.notif_ticket_purchased_body_fmt, taskId),
                 )
             }
         }
@@ -188,18 +191,26 @@ class SniperForegroundService : Service() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_SERVICE, "VeloxPass Sniper", NotificationManager.IMPORTANCE_LOW),
+            NotificationChannel(
+                CHANNEL_SERVICE,
+                getString(DesignR.string.notif_channel_sniper),
+                NotificationManager.IMPORTANCE_LOW,
+            ),
         )
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_ALERTS, "Booking Alerts", NotificationManager.IMPORTANCE_HIGH),
+            NotificationChannel(
+                CHANNEL_ALERTS,
+                getString(DesignR.string.notif_channel_alerts),
+                NotificationManager.IMPORTANCE_HIGH,
+            ),
         )
     }
 
     private fun buildOngoingNotification(count: Int): Notification =
         NotificationCompat.Builder(this, CHANNEL_SERVICE)
             .setSmallIcon(android.R.drawable.ic_popup_sync)
-            .setContentTitle("VeloxPass Sniper")
-            .setContentText("Active tasks: $count")
+            .setContentTitle(getString(DesignR.string.notif_sniper_title))
+            .setContentText(getString(DesignR.string.notif_sniper_active_fmt, count))
             .setOngoing(true)
             .build()
 
@@ -219,7 +230,7 @@ class SniperForegroundService : Service() {
             .setContentTitle(title)
             .setContentText(body)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .addAction(android.R.drawable.ic_media_pause, "Stop Siren", stopPi)
+            .addAction(android.R.drawable.ic_media_pause, getString(DesignR.string.notif_stop_siren), stopPi)
             .setAutoCancel(true)
             .build()
         nm.notify(System.currentTimeMillis().toInt(), notif)
@@ -228,7 +239,7 @@ class SniperForegroundService : Service() {
     private fun notifyOtpQuickReply(taskId: Long, bank: VaultBankKind, maskedPhone: String?) {
         val nm = getSystemService(NotificationManager::class.java) ?: return
         val remoteInput = RemoteInput.Builder(OtpQuickReplyReceiver.KEY_OTP_INPUT)
-            .setLabel("3DS SMS Code")
+            .setLabel(getString(DesignR.string.notif_otp_label))
             .build()
         val replyIntent = Intent(this, OtpQuickReplyReceiver::class.java).apply {
             action = OtpQuickReplyReceiver.ACTION_QUICK_OTP
@@ -242,14 +253,17 @@ class SniperForegroundService : Service() {
         )
         val action = NotificationCompat.Action.Builder(
             android.R.drawable.ic_dialog_email,
-            "Enter OTP",
+            getString(DesignR.string.notif_otp_action),
             replyPi,
         ).addRemoteInput(remoteInput).build()
 
         val notif = NotificationCompat.Builder(this, CHANNEL_ALERTS)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("3DS OTP · ${bank.name}")
-            .setContentText(maskedPhone?.let { "SMS sent to $it" } ?: "Enter bank OTP code")
+            .setContentTitle(getString(DesignR.string.notif_otp_title_fmt, bank.name))
+            .setContentText(
+                maskedPhone?.let { getString(DesignR.string.notif_otp_sent_fmt, it) }
+                    ?: getString(DesignR.string.notif_otp_enter_prompt),
+            )
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .addAction(action)
             .setAutoCancel(true)

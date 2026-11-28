@@ -31,27 +31,4 @@ internal object LicenseHttpFallback {
             conn.disconnect()
         }
     }
-
-    fun pingSiteLatencyMs(urlStr: String, timeoutMs: Int = 5_000): Long? {
-        val started = System.currentTimeMillis()
-        return runCatching {
-            val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-                requestMethod = "HEAD"
-                connectTimeout = timeoutMs
-                readTimeout = timeoutMs
-                instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "VeloxPass-Android/1.0")
-            }
-            try {
-                val code = conn.responseCode
-                if (code in 200..499) {
-                    (System.currentTimeMillis() - started).coerceAtLeast(1L)
-                } else {
-                    null
-                }
-            } finally {
-                conn.disconnect()
-            }
-        }.getOrNull()
-    }
 }
