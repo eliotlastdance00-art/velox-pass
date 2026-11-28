@@ -8,9 +8,7 @@ use serde::Serialize;
 use tokio::sync::Mutex as AsyncMutex;
 use velox_domain::error::DomainError;
 use velox_domain::model::transport::Locale;
-use velox_infra_http::{
-    parse_retry_after_header, HttpSessionPool, RateGovernor, RequestPriority,
-};
+use velox_infra_http::{parse_retry_after_header, HttpSessionPool, RateGovernor, RequestPriority};
 
 use crate::error_mapper::map_railway_server_code;
 use crate::mobile_models::{MobileApiEnvelope, MobileTokenPair};
