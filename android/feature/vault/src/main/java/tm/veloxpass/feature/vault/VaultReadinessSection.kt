@@ -78,9 +78,9 @@ internal fun VaultReadinessAndAlarmCards(
             AlarmSoundPreset.entries.forEach { preset ->
                 val labelRes = when (preset) {
                     AlarmSoundPreset.CYBER_PULSE -> R.string.vault_alarm_cyber_pulse
-                    AlarmSoundPreset.SOFT_CHIME -> R.string.vault_alarm_chime
+                    AlarmSoundPreset.CHIME -> R.string.vault_alarm_chime
                     AlarmSoundPreset.RAIL_BELL -> R.string.vault_alarm_rail_bell
-                    AlarmSoundPreset.LOUD_SIREN -> R.string.vault_alarm_siren
+                    AlarmSoundPreset.SIREN -> R.string.vault_alarm_siren
                 }
                 FilterChip(
                     selected = state.alarmPreset == preset,

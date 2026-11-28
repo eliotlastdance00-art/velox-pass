@@ -303,12 +303,8 @@ pub fn localized_domain_message(err: &DomainError, locale: Locale) -> String {
         (DomainError::Internal(_), Locale::Tk) => {
             "Içerki näsazlyk ýüze çykdy — täzeden synanyşyň".into()
         }
-        (DomainError::Internal(_), Locale::Ru) => {
-            "Внутренняя ошибка — повторите попытку".into()
-        }
-        (DomainError::Internal(_), Locale::En) => {
-            "Something went wrong — please try again".into()
-        }
+        (DomainError::Internal(_), Locale::Ru) => "Внутренняя ошибка — повторите попытку".into(),
+        (DomainError::Internal(_), Locale::En) => "Something went wrong — please try again".into(),
     }
 }
 

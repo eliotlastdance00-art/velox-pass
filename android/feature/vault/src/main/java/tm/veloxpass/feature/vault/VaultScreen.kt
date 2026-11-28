@@ -105,7 +105,7 @@ fun VaultScreen(
             Surface(
                 shape = RoundedCornerShape(12.dp),
                 color = CyberPalette.CardSurface,
-                border = BorderStroke(1.dp, CyberPalette.Border),
+                border = BorderStroke(1.dp, CyberPalette.Hairline),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(

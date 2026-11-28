@@ -101,10 +101,8 @@ impl SniperTaskConfig {
         }
 
         if let Some(raw_ret) = self.return_date.as_deref() {
-            let ret_date =
-                NaiveDate::parse_from_str(raw_ret.trim(), "%Y-%m-%d").map_err(|_| {
-                    DomainError::InvalidForm(format!("invalid return date: {raw_ret}"))
-                })?;
+            let ret_date = NaiveDate::parse_from_str(raw_ret.trim(), "%Y-%m-%d")
+                .map_err(|_| DomainError::InvalidForm(format!("invalid return date: {raw_ret}")))?;
             if let Some(first_dep) = earliest {
                 if ret_date < first_dep {
                     return Err(DomainError::InvalidForm(

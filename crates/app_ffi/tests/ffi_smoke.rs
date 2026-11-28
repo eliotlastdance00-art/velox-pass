@@ -3,10 +3,10 @@
 async fn engine_catalogs_validation_and_task_crud_work() {
     use velox_app_ffi::{
         get_airports, get_all_stations, get_wagon_layout, normalize_phone, search_stations,
-        FfiBankKind, FfiBerthPreference, FfiBookingCriteria, FfiContactInfo, FfiError,
-        FfiGender, FfiIdentityType, FfiLocale, FfiPassengerInput, FfiPaymentPolicy,
-        FfiRailCriteria, FfiSniperTaskConfig, FfiTariff, FfiTaskStatus, FfiTransportMode,
-        FfiTriggerMode, VeloxEngine,
+        FfiBankKind, FfiBerthPreference, FfiBookingCriteria, FfiContactInfo, FfiError, FfiGender,
+        FfiIdentityType, FfiLocale, FfiPassengerInput, FfiPaymentPolicy, FfiRailCriteria,
+        FfiSniperTaskConfig, FfiTariff, FfiTaskStatus, FfiTransportMode, FfiTriggerMode,
+        VeloxEngine,
     };
 
     assert_eq!(get_all_stations().len(), 142);
