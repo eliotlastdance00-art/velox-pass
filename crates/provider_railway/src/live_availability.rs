@@ -296,7 +296,7 @@ pub async fn check_mobile_live_availability(
     Ok(out)
 }
 
-fn sort_live_availability(list: &mut Vec<RailLiveTripAvailability>) {
+fn sort_live_availability(list: &mut [RailLiveTripAvailability]) {
     for trip in list.iter_mut() {
         trip.wagon_classes.sort_by(|a, b| {
             a.price_tmt
