@@ -6,6 +6,8 @@ import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.media.MediaPlayer
+import android.net.Uri
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -33,20 +35,24 @@ object TicketAlarmPlayer {
     private var activeTrack: AudioTrack? = null
 
     @Volatile
+    private var activeMediaPlayer: MediaPlayer? = null
+
+    @Volatile
     private var activeVibrator: Vibrator? = null
 
     @Synchronized
     fun startAlarm(context: Context, vault: SecureVault, isPurchase: Boolean) {
         if (!vault.isAlarmSoundEnabled()) return
         val preset = vault.getAlarmPreset()
+        val customUri = vault.getCustomAlarmUri()
         val durationMs = if (isPurchase) 15_000L else 8_000L
         val vibrate = vault.isAlarmVibrateEnabled()
-        playInternal(context.applicationContext, preset, durationMs, 800L, vibrate)
+        playInternal(context.applicationContext, preset, customUri, durationMs, 800L, vibrate)
     }
 
     @Synchronized
-    fun playQuickPreview(context: Context, preset: AlarmSoundPreset) {
-        playInternal(context.applicationContext, preset, 1_800L, 800L, vibrate = false)
+    fun playQuickPreview(context: Context, preset: AlarmSoundPreset, customUri: String? = null) {
+        playInternal(context.applicationContext, preset, customUri, 2_200L, 800L, vibrate = false)
     }
 
     @Synchronized
@@ -54,6 +60,7 @@ object TicketAlarmPlayer {
         playInternal(
             appContext = context.applicationContext,
             preset = vault.getAlarmPreset(),
+            customUri = vault.getCustomAlarmUri(),
             durationMs = 4_500L,
             intervalMs = 800L,
             vibrate = vault.isAlarmVibrateEnabled(),
@@ -64,6 +71,11 @@ object TicketAlarmPlayer {
     fun stopAlarm(context: Context? = null) {
         activeToken++
         _isPlaying.value = false
+        runCatching {
+            activeMediaPlayer?.stop()
+            activeMediaPlayer?.release()
+        }
+        activeMediaPlayer = null
         runCatching {
             activeTrack?.pause()
             activeTrack?.flush()
@@ -81,6 +93,7 @@ object TicketAlarmPlayer {
     private fun playInternal(
         appContext: Context,
         preset: AlarmSoundPreset,
+        customUri: String?,
         durationMs: Long,
         intervalMs: Long,
         vibrate: Boolean,
@@ -105,10 +118,17 @@ object TicketAlarmPlayer {
             }
         }
 
+        if (preset == AlarmSoundPreset.CUSTOM && !customUri.isNullOrBlank()) {
+            val startedCustom = tryPlayCustomUri(appContext, customUri, durationMs, token)
+            if (startedCustom) return
+        }
+
+        val effectivePreset = if (preset == AlarmSoundPreset.CUSTOM) AlarmSoundPreset.CYBER_PULSE else preset
+
         thread(name = "VeloxAlarmThread", isDaemon = true) {
             var track: AudioTrack? = null
             try {
-                val pcm = buildCyclePcm(preset, intervalMs)
+                val pcm = buildCyclePcm(effectivePreset, intervalMs)
                 val minBuf = AudioTrack.getMinBufferSize(
                     SAMPLE_RATE,
                     AudioFormat.CHANNEL_OUT_MONO,
@@ -194,10 +214,56 @@ object TicketAlarmPlayer {
                     val freq = if (cycleFrac < 0.5) 620.0 + 780.0 * (cycleFrac * 2.0) else 1400.0 - 780.0 * ((cycleFrac - 0.5) * 2.0)
                     sin(2.0 * PI * freq * t) * 0.85
                 }
+                AlarmSoundPreset.CUSTOM -> 0.0
             }
             out[i] = (sample * amp).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
         }
         return out
+    }
+
+    private fun tryPlayCustomUri(
+        appContext: Context,
+        uriString: String,
+        durationMs: Long,
+        token: Long,
+    ): Boolean {
+        return runCatching {
+            val uri = Uri.parse(uriString)
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ALARM)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                .build()
+            val mp = MediaPlayer().apply {
+                setAudioAttributes(attrs)
+                setDataSource(appContext, uri)
+                isLooping = true
+                prepare()
+                start()
+            }
+            activeMediaPlayer = mp
+            thread(name = "VeloxCustomAlarmWatchdog", isDaemon = true) {
+                try {
+                    val endAt = System.currentTimeMillis() + durationMs
+                    while (activeToken == token && System.currentTimeMillis() < endAt) {
+                        Thread.sleep(200L)
+                    }
+                } catch (_: InterruptedException) {
+                    // ignore
+                } finally {
+                    if (activeToken == token) {
+                        runCatching {
+                            mp.stop()
+                            mp.release()
+                        }
+                        activeMediaPlayer = null
+                        runCatching { activeVibrator?.cancel() }
+                        activeVibrator = null
+                        _isPlaying.value = false
+                    }
+                }
+            }
+            true
+        }.getOrDefault(false)
     }
 
     private fun resolveVibrator(context: Context): Vibrator? {

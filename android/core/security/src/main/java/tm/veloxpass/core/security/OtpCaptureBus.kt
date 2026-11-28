@@ -117,6 +117,7 @@ object OtpCaptureBus {
         val bankMatch = when (bank) {
             VaultBankKind.ALTYN_ASYR -> combined.contains("altyn") || combined.contains("halkbank")
             VaultBankKind.SENAGAT_BANK -> combined.contains("senagat")
+            VaultBankKind.VISA -> combined.contains("visa") || combined.contains("altyn") || combined.contains("halkbank")
         }
         val genericMatch = bankKeywords.any { combined.contains(it) }
         if (!bankMatch && !genericMatch) return null

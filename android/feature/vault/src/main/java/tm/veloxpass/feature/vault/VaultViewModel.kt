@@ -1,6 +1,9 @@
 package tm.veloxpass.feature.vault
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -42,6 +45,8 @@ data class VaultUiState(
     val autoOtpEnabled: Boolean = true,
     val biometricEnabled: Boolean = true,
     val alarmPreset: AlarmSoundPreset = AlarmSoundPreset.CYBER_PULSE,
+    val customAlarmUri: String? = null,
+    val customAlarmLabel: String = "",
     val alarmSoundEnabled: Boolean = true,
     val alarmVibrateEnabled: Boolean = true,
     val readiness: ReadinessStatus = ReadinessStatus(
@@ -68,6 +73,8 @@ class VaultViewModel @Inject constructor(
             autoOtpEnabled = vault.isAutoOtpEnabled(),
             biometricEnabled = vault.isBiometricRequiredForCards(),
             alarmPreset = vault.getAlarmPreset(),
+            customAlarmUri = vault.getCustomAlarmUri(),
+            customAlarmLabel = vault.getCustomAlarmLabel(),
             alarmSoundEnabled = vault.isAlarmSoundEnabled(),
             alarmVibrateEnabled = vault.isAlarmVibrateEnabled(),
             readiness = PermissionStatusHelper.evaluate(context),
@@ -99,7 +106,45 @@ class VaultViewModel @Inject constructor(
     fun setAlarmPreset(preset: AlarmSoundPreset) {
         vault.setAlarmPreset(preset)
         _uiState.update { it.copy(alarmPreset = preset) }
-        TicketAlarmPlayer.playQuickPreview(context, preset)
+        TicketAlarmPlayer.playQuickPreview(context, preset, vault.getCustomAlarmUri())
+    }
+
+    fun setCustomAlarmSound(uri: Uri) {
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            )
+        }
+        val label = resolveAudioDisplayName(uri)
+        val uriString = uri.toString()
+        vault.setCustomAlarmUri(uriString)
+        vault.setCustomAlarmLabel(label)
+        vault.setAlarmPreset(AlarmSoundPreset.CUSTOM)
+        _uiState.update {
+            it.copy(
+                alarmPreset = AlarmSoundPreset.CUSTOM,
+                customAlarmUri = uriString,
+                customAlarmLabel = label,
+            )
+        }
+        TicketAlarmPlayer.playQuickPreview(context, AlarmSoundPreset.CUSTOM, uriString)
+    }
+
+    private fun resolveAudioDisplayName(uri: Uri): String {
+        runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (idx >= 0) {
+                            val raw = cursor.getString(idx)
+                            if (!raw.isNullOrBlank()) return raw.substringBeforeLast('.').take(28)
+                        }
+                    }
+                }
+        }
+        return uri.lastPathSegment?.substringAfterLast('/')?.substringBeforeLast('.')?.take(28).orEmpty()
     }
 
     fun setAlarmSoundEnabled(enabled: Boolean) {

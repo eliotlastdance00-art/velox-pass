@@ -24,7 +24,7 @@
     <string name="sniper_air_prefs">Настройки авиа</string>
     <string name="sniper_plazkart">Плацкарт</string>
     <string name="sniper_coupe">Купе</string>
-    <string name="sniper_lux">СВ/Люкс</string>
+    <string name="sniper_lux">VIP Купе (СВ)</string>
     <string name="sniper_berth_any">Любая</string>
     <string name="sniper_berth_lower_pref">Лучше нижняя</string>
     <string name="sniper_berth_lower_only">Только нижняя</string>
@@ -43,7 +43,7 @@
     <string name="sniper_policy_notify">Уведомить</string>
     <string name="sniper_policy_reserve">Бронь</string>
     <string name="sniper_policy_autopay">Авто-оплата</string>
-    <string name="sniper_no_cards_autopay">Сначала добавьте карту в Сейфе</string>
+    <string name="sniper_no_cards_autopay">Сначала добавьте карту в Профиле</string>
     <string name="sniper_contact_phone">Контактный телефон (+993)</string>
     <string name="sniper_dry_run">Тестовый режим (без бронирования)</string>
     <string name="sniper_cancel">Отмена</string>
@@ -66,7 +66,7 @@
     <string name="checkout_otp_label">Код 3DS OTP</string>
     <string name="checkout_confirm_3ds">Подтвердить 3DS</string>
     <string name="checkout_select_card">Выберите карту</string>
-    <string name="checkout_no_cards">В Сейфе нет сохранённых карт</string>
+    <string name="checkout_no_cards">В Профиле нет сохранённых карт</string>
     <string name="checkout_cvc">CVC</string>
     <string name="checkout_pay_amount">Оплатить %1$s</string>
     <string name="checkout_cancel_hold">Отменить бронь</string>
@@ -88,7 +88,7 @@
     <string name="err_rate_limit_title">Слишком много запросов</string>
     <string name="err_rate_limit_desc">Сервер просит снизить частоту. Повторите через пару секунд.</string>
     <string name="err_auth_title">Сессия истекла</string>
-    <string name="err_auth_desc">Войдите заново в разделе Сейф / Аккаунт.</string>
+    <string name="err_auth_desc">Войдите заново в разделе Профиль → Аккаунты.</string>
     <string name="err_service_title">Сервис временно недоступен</string>
     <string name="err_retry_btn">Повторить</string>
     <string name="sniper_detail_title">Задача #%1$d</string>
@@ -197,7 +197,7 @@
     <string name="err_invalid_time_range">Укажите корректное время ЧЧ:ММ (от &lt;= до).</string>
     <string name="err_invalid_scheduled_time">Укажите корректную дату и время ЧЧ:ММ.</string>
     <string name="err_past_scheduled_time">Время запуска должно быть в будущем.</string>
-    <string name="err_autopay_card_required">Выберите карту в Сейфе для авто-оплаты.</string>
+    <string name="err_autopay_card_required">Выберите карту в Профиле для авто-оплаты.</string>
     <string name="err_budget_invalid">Укажите корректный бюджет в TMT.</string>
     <string name="err_card_luhn_invalid">Неверный номер карты — проверьте цифры и повторите.</string>
     <string name="err_card_fields_required">Заполните все обязательные поля карты.</string>
@@ -245,8 +245,8 @@
     <string name="task_dep_window_title">Окно времени отправления (необяз.)</string>
     <string name="task_dep_from_hint">От (ЧЧ:ММ)</string>
     <string name="task_dep_to_hint">До (ЧЧ:ММ)</string>
-    <string name="sniper_save_pax_quick">В Сейф</string>
-    <string name="sniper_pax_saved_toast">Сохранено в Сейф</string>
+    <string name="sniper_save_pax_quick">В Профиль</string>
+    <string name="sniper_pax_saved_toast">Сохранено в Профиль</string>
     <string name="sniper_tariff_adult">ВЗРОСЛЫЙ</string>
     <string name="sniper_tariff_child_fmt">РЕБЁНОК &lt;%1$d</string>
     <string name="sniper_status_pending">ОЖИДАЕТ</string>
@@ -275,7 +275,7 @@
     <string name="hud_ghost_cloak">СКРЫТЫЙ РЕЖИМ</string>
     <string name="hud_rate_gate">ЛИМИТ 429</string>
     <string name="hud_armed">ГОТОВ</string>
-    <string name="hud_standby">ОЖИДАНИЕ</string>
+    <string name="hud_standby">АВТО-ТЕРМИНАЛ</string>
     <string name="hud_tasks">ЗАДАЧИ</string>
     <string name="hud_clear">ЧИСТО</string>
     <string name="hud_panic_stop">СТОП ВСЕМ</string>
@@ -307,4 +307,26 @@
     <string name="btn_save">Сохранить</string>
     <string name="tickets_cached_offline">Офлайн-кэш — показаны последние загруженные билеты</string>
     <string name="schedule_cached_offline">Офлайн-кэш — показан последний загруженный график</string>
+
+    <string name="vault_bank_visa">VISA</string>
+    <string name="vault_security_alerts_title">Безопасность и Сигналы</string>
+    <string name="vault_alarm_pick_custom">+ Свой звук (MP3 / Аудио)</string>
+    <string name="vault_alarm_custom_selected">Свой сигнал</string>
+    <string name="vault_readiness_count_fmt">%1$d/5 Готово</string>
+    <string name="vault_add_passenger_btn">Новый пассажир</string>
+    <string name="auth_account_default_name">Аккаунт VeloxPass</string>
+    <string name="auth_edit_name_title">Имя профиля</string>
+    <string name="auth_display_name_hint">Полное имя</string>
+    <string name="auth_midnight_guard_on">Защита 23:30: ВКЛ</string>
+    <string name="auth_midnight_guard_off">Защита 23:30: Пров.</string>
+    <string name="checkout_pay_bank_web">Оплатить на сайте банка</string>
+    <string name="checkout_bank_web_title">Платёжная страница банка</string>
+    <string name="checkout_choose_saved_card">Или выбрать сохранённую карту</string>
+    <string name="sniper_tap_for_logs">Нажмите для просмотра логов</string>
+    <string name="sniper_logs_filter_all">Все</string>
+    <string name="sniper_logs_filter_success">Бронь</string>
+    <string name="sniper_logs_filter_error">Ошибки</string>
+    <string name="sniper_logs_copy">Копировать</string>
+    <string name="sniper_logs_copied">Логи скопированы</string>
+    <string name="sniper_details_btn">Детали</string>
 </resources>

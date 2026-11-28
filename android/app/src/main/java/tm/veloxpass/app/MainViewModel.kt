@@ -110,6 +110,7 @@ class MainViewModel @Inject constructor(
                     lockedTasks = lockedCount,
                     rateCooldownSec = cooldown,
                     serverNowMs = nowMs,
+                    latencyMs = repo.serverLatencyMs.value,
                 )
                 delay(1_000L)
             }

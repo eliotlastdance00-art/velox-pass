@@ -90,6 +90,9 @@ class VeloxRepository @Inject constructor(
     private val _startupError = MutableStateFlow<String?>(null)
     val startupError: StateFlow<String?> = _startupError.asStateFlow()
 
+    private val _serverLatencyMs = MutableStateFlow<Long?>(null)
+    val serverLatencyMs: StateFlow<Long?> = _serverLatencyMs.asStateFlow()
+
     suspend fun initEngineAsync(): Result<LicenseUiState> = withContext(Dispatchers.IO) {
         runCatching {
             _language.value = vault.getLanguage()
@@ -169,9 +172,15 @@ class VeloxRepository @Inject constructor(
     }.getOrNull()
 
     suspend fun checkSession(mode: TransportVertical): Boolean {
-        val alive = runFfiCatching {
+        val startedNs = System.nanoTime()
+        val result = runFfiCatching {
             requireEngine().checkSessionAlive(mode.toFfi(), _language.value.toFfi())
-        }.getOrDefault(false)
+        }
+        val elapsedMs = ((System.nanoTime() - startedNs) / 1_000_000L).coerceIn(1L, 9999L)
+        val alive = result.getOrDefault(false)
+        if (result.isSuccess) {
+            _serverLatencyMs.value = elapsedMs
+        }
         if (mode == TransportVertical.RAIL) _railAlive.value = alive else _airAlive.value = alive
         return alive
     }

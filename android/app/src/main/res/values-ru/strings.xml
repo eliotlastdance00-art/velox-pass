@@ -4,7 +4,7 @@
     <string name="nav_schedule">Рейсы</string>
     <string name="nav_sniper">Задачи</string>
     <string name="nav_tickets">Билеты</string>
-    <string name="nav_vault">Сейф</string>
+    <string name="nav_vault">Профиль</string>
     <string name="mode_rail">Поезд</string>
     <string name="mode_air">Авиа</string>
     <string name="tab_availability">Места и тарифы</string>

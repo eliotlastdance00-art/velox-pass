@@ -24,7 +24,7 @@
     <string name="sniper_air_prefs">Uçar saýlawlary</string>
     <string name="sniper_plazkart">Plaskart</string>
     <string name="sniper_coupe">Kupe</string>
-    <string name="sniper_lux">SW/Lýuks</string>
+    <string name="sniper_lux">VIP Kupe (SW)</string>
     <string name="sniper_berth_any">Islendik</string>
     <string name="sniper_berth_lower_pref">Aşaky ileri</string>
     <string name="sniper_berth_lower_only">Diňe aşaky</string>
@@ -43,7 +43,7 @@
     <string name="sniper_policy_notify">Duýdur</string>
     <string name="sniper_policy_reserve">Bronla</string>
     <string name="sniper_policy_autopay">Awto-Töleg</string>
-    <string name="sniper_no_cards_autopay">Ilki Seýfde bank karty goşuň</string>
+    <string name="sniper_no_cards_autopay">Ilki Profil bölüminde bank karty goşuň</string>
     <string name="sniper_contact_phone">Aragatnaşyk telefony (+993)</string>
     <string name="sniper_dry_run">Synag režimi (bronlamazdan)</string>
     <string name="sniper_cancel">Goýbolsun</string>
@@ -66,7 +66,7 @@
     <string name="checkout_otp_label">3DS OTP Kody</string>
     <string name="checkout_confirm_3ds">3DS Tölegi Tassykla</string>
     <string name="checkout_select_card">Bank Kartyny Saýla</string>
-    <string name="checkout_no_cards">Seýfde saklanan kart ýok</string>
+    <string name="checkout_no_cards">Profilde saklanan kart ýok</string>
     <string name="checkout_cvc">CVC</string>
     <string name="checkout_pay_amount">%1$s Töle</string>
     <string name="checkout_cancel_hold">Brony Ýatyr</string>
@@ -88,7 +88,7 @@
     <string name="err_rate_limit_title">Örän Köp Synanyşyk</string>
     <string name="err_rate_limit_desc">Serwer biraz garaşmagy sorady. Biraz soň täzeden barlaň.</string>
     <string name="err_auth_title">Sessiýa Möhleti Gutardy</string>
-    <string name="err_auth_desc">Hasap / Seýf bölüminden täzeden içeri giriň.</string>
+    <string name="err_auth_desc">Profil → Hasaplar bölüminden täzeden içeri giriň.</string>
     <string name="err_service_title">Hyzmat Wagtlaýyn Elýeterli Däl</string>
     <string name="err_retry_btn">Täzeden Synanyş</string>
     <string name="sniper_detail_title">Tabşyryk #%1$d</string>
@@ -197,7 +197,7 @@
     <string name="err_invalid_time_range">Ugraş wagtyny HH:MM görnüşde dogry giriziň (başlangyç &lt;= ahyrky).</string>
     <string name="err_invalid_scheduled_time">Dogry başlama senesini we HH:MM wagtyny giriziň.</string>
     <string name="err_past_scheduled_time">Bellenen başlama wagty geljekde bolmaly.</string>
-    <string name="err_autopay_card_required">Awto-Töleg üçin Seýfden bank karty saýlaň.</string>
+    <string name="err_autopay_card_required">Awto-Töleg üçin Profilden bank karty saýlaň.</string>
     <string name="err_budget_invalid">TMT görnüşinde dogry býujet mukdaryny giriziň.</string>
     <string name="err_card_luhn_invalid">Kart belgisi nädogry — sanlary barlap täzeden synanyşyň.</string>
     <string name="err_card_fields_required">Ähli kart maglumatlaryny dolduryň.</string>
@@ -245,8 +245,8 @@
     <string name="task_dep_window_title">Ugraş wagtynyň aralygy (islege görä)</string>
     <string name="task_dep_from_hint">Başlangyç (SS:MM)</string>
     <string name="task_dep_to_hint">Ahyrky (SS:MM)</string>
-    <string name="sniper_save_pax_quick">Seýfe ýaz</string>
-    <string name="sniper_pax_saved_toast">Seýfe ýatda saklandy</string>
+    <string name="sniper_save_pax_quick">Profile ýaz</string>
+    <string name="sniper_pax_saved_toast">Profilde ýatda saklandy</string>
     <string name="sniper_tariff_adult">ULY</string>
     <string name="sniper_tariff_child_fmt">ÇAGA &lt;%1$d</string>
     <string name="sniper_status_pending">GARAŞÝAR</string>
@@ -275,7 +275,7 @@
     <string name="hud_ghost_cloak">GIZLIN REŽIM</string>
     <string name="hud_rate_gate">429 ÇÄKLENDİRME</string>
     <string name="hud_armed">TAÝÝAR</string>
-    <string name="hud_standby">GARAŞÝAR</string>
+    <string name="hud_standby">AWTOMATIK TERMINAL</string>
     <string name="hud_tasks">TABŞYRYK</string>
     <string name="hud_clear">ARASSA</string>
     <string name="hud_panic_stop">ÄHLİSİNİ SAKLA</string>
@@ -307,4 +307,26 @@
     <string name="btn_save">Ýatda sakla</string>
     <string name="tickets_cached_offline">Awtonom keş — iň soňky ýüklenen biletler görkezilýär</string>
     <string name="schedule_cached_offline">Awtonom keş — iň soňky ýüklenen tertip görkezilýär</string>
+
+    <string name="vault_bank_visa">VISA</string>
+    <string name="vault_security_alerts_title">Howpsuzlyk we Duýduryş</string>
+    <string name="vault_alarm_pick_custom">+ Öz jaňyňy goş (MP3 / Audio)</string>
+    <string name="vault_alarm_custom_selected">Öz saýlanan jaň</string>
+    <string name="vault_readiness_count_fmt">%1$d/5 Taýýar</string>
+    <string name="vault_add_passenger_btn">Täze ýolagçy</string>
+    <string name="auth_account_default_name">VeloxPass Hasap</string>
+    <string name="auth_edit_name_title">Profil Ady</string>
+    <string name="auth_display_name_hint">Doly adyňyz</string>
+    <string name="auth_midnight_guard_on">23:30 Gorag: Açyk</string>
+    <string name="auth_midnight_guard_off">23:30 Gorag: Barla</string>
+    <string name="checkout_pay_bank_web">Bankyň öz sahypasynda töle</string>
+    <string name="checkout_bank_web_title">Bank Töleg Sahypasy</string>
+    <string name="checkout_choose_saved_card">Ýa-da Profil kartalaryny saýla</string>
+    <string name="sniper_tap_for_logs">Loglary görmek üçin üstüne basyň</string>
+    <string name="sniper_logs_filter_all">Ählisi</string>
+    <string name="sniper_logs_filter_success">Sargyt</string>
+    <string name="sniper_logs_filter_error">Ýalňyşlyk</string>
+    <string name="sniper_logs_copy">Göçür</string>
+    <string name="sniper_logs_copied">Loglar göçürildi</string>
+    <string name="sniper_details_btn">Giňişleýin</string>
 </resources>

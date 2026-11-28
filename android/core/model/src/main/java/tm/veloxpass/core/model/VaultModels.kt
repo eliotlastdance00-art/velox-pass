@@ -7,7 +7,8 @@ enum class AlarmSoundPreset(val id: String) {
     CYBER_PULSE("cyber_pulse"),
     CHIME("chime"),
     RAIL_BELL("rail_bell"),
-    SIREN("siren");
+    SIREN("siren"),
+    CUSTOM("custom");
 
     companion object {
         fun fromId(id: String?): AlarmSoundPreset =
@@ -19,6 +20,7 @@ enum class AlarmSoundPreset(val id: String) {
 enum class VaultBankKind {
     ALTYN_ASYR,
     SENAGAT_BANK,
+    VISA,
 }
 
 @Serializable

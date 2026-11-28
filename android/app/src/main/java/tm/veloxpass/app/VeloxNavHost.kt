@@ -200,7 +200,6 @@ fun VeloxRootScreen(vm: MainViewModel) {
                         hudLabels = hudLabels,
                         currentLanguage = language,
                         ghostCloak = ghostCloak,
-                        authOnlineLabel = stringResource(R.string.session_active),
                         authOfflineLabel = stringResource(R.string.session_offline),
                         onToggleHud = { hudOpen = !hudOpen },
                         onLanguageChange = vm::setLanguage,

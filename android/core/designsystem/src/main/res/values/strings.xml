@@ -24,7 +24,7 @@
     <string name="sniper_air_prefs">Aviation Preferences</string>
     <string name="sniper_plazkart">Plazkart</string>
     <string name="sniper_coupe">Coupe</string>
-    <string name="sniper_lux">SV/Lux</string>
+    <string name="sniper_lux">VIP Coupe (SV)</string>
     <string name="sniper_berth_any">Any</string>
     <string name="sniper_berth_lower_pref">Lower Pref</string>
     <string name="sniper_berth_lower_only">Lower Only</string>
@@ -43,7 +43,7 @@
     <string name="sniper_policy_notify">Notify</string>
     <string name="sniper_policy_reserve">Reserve</string>
     <string name="sniper_policy_autopay">AutoPay</string>
-    <string name="sniper_no_cards_autopay">Add a bank card in Vault first</string>
+    <string name="sniper_no_cards_autopay">Add a bank card in Profile first</string>
     <string name="sniper_contact_phone">Contact Phone (+993)</string>
     <string name="sniper_dry_run">Dry Run (simulate without booking)</string>
     <string name="sniper_cancel">Cancel</string>
@@ -66,7 +66,7 @@
     <string name="checkout_otp_label">3DS OTP Code</string>
     <string name="checkout_confirm_3ds">Confirm 3DS Payment</string>
     <string name="checkout_select_card">Select Bank Card</string>
-    <string name="checkout_no_cards">No saved cards in Vault</string>
+    <string name="checkout_no_cards">No saved cards in Profile</string>
     <string name="checkout_cvc">CVC</string>
     <string name="checkout_pay_amount">Pay %1$s</string>
     <string name="checkout_cancel_hold">Cancel Hold</string>
@@ -88,7 +88,7 @@
     <string name="err_rate_limit_title">Too Many Requests</string>
     <string name="err_rate_limit_desc">Server asked to slow down. Wait a moment and retry.</string>
     <string name="err_auth_title">Session Expired</string>
-    <string name="err_auth_desc">Please sign in again in Account / Vault.</string>
+    <string name="err_auth_desc">Please sign in again in Profile → Accounts.</string>
     <string name="err_service_title">Service Temporarily Unavailable</string>
     <string name="err_retry_btn">Retry</string>
     <string name="sniper_detail_title">Task #%1$d</string>
@@ -197,7 +197,7 @@
     <string name="err_invalid_time_range">Enter valid HH:MM departure times where minimum is not after maximum.</string>
     <string name="err_invalid_scheduled_time">Enter a valid launch date and HH:MM time.</string>
     <string name="err_past_scheduled_time">Scheduled launch time must be in the future.</string>
-    <string name="err_autopay_card_required">Select a bank card in Vault for AutoPay.</string>
+    <string name="err_autopay_card_required">Select a bank card in Profile for AutoPay.</string>
     <string name="err_budget_invalid">Enter a valid budget amount in TMT.</string>
     <string name="err_card_luhn_invalid">Invalid card number — check the digits and try again.</string>
     <string name="err_card_fields_required">Fill in all required card fields.</string>
@@ -245,8 +245,8 @@
     <string name="task_dep_window_title">Departure Time Window (optional)</string>
     <string name="task_dep_from_hint">From (HH:MM)</string>
     <string name="task_dep_to_hint">To (HH:MM)</string>
-    <string name="sniper_save_pax_quick">Save to Vault</string>
-    <string name="sniper_pax_saved_toast">Saved to Vault</string>
+    <string name="sniper_save_pax_quick">Save to Profile</string>
+    <string name="sniper_pax_saved_toast">Saved to Profile</string>
     <string name="sniper_tariff_adult">ADULT</string>
     <string name="sniper_tariff_child_fmt">CHILD &lt;%1$d</string>
     <string name="sniper_status_pending">PENDING</string>
@@ -275,7 +275,7 @@
     <string name="hud_ghost_cloak">GHOST CLOAK</string>
     <string name="hud_rate_gate">429 GATE</string>
     <string name="hud_armed">ARMED</string>
-    <string name="hud_standby">HUD STANDBY</string>
+    <string name="hud_standby">AUTO TERMINAL</string>
     <string name="hud_tasks">TASKS</string>
     <string name="hud_clear">CLEAR</string>
     <string name="hud_panic_stop">PANIC STOP</string>
@@ -307,4 +307,26 @@
     <string name="btn_save">Save</string>
     <string name="tickets_cached_offline">Offline cache — showing last synced tickets</string>
     <string name="schedule_cached_offline">Offline cache — showing last synced timetable</string>
+
+    <string name="vault_bank_visa">VISA</string>
+    <string name="vault_security_alerts_title">Security &amp; Alerts</string>
+    <string name="vault_alarm_pick_custom">+ Add custom sound (MP3 / Audio)</string>
+    <string name="vault_alarm_custom_selected">Custom sound</string>
+    <string name="vault_readiness_count_fmt">%1$d/5 Ready</string>
+    <string name="vault_add_passenger_btn">Add Passenger</string>
+    <string name="auth_account_default_name">VeloxPass Account</string>
+    <string name="auth_edit_name_title">Profile Display Name</string>
+    <string name="auth_display_name_hint">Full name</string>
+    <string name="auth_midnight_guard_on">23:30 Guard: ON</string>
+    <string name="auth_midnight_guard_off">23:30 Guard: Check</string>
+    <string name="checkout_pay_bank_web">Pay on Bank Page</string>
+    <string name="checkout_bank_web_title">Bank Payment Page</string>
+    <string name="checkout_choose_saved_card">Or use a saved card</string>
+    <string name="sniper_tap_for_logs">Tap card for live logs</string>
+    <string name="sniper_logs_filter_all">All</string>
+    <string name="sniper_logs_filter_success">Booking</string>
+    <string name="sniper_logs_filter_error">Errors</string>
+    <string name="sniper_logs_copy">Copy</string>
+    <string name="sniper_logs_copied">Logs copied</string>
+    <string name="sniper_details_btn">Details</string>
 </resources>

@@ -1,11 +1,15 @@
 package tm.veloxpass.feature.checkout
 
 import android.annotation.SuppressLint
+import android.webkit.SslErrorHandler
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.net.http.SslError
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -25,17 +30,23 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.fragment.app.FragmentActivity
@@ -84,6 +95,8 @@ fun CheckoutScreen(
         }
     }
 
+    val hasBankPageUrl = BankWebViewConfig.resolveSafeHttpsUrl(hold.checkoutUrl) != null
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -127,6 +140,8 @@ fun CheckoutScreen(
         if (state.fallbackUrl != null) {
             InAppThreeDsWebCard(
                 url = state.fallbackUrl.orEmpty(),
+                hasSavedCards = state.cards.isNotEmpty(),
+                onSwitchToSavedCards = viewModel::switchToSavedCards,
                 onOpenFullScreen = {
                     webLauncher.launch(AcsFallbackWebViewActivity.createIntent(ctx, state.fallbackUrl.orEmpty()))
                 },
@@ -156,7 +171,13 @@ fun CheckoutScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = CyberPalette.Emerald),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(stringResource(R.string.checkout_confirm_3ds), color = CyberPalette.Obsidian, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = stringResource(R.string.checkout_confirm_3ds),
+                        color = CyberPalette.Obsidian,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
                 }
             }
         } else {
@@ -164,13 +185,28 @@ fun CheckoutScreen(
                 Text(stringResource(R.string.checkout_select_card), color = CyberPalette.TextPrimary, fontWeight = FontWeight.Bold)
                 if (state.cards.isEmpty()) {
                     Text(stringResource(R.string.checkout_no_cards), color = CyberPalette.Amber)
+                    if (hasBankPageUrl) {
+                        Button(
+                            onClick = viewModel::openBankCheckoutPage,
+                            colors = ButtonDefaults.buttonColors(containerColor = CyberPalette.Cyan),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.checkout_pay_bank_web),
+                                color = CyberPalette.Obsidian,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
                 } else {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(state.cards) { card ->
                             FilterChip(
                                 selected = state.selectedCardId == card.id,
                                 onClick = { viewModel.selectCard(card.id) },
-                                label = { Text("${card.label} ${card.maskedPan()}") },
+                                label = { Text("${card.label} ${card.maskedPan()}", maxLines = 1, softWrap = false) },
                             )
                         }
                     }
@@ -205,7 +241,24 @@ fun CheckoutScreen(
                             text = stringResource(R.string.checkout_pay_amount, formatDirhamAsTmt(hold.totalDirham)),
                             color = CyberPalette.Obsidian,
                             fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
                         )
+                    }
+                    if (hasBankPageUrl) {
+                        OutlinedButton(
+                            onClick = viewModel::openBankCheckoutPage,
+                            border = BorderStroke(1.dp, CyberPalette.Cyan.copy(alpha = 0.45f)),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.checkout_pay_bank_web),
+                                color = CyberPalette.Cyan,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             }
@@ -213,14 +266,25 @@ fun CheckoutScreen(
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onBack, modifier = Modifier.weight(1f)) {
-                Text(stringResource(R.string.sniper_back), color = CyberPalette.TextSecondary)
+                Text(
+                    text = stringResource(R.string.sniper_back),
+                    color = CyberPalette.TextSecondary,
+                    maxLines = 1,
+                    softWrap = false,
+                )
             }
             OutlinedButton(
                 onClick = { viewModel.cancelHold(onBack) },
                 enabled = !state.busy,
                 modifier = Modifier.weight(1f),
             ) {
-                Text(stringResource(R.string.checkout_cancel_hold), color = CyberPalette.Coral)
+                Text(
+                    text = stringResource(R.string.checkout_cancel_hold),
+                    color = CyberPalette.Coral,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
@@ -230,57 +294,141 @@ fun CheckoutScreen(
 @Composable
 private fun InAppThreeDsWebCard(
     url: String,
+    hasSavedCards: Boolean,
+    onSwitchToSavedCards: () -> Unit,
     onOpenFullScreen: () -> Unit,
     onVerifyStatus: () -> Unit,
 ) {
-    CyberCard(borderColor = CyberPalette.Amber) {
+    var webViewRef by remember { mutableStateOf<WebView?>(null) }
+    var loadingProgress by remember { mutableStateOf(15) }
+    var isLoading by remember { mutableStateOf(true) }
+
+    CyberCard(borderColor = CyberPalette.Cyan.copy(alpha = 0.6f)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                stringResource(R.string.checkout_3ds_webview),
-                color = CyberPalette.Amber,
+                text = stringResource(R.string.checkout_bank_web_title),
+                color = CyberPalette.Cyan,
                 fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(end = 8.dp),
             )
-            OutlinedButton(onClick = onOpenFullScreen) {
-                Text(stringResource(R.string.btn_fullscreen), color = CyberPalette.Cyan)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(onClick = { webViewRef?.reload() }) {
+                    Text("↻", color = CyberPalette.Cyan, maxLines = 1, softWrap = false)
+                }
+                OutlinedButton(onClick = onOpenFullScreen) {
+                    Text(
+                        text = stringResource(R.string.btn_fullscreen),
+                        color = CyberPalette.Cyan,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
             }
         }
-        AndroidView(
-            factory = { ctx ->
-                WebView(ctx).apply {
-                    settings.javaScriptEnabled = true
-                    settings.domStorageEnabled = true
-                    webViewClient = object : WebViewClient() {
-                        override fun shouldOverrideUrlLoading(
-                            view: WebView?,
-                            request: WebResourceRequest?,
-                        ): Boolean {
-                            val next = request?.url?.toString().orEmpty()
-                            if (next.contains("finish", ignoreCase = true) ||
-                                next.contains("success", ignoreCase = true)
-                            ) {
-                                onVerifyStatus()
-                            }
-                            return false
-                        }
-                    }
-                    loadUrl(url)
-                }
-            },
+
+        if (isLoading && loadingProgress < 100) {
+            LinearProgressIndicator(
+                progress = { (loadingProgress / 100f).coerceIn(0.1f, 1f) },
+                modifier = Modifier.fillMaxWidth(),
+                color = CyberPalette.Cyan,
+            )
+        }
+
+        Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(340.dp),
-        )
+                .height(440.dp)
+                .clip(RoundedCornerShape(10.dp)),
+            shape = RoundedCornerShape(10.dp),
+            border = BorderStroke(1.dp, CyberPalette.Hairline),
+        ) {
+            AndroidView(
+                factory = { ctx ->
+                    WebView(ctx).apply {
+                        webViewRef = this
+                        BankWebViewConfig.configureResponsiveWebView(this)
+                        webChromeClient = object : WebChromeClient() {
+                            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                                loadingProgress = newProgress
+                                if (newProgress >= 95) isLoading = false
+                            }
+                        }
+                        webViewClient = object : WebViewClient() {
+                            override fun onPageFinished(view: WebView?, url: String?) {
+                                isLoading = false
+                                loadingProgress = 100
+                                BankWebViewConfig.injectResponsiveViewportAndCss(view)
+                                if (BankWebViewConfig.isPaymentSuccessUrl(url)) {
+                                    onVerifyStatus()
+                                }
+                            }
+
+                            override fun onReceivedSslError(
+                                view: WebView?,
+                                handler: SslErrorHandler?,
+                                error: SslError?,
+                            ) {
+                                handler?.cancel()
+                            }
+
+                            override fun shouldOverrideUrlLoading(
+                                view: WebView?,
+                                request: WebResourceRequest?,
+                            ): Boolean {
+                                val next = request?.url?.toString().orEmpty()
+                                if (BankWebViewConfig.isPaymentSuccessUrl(next)) {
+                                    onVerifyStatus()
+                                    return true
+                                }
+                                return request?.url?.scheme != "https"
+                            }
+                        }
+                        loadUrl(url)
+                    }
+                },
+                update = { view ->
+                    if (view.url != url && url.isNotBlank()) {
+                        view.loadUrl(url)
+                    }
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
         Button(
             onClick = onVerifyStatus,
-            colors = ButtonDefaults.buttonColors(containerColor = CyberPalette.Amber),
+            colors = ButtonDefaults.buttonColors(containerColor = CyberPalette.Emerald),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text(stringResource(R.string.checkout_verify_status), color = CyberPalette.Obsidian, fontWeight = FontWeight.Bold)
+            Text(
+                text = stringResource(R.string.checkout_verify_status),
+                color = CyberPalette.Obsidian,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+
+        if (hasSavedCards) {
+            OutlinedButton(
+                onClick = onSwitchToSavedCards,
+                border = BorderStroke(1.dp, CyberPalette.Hairline),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = stringResource(R.string.checkout_choose_saved_card),
+                    color = CyberPalette.TextSecondary,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }

@@ -51,14 +51,30 @@ class CheckoutViewModel @Inject constructor(
     fun attachHold(hold: BookingHoldDomain) {
         val cards = vault.getCards()
         val matching = cards.firstOrNull { it.bank == hold.bank } ?: cards.firstOrNull()
+        val autoBankUrl = if (cards.isEmpty()) {
+            BankWebViewConfig.resolveSafeHttpsUrl(hold.checkoutUrl)
+        } else {
+            null
+        }
         _uiState.value = CheckoutUiState(
             hold = hold,
             cards = cards,
             selectedCardId = matching?.id.orEmpty(),
             cvcOverride = matching?.cvc.orEmpty(),
             biometricRequired = vault.isBiometricRequiredForCards(),
+            fallbackUrl = autoBankUrl,
         )
         refreshPaymentStatus()
+    }
+
+    fun openBankCheckoutPage() {
+        val hold = _uiState.value.hold ?: return
+        val safeUrl = BankWebViewConfig.resolveSafeHttpsUrl(hold.checkoutUrl) ?: return
+        _uiState.update { it.copy(fallbackUrl = safeUrl, errorMessage = null) }
+    }
+
+    fun switchToSavedCards() {
+        _uiState.update { it.copy(fallbackUrl = null, errorMessage = null) }
     }
 
     fun refreshPaymentStatus() {

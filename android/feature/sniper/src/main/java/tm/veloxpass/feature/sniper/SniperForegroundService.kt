@@ -7,6 +7,8 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
@@ -26,6 +28,7 @@ import tm.veloxpass.core.data.TaskRunnerHostBridge
 import tm.veloxpass.core.data.VeloxRepository
 import tm.veloxpass.core.data.classifyFfiError
 import tm.veloxpass.core.designsystem.R as DesignR
+import tm.veloxpass.core.model.AlarmSoundPreset
 import tm.veloxpass.core.model.AppLanguage
 import tm.veloxpass.core.model.BookingHoldDomain
 import tm.veloxpass.core.model.SavedCardProfile
@@ -216,6 +219,7 @@ class SniperForegroundService : Service() {
 
     private fun notifyUrgent(title: String, body: String) {
         val nm = getSystemService(NotificationManager::class.java) ?: return
+        val channelId = resolveAlertChannelId(nm)
         val stopIntent = Intent(this, StopAlarmReceiver::class.java).apply {
             action = TicketAlarmPlayer.ACTION_STOP_ALARM
         }
@@ -225,7 +229,7 @@ class SniperForegroundService : Service() {
             stopIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val notif = NotificationCompat.Builder(this, CHANNEL_ALERTS)
+        val notif = NotificationCompat.Builder(this, channelId)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle(title)
             .setContentText(body)
@@ -234,6 +238,32 @@ class SniperForegroundService : Service() {
             .setAutoCancel(true)
             .build()
         nm.notify(System.currentTimeMillis().toInt(), notif)
+    }
+
+    private fun resolveAlertChannelId(nm: NotificationManager): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return CHANNEL_ALERTS
+        val customUriStr = vault.getCustomAlarmUri()
+        if (vault.getAlarmPreset() != AlarmSoundPreset.CUSTOM || customUriStr.isNullOrBlank()) {
+            return CHANNEL_ALERTS
+        }
+        val customId = "${CHANNEL_ALERTS}_custom_${customUriStr.hashCode().toUInt()}"
+        if (nm.getNotificationChannel(customId) == null) {
+            val uri = runCatching { Uri.parse(customUriStr) }.getOrNull() ?: return CHANNEL_ALERTS
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            val ch = NotificationChannel(
+                customId,
+                "${getString(DesignR.string.notif_channel_alerts)} (Custom)",
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                setSound(uri, attrs)
+                enableVibration(vault.isAlarmVibrateEnabled())
+            }
+            nm.createNotificationChannel(ch)
+        }
+        return customId
     }
 
     private fun notifyOtpQuickReply(taskId: Long, bank: VaultBankKind, maskedPhone: String?) {

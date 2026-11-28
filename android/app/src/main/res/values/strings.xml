@@ -4,7 +4,7 @@
     <string name="nav_schedule">Schedule</string>
     <string name="nav_sniper">Tasks</string>
     <string name="nav_tickets">Tickets</string>
-    <string name="nav_vault">Vault</string>
+    <string name="nav_vault">Profile</string>
     <string name="mode_rail">Rail</string>
     <string name="mode_air">Air</string>
     <string name="tab_availability">Seats &amp; Fares</string>

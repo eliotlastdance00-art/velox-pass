@@ -34,6 +34,7 @@ fun BookedTicketSummaryCard(
     val bankLabel = when (hold.bank) {
         VaultBankKind.ALTYN_ASYR -> androidx.compose.ui.res.stringResource(R.string.vault_bank_altyn_asyr)
         VaultBankKind.SENAGAT_BANK -> androidx.compose.ui.res.stringResource(R.string.vault_bank_senagat)
+        VaultBankKind.VISA -> androidx.compose.ui.res.stringResource(R.string.vault_bank_visa)
     }
     Card(
         modifier = modifier.fillMaxWidth(),

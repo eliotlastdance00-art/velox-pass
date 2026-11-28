@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.net.http.SslError
 import android.os.Bundle
 import android.view.WindowManager
@@ -12,7 +11,6 @@ import android.webkit.CookieManager
 import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
-import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.setContent
@@ -121,21 +119,7 @@ class AcsFallbackWebViewActivity : AppCompatActivity() {
                             factory = { ctx ->
                                 WebView(ctx).apply {
                                     webViewRef = this
-                                    val cm = CookieManager.getInstance()
-                                    cm.setAcceptCookie(true)
-                                    cm.setAcceptThirdPartyCookies(this, true)
-                                    settings.javaScriptEnabled = true
-                                    settings.domStorageEnabled = true
-                                    settings.allowFileAccess = false
-                                    settings.allowContentAccess = false
-                                    @Suppress("DEPRECATION")
-                                    settings.saveFormData = false
-                                    settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                                    settings.useWideViewPort = true
-                                    settings.loadWithOverviewMode = true
-                                    settings.setSupportZoom(true)
-                                    settings.builtInZoomControls = true
-                                    settings.displayZoomControls = false
+                                    BankWebViewConfig.configureResponsiveWebView(this)
 
                                     webChromeClient = object : WebChromeClient() {
                                         override fun onProgressChanged(view: WebView?, newProgress: Int) {
@@ -147,6 +131,7 @@ class AcsFallbackWebViewActivity : AppCompatActivity() {
                                         override fun onPageFinished(view: WebView?, url: String?) {
                                             isLoading = false
                                             pageProgress = 100
+                                            BankWebViewConfig.injectResponsiveViewportAndCss(view)
                                             if (isPaymentSuccessUrl(url)) {
                                                 setResult(Activity.RESULT_OK)
                                                 finish()
@@ -199,21 +184,11 @@ class AcsFallbackWebViewActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    private fun resolveSafeHttpsUrl(raw: String): String? {
-        if (raw.isBlank()) return null
-        val full = if (raw.startsWith("/")) "https://railway.gov.tm$raw" else raw
-        val uri = runCatching { Uri.parse(full) }.getOrNull() ?: return null
-        return if (uri.scheme == "https") full else null
-    }
+    private fun resolveSafeHttpsUrl(raw: String): String? =
+        BankWebViewConfig.resolveSafeHttpsUrl(raw)
 
-    private fun isPaymentSuccessUrl(url: String?): Boolean {
-        val lower = url?.lowercase().orEmpty()
-        if (lower.isBlank()) return false
-        return (lower.contains("railway.gov.tm") &&
-            (lower.contains("/me/tickets") || lower.contains("/booking/success"))) ||
-            lower.contains("payment_status=success") ||
-            lower.contains("status=paid")
-    }
+    private fun isPaymentSuccessUrl(url: String?): Boolean =
+        BankWebViewConfig.isPaymentSuccessUrl(url)
 
     companion object {
         private const val EXTRA_URL = "extra_payment_url"

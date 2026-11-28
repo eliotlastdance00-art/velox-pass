@@ -74,6 +74,9 @@ class SecureVault @Inject constructor(
     fun getAirPassword(): String = prefs.getString(KEY_AIR_PASSWORD, "") ?: ""
     fun setAirPassword(password: String) = prefs.edit().putString(KEY_AIR_PASSWORD, password).apply()
 
+    fun getAccountDisplayName(): String = prefs.getString(KEY_ACCOUNT_NAME, "") ?: ""
+    fun setAccountDisplayName(name: String) = prefs.edit().putString(KEY_ACCOUNT_NAME, name.trim()).apply()
+
     fun getContactEmail(): String = prefs.getString(KEY_CONTACT_EMAIL, "") ?: ""
     fun setContactEmail(email: String) = prefs.edit().putString(KEY_CONTACT_EMAIL, email).apply()
 
@@ -93,6 +96,15 @@ class SecureVault @Inject constructor(
 
     fun setAlarmPreset(preset: AlarmSoundPreset) =
         prefs.edit().putString(KEY_ALARM_PRESET, preset.id).apply()
+
+    fun getCustomAlarmUri(): String? = prefs.getString(KEY_CUSTOM_ALARM_URI, null)?.takeIf { it.isNotBlank() }
+    fun setCustomAlarmUri(uri: String?) {
+        if (uri.isNullOrBlank()) prefs.edit().remove(KEY_CUSTOM_ALARM_URI).apply()
+        else prefs.edit().putString(KEY_CUSTOM_ALARM_URI, uri).apply()
+    }
+
+    fun getCustomAlarmLabel(): String = prefs.getString(KEY_CUSTOM_ALARM_LABEL, "") ?: ""
+    fun setCustomAlarmLabel(label: String) = prefs.edit().putString(KEY_CUSTOM_ALARM_LABEL, label.trim()).apply()
 
     fun isAlarmSoundEnabled(): Boolean = prefs.getBoolean(KEY_ALARM_SOUND, true)
     fun setAlarmSoundEnabled(enabled: Boolean) =
@@ -208,11 +220,14 @@ class SecureVault @Inject constructor(
         const val KEY_RAIL_PHONE = "rail_phone"
         const val KEY_AIR_PHONE = "air_phone"
         const val KEY_AIR_PASSWORD = "air_password"
+        const val KEY_ACCOUNT_NAME = "account_display_name"
         const val KEY_CONTACT_EMAIL = "contact_email"
         const val KEY_AUTO_OTP = "auto_otp"
         const val KEY_BIOMETRIC_CARDS = "biometric_cards"
         const val KEY_GHOST_CLOAK = "ghost_cloak"
         const val KEY_ALARM_PRESET = "alarm_preset"
+        const val KEY_CUSTOM_ALARM_URI = "custom_alarm_uri"
+        const val KEY_CUSTOM_ALARM_LABEL = "custom_alarm_label"
         const val KEY_ALARM_SOUND = "alarm_sound_enabled"
         const val KEY_ALARM_VIBRATE = "alarm_vibrate_enabled"
         const val KEY_PERMISSIONS_ACKED = "permissions_onboarding_acked"

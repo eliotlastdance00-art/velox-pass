@@ -230,10 +230,13 @@ fun StepTriggerPaymentContent(
                     color = CyberPalette.TextSecondary,
                     style = MaterialTheme.typography.labelSmall,
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     listOf(
-                        2L to stringResource(R.string.sniper_coupe),
                         3L to stringResource(R.string.sniper_plazkart),
+                        2L to stringResource(R.string.sniper_coupe),
                         4L to stringResource(R.string.sniper_lux),
                         5L to "VIP",
                     ).forEach { (code, label) ->
@@ -242,7 +245,7 @@ fun StepTriggerPaymentContent(
                         FilterChip(
                             selected = priorityIdx >= 0,
                             onClick = { vm.toggleRailWagonType(code) },
-                            label = { Text(chipText) },
+                            label = { Text(chipText, maxLines = 1, softWrap = false) },
                         )
                     }
                 }

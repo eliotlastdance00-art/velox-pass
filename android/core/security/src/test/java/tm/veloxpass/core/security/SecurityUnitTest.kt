@@ -3,6 +3,7 @@ package tm.veloxpass.core.security
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
+import tm.veloxpass.core.model.AlarmSoundPreset
 import tm.veloxpass.core.model.VaultBankKind
 
 class SecurityUnitTest {
@@ -23,5 +24,13 @@ class SecurityUnitTest {
     fun otpExtractionIgnoresMaskedCardSuffix() {
         val msg = "Altyn Asyr: *4321 kartynyzdan 120 TMT toleg ucin 3DS kod: 849201"
         assertEquals("849201", OtpCaptureBus.extractBankOtp(VaultBankKind.ALTYN_ASYR, "Halkbank", msg))
+    }
+
+    @Test
+    fun otpExtractionSupportsVisaCardsAndCustomAlarmPreset() {
+        val visaMsg = "VISA *9012 toleg tassyklamak ucin OTP: 654321"
+        assertEquals("654321", OtpCaptureBus.extractBankOtp(VaultBankKind.VISA, "Altyn Asyr", visaMsg))
+        assertEquals(AlarmSoundPreset.CUSTOM, AlarmSoundPreset.fromId("custom"))
+        assertEquals(AlarmSoundPreset.CYBER_PULSE, AlarmSoundPreset.fromId("unknown_id"))
     }
 }

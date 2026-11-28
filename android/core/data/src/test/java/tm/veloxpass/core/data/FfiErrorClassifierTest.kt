@@ -5,6 +5,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import tm.veloxpass.core.model.AppErrorCode
+import tm.veloxpass.core.model.VaultBankKind
+import uniffi.velox_app_ffi.FfiBankKind
 import uniffi.velox_app_ffi.FfiException
 
 class FfiErrorClassifierTest {
@@ -54,5 +56,11 @@ class FfiErrorClassifierTest {
         val badPax = classifyFfiError(FfiException.InvalidForm("passenger document invalid"))
         assertEquals(AppErrorCode.PASSENGER_INCOMPLETE, badPax.code)
         assertEquals("@err:PASSENGER_INCOMPLETE", badPax.message)
+    }
+
+    @Test
+    fun mapsVisaCardToAltynAsyrFfiGateway() {
+        assertEquals(FfiBankKind.ALTYN_ASYR, VaultBankKind.VISA.toFfi())
+        assertEquals(FfiBankKind.SENAGAT_BANK, VaultBankKind.SENAGAT_BANK.toFfi())
     }
 }

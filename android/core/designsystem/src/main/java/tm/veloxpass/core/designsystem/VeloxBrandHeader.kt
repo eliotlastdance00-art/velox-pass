@@ -46,7 +46,6 @@ fun VeloxBrandHeader(
     hudLabels: HudLabels,
     currentLanguage: AppLanguage,
     ghostCloak: Boolean,
-    authOnlineLabel: String,
     authOfflineLabel: String,
     onToggleHud: () -> Unit,
     onLanguageChange: (AppLanguage) -> Unit,
@@ -56,6 +55,11 @@ fun VeloxBrandHeader(
     var langMenuOpen by remember { mutableStateOf(false) }
     val authed = railAlive || airAlive
     val pillColor = if (authed) CyberPalette.Emerald else CyberPalette.Coral
+    val statusPillText = if (authed) {
+        telemetry.latencyMs?.let { "$it ms" } ?: "— ms"
+    } else {
+        authOfflineLabel
+    }
 
     Row(
         modifier = modifier
@@ -72,10 +76,11 @@ fun VeloxBrandHeader(
             hudOpen = hudOpen,
             labels = hudLabels,
             onToggleHud = onToggleHud,
+            modifier = Modifier.weight(1f),
         )
 
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box {
@@ -85,15 +90,17 @@ fun VeloxBrandHeader(
                         .background(CyberPalette.CardSurface)
                         .border(1.dp, CyberPalette.Hairline, RoundedCornerShape(10.dp))
                         .clickable { langMenuOpen = true }
-                        .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                        .padding(start = 9.dp, end = 5.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Text(
                         text = currentLanguage.tag.uppercase(),
                         style = MaterialTheme.typography.labelMedium,
                         color = CyberPalette.TextPrimary,
                         fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
                     )
                     Icon(
                         imageVector = Icons.Outlined.KeyboardArrowDown,
@@ -158,10 +165,13 @@ fun VeloxBrandHeader(
                         .background(pillColor),
                 )
                 Text(
-                    text = if (authed) authOnlineLabel else authOfflineLabel,
+                    text = statusPillText,
                     style = MaterialTheme.typography.labelMedium,
+                    fontFamily = if (authed) FontFamily.Monospace else FontFamily.Default,
                     color = pillColor,
                     fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
                 )
                 if (!authed) {
                     Icon(

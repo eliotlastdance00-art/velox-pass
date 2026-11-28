@@ -29,6 +29,7 @@ enum class AuthStatusKind {
 
 data class AuthUiState(
     val mode: TransportVertical = TransportVertical.RAIL,
+    val displayName: String = "",
     val railPhone: String = "",
     val railOtp: String = "",
     val railOtpSent: Boolean = false,
@@ -48,6 +49,7 @@ class AuthViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(
         AuthUiState(
+            displayName = resolveInitialDisplayName(vault),
             railPhone = vault.getRailPhone(),
             airPhone = vault.getAirPhone(),
             airPassword = vault.getAirPassword(),
@@ -59,6 +61,20 @@ class AuthViewModel @Inject constructor(
     val airAlive: StateFlow<Boolean> = repo.airAlive
 
     private var otpListenJob: Job? = null
+
+    private fun resolveInitialDisplayName(vault: SecureVault): String {
+        val explicit = vault.getAccountDisplayName()
+        if (explicit.isNotBlank()) return explicit
+        return vault.getSavedPassengers().firstOrNull()
+            ?.let { "${it.name} ${it.surname}".trim() }
+            .orEmpty()
+    }
+
+    fun updateDisplayName(name: String) {
+        val clean = name.trim().take(60)
+        vault.setAccountDisplayName(clean)
+        _uiState.update { it.copy(displayName = clean) }
+    }
 
     fun selectMode(mode: TransportVertical) {
         _uiState.update { it.copy(mode = mode, errorMessage = null, statusKind = null) }

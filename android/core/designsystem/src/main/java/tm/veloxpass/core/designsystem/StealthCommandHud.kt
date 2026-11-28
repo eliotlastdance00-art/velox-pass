@@ -71,6 +71,7 @@ data class HudTelemetry(
     val lockedTasks: Int = 0,
     val rateCooldownSec: Int = 0,
     val serverNowMs: Long = System.currentTimeMillis(),
+    val latencyMs: Long? = null,
 )
 
 data class HudLabels(
@@ -89,8 +90,8 @@ data class HudLabels(
 )
 
 private val ASHGABAT_ZONE: ZoneId = ZoneId.of("Asia/Ashgabat")
-private const val TARGET_BRAND = "V-PASS"
-private const val SCRAMBLE_CHARS = "VPASSX01#@*"
+private const val TARGET_BRAND = "VELOX PASS"
+private const val SCRAMBLE_CHARS = "VELOXPASS01#"
 
 @Composable
 fun VeloxMaskBrandTitle(
@@ -99,6 +100,7 @@ fun VeloxMaskBrandTitle(
     hudOpen: Boolean,
     labels: HudLabels,
     onToggleHud: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val haptic = LocalHapticFeedback.current
     var triggerCount by remember { mutableIntStateOf(0) }
@@ -161,7 +163,7 @@ fun VeloxMaskBrandTitle(
     val badgeBorder = if (ghostCloak || hudOpen) CyberPalette.Cyan else CyberPalette.Hairline
 
     Row(
-        modifier = Modifier
+        modifier = modifier
             .clip(RoundedCornerShape(12.dp))
             .clickable {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -188,7 +190,7 @@ fun VeloxMaskBrandTitle(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer(scaleX = 1.42f, scaleY = 1.42f),
+                    .graphicsLayer(scaleX = 1.24f, scaleY = 1.24f),
             )
             if (scanProgress in 0f..1f) {
                 Box(
@@ -216,9 +218,10 @@ fun VeloxMaskBrandTitle(
                 color = CyberPalette.TextPrimary,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.ExtraBold,
-                fontSize = 15.sp,
-                letterSpacing = 1.4.sp,
+                fontSize = 14.sp,
+                letterSpacing = 0.9.sp,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
