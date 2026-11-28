@@ -1,0 +1,68 @@
+package tm.veloxpass.app
+
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import tm.veloxpass.core.designsystem.CyberIcons
+import tm.veloxpass.core.designsystem.CyberPalette
+import tm.veloxpass.core.designsystem.HudTelemetry
+
+internal enum class TopRoute(val route: String, val icon: ImageVector, val labelRes: Int) {
+    SCHEDULE("schedule", CyberIcons.Schedule, R.string.nav_schedule),
+    SNIPER("sniper", CyberIcons.Tasks, R.string.nav_sniper),
+    TICKETS("tickets", CyberIcons.Tickets, R.string.nav_tickets),
+    VAULT("vault", CyberIcons.VaultMask, R.string.nav_vault),
+}
+
+@Composable
+internal fun VeloxBottomNavBar(
+    currentRoute: String?,
+    hudTelemetry: HudTelemetry,
+    onNavigate: (TopRoute) -> Unit,
+) {
+    val taskBadgeCount = hudTelemetry.activeTasks + hudTelemetry.lockedTasks
+    NavigationBar(containerColor = CyberPalette.CardSurface) {
+        TopRoute.entries.forEach { dest ->
+            NavigationBarItem(
+                selected = currentRoute == dest.route,
+                onClick = { onNavigate(dest) },
+                icon = {
+                    if (dest == TopRoute.SNIPER && taskBadgeCount > 0) {
+                        BadgedBox(
+                            badge = {
+                                Badge(
+                                    containerColor = if (hudTelemetry.lockedTasks > 0) CyberPalette.Emerald else CyberPalette.Cyan,
+                                    contentColor = CyberPalette.Obsidian,
+                                ) {
+                                    Text("$taskBadgeCount")
+                                }
+                            },
+                        ) {
+                            Icon(dest.icon, contentDescription = null, modifier = Modifier.size(22.dp))
+                        }
+                    } else {
+                        Icon(dest.icon, contentDescription = null, modifier = Modifier.size(22.dp))
+                    }
+                },
+                label = { Text(stringResource(dest.labelRes)) },
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = CyberPalette.Cyan,
+                    selectedTextColor = CyberPalette.Cyan,
+                    unselectedIconColor = CyberPalette.TextSecondary,
+                    unselectedTextColor = CyberPalette.TextSecondary,
+                    indicatorColor = CyberPalette.Cyan.copy(alpha = 0.14f),
+                ),
+            )
+        }
+    }
+}

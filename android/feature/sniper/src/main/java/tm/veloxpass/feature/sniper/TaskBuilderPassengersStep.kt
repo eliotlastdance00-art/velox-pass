@@ -9,11 +9,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -28,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import tm.veloxpass.core.designsystem.CyberCard
 import tm.veloxpass.core.designsystem.CyberPalette
@@ -45,12 +51,18 @@ fun StepPassengersContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel) {
         AlertDialog(
             onDismissRequest = { showGroupDialog = false },
             containerColor = CyberPalette.CardSurface,
-            title = { Text("Save Passenger Group", color = CyberPalette.TextPrimary, fontWeight = FontWeight.Bold) },
+            title = {
+                Text(
+                    text = stringResource(R.string.task_save_group_title),
+                    color = CyberPalette.TextPrimary,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
             text = {
                 OutlinedTextField(
                     value = groupNameInput,
                     onValueChange = { groupNameInput = it },
-                    label = { Text("Group Name (e.g. Family)") },
+                    label = { Text(stringResource(R.string.task_group_name_hint)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -64,7 +76,7 @@ fun StepPassengersContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel) {
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = CyberPalette.Cyan),
                 ) {
-                    Text("Save", color = CyberPalette.Obsidian, fontWeight = FontWeight.Bold)
+                    Text("OK", color = CyberPalette.Obsidian, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -90,33 +102,52 @@ fun StepPassengersContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel) {
                         CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = CyberPalette.Cyan)
                         Spacer(Modifier.width(6.dp))
                     }
-                    Text("Sync Railway Pax", color = CyberPalette.Cyan)
+                    Text(stringResource(R.string.task_sync_pax), color = CyberPalette.Cyan, maxLines = 1)
                 }
             }
             OutlinedButton(
                 onClick = { showGroupDialog = true },
                 modifier = Modifier.weight(1f),
             ) {
-                Text("Save Group", color = CyberPalette.Emerald)
+                Text(stringResource(R.string.task_save_group), color = CyberPalette.Emerald, maxLines = 1)
             }
         }
 
         if (state.passengerGroups.isNotEmpty()) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(state.passengerGroups, key = { it.id }) { grp ->
-                    OutlinedButton(onClick = { vm.applyPassengerGroup(grp) }) {
-                        Text("${grp.name} (${grp.passengerIds.size})", color = CyberPalette.Emerald)
-                    }
+                    FilterChip(
+                        selected = false,
+                        onClick = { vm.applyPassengerGroup(grp) },
+                        label = { Text("${grp.name} (${grp.passengerIds.size})") },
+                        trailingIcon = {
+                            IconButton(
+                                onClick = { vm.deletePassengerGroup(grp.id) },
+                                modifier = Modifier.size(18.dp),
+                            ) {
+                                Icon(Icons.Outlined.Close, contentDescription = null, modifier = Modifier.size(14.dp))
+                            }
+                        },
+                    )
                 }
             }
         }
 
         if (state.savedPassengers.isNotEmpty()) {
+            Text(
+                text = stringResource(R.string.task_saved_pax_label),
+                color = CyberPalette.TextSecondary,
+                style = MaterialTheme.typography.labelMedium,
+            )
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(state.savedPassengers) { tpl ->
-                    OutlinedButton(onClick = { vm.addPassengerFromTemplate(tpl) }) {
-                        Text("+ ${tpl.name} ${tpl.surname}", color = CyberPalette.Cyan)
-                    }
+                    FilterChip(
+                        selected = state.passengers.any {
+                            it.identityNumber.equals(tpl.identityNumber, ignoreCase = true) && it.identityNumber.isNotBlank()
+                        },
+                        onClick = { vm.addPassengerFromTemplate(tpl) },
+                        label = { Text("+ ${tpl.name} ${tpl.surname}") },
+                    )
                 }
             }
         }
@@ -131,15 +162,15 @@ fun StepPassengersContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(stringResource(R.string.sniper_passenger_n, idx + 1), color = CyberPalette.TextPrimary, fontWeight = FontWeight.Bold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (state.mode == TransportVertical.AIR && ageGroup != null) {
                             CyberStatusChip(ageGroup.name, CyberPalette.SkyAccent)
                         } else if (state.mode == TransportVertical.RAIL && isChildRail != null) {
                             CyberStatusChip(if (isChildRail) "CHILD <10" else "ADULT", CyberPalette.Cyan)
                         }
                         if (state.passengers.size > 1) {
-                            OutlinedButton(onClick = { vm.removePassenger(idx) }) {
-                                Text("×", color = CyberPalette.Coral)
+                            IconButton(onClick = { vm.removePassenger(idx) }, modifier = Modifier.size(28.dp)) {
+                                Icon(Icons.Outlined.Close, contentDescription = null, tint = CyberPalette.Coral, modifier = Modifier.size(18.dp))
                             }
                         }
                     }
@@ -229,8 +260,22 @@ fun StepPassengersContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel) {
                 }
             }
         }
+
         OutlinedButton(onClick = vm::addBlankPassenger, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.sniper_add_passenger), color = CyberPalette.Cyan)
+        }
+
+        CyberCard {
+            OutlinedTextField(
+                value = state.contactPhone,
+                onValueChange = vm::setContactPhone,
+                label = { Text(stringResource(R.string.sniper_contact_phone)) },
+                prefix = { Text("+993 ", color = CyberPalette.Cyan, fontWeight = FontWeight.SemiBold) },
+                placeholder = { Text("63XXXXXX") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }

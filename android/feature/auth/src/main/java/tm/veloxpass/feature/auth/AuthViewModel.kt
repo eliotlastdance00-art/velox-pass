@@ -54,7 +54,13 @@ class AuthViewModel @Inject constructor(
     }
 
     fun updateRailPhone(value: String) {
-        _uiState.update { it.copy(railPhone = value, errorMessage = null) }
+        val clean = value.filter { it.isDigit() || it == '+' || it == ' ' }.take(16)
+        _uiState.update { it.copy(railPhone = clean, errorMessage = null) }
+    }
+
+    fun resetRailOtp() {
+        otpListenJob?.cancel()
+        _uiState.update { it.copy(railOtpSent = false, railOtp = "", errorMessage = null, statusMessage = null) }
     }
 
     fun updateRailOtp(value: String) {
@@ -63,7 +69,8 @@ class AuthViewModel @Inject constructor(
     }
 
     fun updateAirPhone(value: String) {
-        _uiState.update { it.copy(airPhone = value, errorMessage = null) }
+        val clean = value.filter { it.isDigit() || it == '+' || it == ' ' }.take(16)
+        _uiState.update { it.copy(airPhone = clean, errorMessage = null) }
     }
 
     fun updateAirPassword(value: String) {

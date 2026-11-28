@@ -146,7 +146,18 @@ fun TasksMonitorScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ServerClockPill(serverNowMs = serverNowMs)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.task_list_title),
+                                color = CyberPalette.TextPrimary,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            ServerClockPill(serverNowMs = serverNowMs)
+                        }
                         IconButton(onClick = viewModel::refresh) {
                             Icon(Icons.Outlined.Refresh, contentDescription = null, tint = CyberPalette.Cyan)
                         }

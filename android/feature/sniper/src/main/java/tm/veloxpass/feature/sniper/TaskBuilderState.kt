@@ -3,13 +3,17 @@ package tm.veloxpass.feature.sniper
 import android.content.Context
 import tm.veloxpass.core.data.ExactTaskAlarmScheduler
 import tm.veloxpass.core.model.AirCabinDomain
+import tm.veloxpass.core.model.AirportItem
+import tm.veloxpass.core.model.AppLanguage
 import tm.veloxpass.core.model.BerthPreferenceDomain
 import tm.veloxpass.core.model.CreateSniperTaskRequest
 import tm.veloxpass.core.model.PassengerDraft
 import tm.veloxpass.core.model.PassengerGroupRecord
 import tm.veloxpass.core.model.PassengerRules
 import tm.veloxpass.core.model.PaymentPolicyKind
+import tm.veloxpass.core.model.RecentRouteRecord
 import tm.veloxpass.core.model.SavedCardProfile
+import tm.veloxpass.core.model.StationItem
 import tm.veloxpass.core.model.TransportVertical
 import tm.veloxpass.core.model.VaultBankKind
 import java.time.LocalDate
@@ -30,6 +34,7 @@ data class TaskBuilderUiState(
     val originLabel: String = "Aşgabat",
     val destinationId: String = "4",
     val destinationLabel: String = "Türkmenbaşy",
+    val recentRoutes: List<RecentRouteRecord> = emptyList(),
     val travelDateIso: String = LocalDate.now(ZoneId.of("Asia/Ashgabat")).plusDays(1).toString(),
     val extraDates: List<String> = emptyList(),
     val returnDateIso: String = "",
@@ -43,7 +48,7 @@ data class TaskBuilderUiState(
     // Railway wagon type IDs: 2=Kupe, 3=Plaskart, 4=SW, 5=VIP
     val railWagonTypes: Set<Long> = setOf(2L, 3L),
     val allowedWagonNumbersText: String = "",
-    val railBerthPref: BerthPreferenceDomain = BerthPreferenceDomain.ANY,
+    val railBerthPref: BerthPreferenceDomain = BerthPreferenceDomain.LOWER_PREFERRED,
     val railSameCompartment: Boolean = true,
     val preferMiddleCompartments: Boolean = true,
     val departureTimeMin: String = "",
@@ -57,11 +62,12 @@ data class TaskBuilderUiState(
     val scheduledDateIso: String = LocalDate.now(ZoneId.of("Asia/Ashgabat")).toString(),
     val scheduledTimeHm: String = "23:55",
     val pollIntervalSec: Long = 10L,
-    val midnightWindowSec: Long = 120L,
+    val midnightWindowSec: Long = 900L,
     val paymentChoice: PaymentPolicyKind = PaymentPolicyKind.RESERVE_ONLY,
     val bank: VaultBankKind = VaultBankKind.ALTYN_ASYR,
     val savedCards: List<SavedCardProfile> = emptyList(),
     val selectedCardId: String = "",
+    val showAdvanced: Boolean = false,
     val dryRun: Boolean = false,
     val showWagonMap: Boolean = false,
     val pickerTarget: String? = null,
@@ -71,6 +77,49 @@ data class TaskBuilderUiState(
 
 internal object TaskBuilderHelper {
     val ASHGABAT_ZONE: ZoneId = ZoneId.of("Asia/Ashgabat")
+
+    fun defaultRailRoute(stations: List<StationItem>, lang: AppLanguage): List<String> {
+        val ash = stations.firstOrNull { it.id == 17L }
+            ?: stations.firstOrNull { it.titleEn.contains("Ashgabat", ignoreCase = true) }
+        val tmb = stations.firstOrNull { it.id == 4L }
+            ?: stations.firstOrNull { it.titleEn.contains("Turkmenbashy", ignoreCase = true) }
+        return listOf(
+            ash?.id?.toString() ?: "17",
+            ash?.localizedTitle(lang) ?: "Aşgabat",
+            tmb?.id?.toString() ?: "4",
+            tmb?.localizedTitle(lang) ?: "Türkmenbaşy",
+        )
+    }
+
+    fun defaultAirRoute(airports: List<AirportItem>, lang: AppLanguage): List<String> {
+        val asb = airports.firstOrNull { it.code == "ASB" } ?: airports.firstOrNull()
+        val krw = airports.firstOrNull { it.code == "KRW" } ?: airports.lastOrNull()
+        return listOf(
+            asb?.code ?: "ASB",
+            asb?.localizedLabel(lang) ?: "Aşgabat (ASB)",
+            krw?.code ?: "KRW",
+            krw?.localizedLabel(lang) ?: "Türkmenbaşy (KRW)",
+        )
+    }
+
+    fun validateRouteStep(st: TaskBuilderUiState): String? {
+        if (st.originId == st.destinationId) return "Origin and destination must differ"
+        if (PassengerRules.parseIsoDate(st.travelDateIso) == null) return "Valid YYYY-MM-DD travel date required"
+        return null
+    }
+
+    fun validatePassengersStep(
+        st: TaskBuilderUiState,
+        phoneValid: Boolean,
+    ): String? {
+        val invalidPassenger = st.passengers.any {
+            it.name.isBlank() || it.surname.isBlank() ||
+                PassengerRules.parseIsoDate(it.dobIso) == null || it.identityNumber.isBlank()
+        }
+        if (invalidPassenger) return "Complete all required passenger fields"
+        if (!phoneValid) return "Valid +993 contact phone required"
+        return null
+    }
 
     fun buildScheduledRfc3339(st: TaskBuilderUiState): String? {
         if (st.triggerChoice != TriggerChoice.SCHEDULED_AT) return null

@@ -49,7 +49,7 @@
     <string name="sniper_cancel">Отмена</string>
     <string name="sniper_back">Назад</string>
     <string name="sniper_next">Далее</string>
-    <string name="sniper_launch">Запустить снайпер</string>
+    <string name="sniper_launch">Создать задачу</string>
     <string name="sniper_logs_title">Журнал задачи #%1$d</string>
     <string name="sniper_otp_needed">Нужен SMS-код 3DS (Задача #%1$d)</string>
     <string name="sniper_send">Отправить</string>
@@ -101,9 +101,41 @@
     <string name="sniper_verify_session">Проверить сессию</string>
     <string name="sniper_no_logs">Ожидание первого события…</string>
     <string name="perm_onboarding_title">Фоновая работа и OTP</string>
-    <string name="perm_onboarding_desc">Для надёжной ловли в 00:00 и автозахвата 3DS-кодов разрешите фоновый режим и уведомления.</string>
+    <string name="perm_onboarding_desc">Для надёжной работы авто-бронирования в 00:00 и перехвата 3DS-кодов разрешите фоновый режим и уведомления.</string>
     <string name="perm_onboarding_open">Настройки разрешений</string>
     <string name="perm_onboarding_later">Позже</string>
     <string name="ticket_reminder_set">Напоминание за 2ч до отправления</string>
     <string name="ticket_reminder_btn">Напомнить 2ч</string>
+    <string name="task_list_title">Задачи</string>
+    <string name="task_builder_title">Новая задача автопокупки</string>
+    <string name="task_step_confirm">Запуск и оплата</string>
+    <string name="task_advanced_toggle">Расширенные настройки</string>
+    <string name="task_recent_routes">Недавние маршруты</string>
+    <string name="task_backup_dates">Запасные даты (необяз.)</string>
+    <string name="task_return_date">Обратная дата (необяз.)</string>
+    <string name="task_one_way">В одну сторону</string>
+    <string name="task_scheduled_time">По расписанию</string>
+    <string name="task_midnight_window">Окно запуска</string>
+    <string name="task_window_min_fmt">%1$d мин</string>
+    <string name="task_seat_map">Схема вагона</string>
+    <string name="task_allowed_wagons">Номера вагонов (напр. 3, 4)</string>
+    <string name="task_prefer_middle">Предпочитать средние купе</string>
+    <string name="task_dep_min">Отпр &gt;= ЧЧ:ММ</string>
+    <string name="task_dep_max">Отпр &lt;= ЧЧ:ММ</string>
+    <string name="task_max_budget">Макс. бюджет (TMT)</string>
+    <string name="task_contact_email">Эл. почта (необяз.)</string>
+    <string name="task_sync_pax">Загрузить из РЖД</string>
+    <string name="task_save_group">Сохр. группу</string>
+    <string name="task_save_group_title">Сохранить группу</string>
+    <string name="task_group_name_hint">Название (напр. Семья)</string>
+    <string name="task_saved_pax_label">Сохранённые пассажиры</string>
+    <string name="task_label_from">Откуда</string>
+    <string name="task_label_to">Куда</string>
+    <string name="auth_rail_subtitle">Введите 8-значный номер для получения SMS-кода</string>
+    <string name="auth_air_subtitle">Войдите по телефону и паролю Turkmen Airlines</string>
+    <string name="auth_otp_sent_to">SMS-код отправлен на +993 %1$s</string>
+    <string name="auth_change_phone">Изменить</string>
+    <string name="auth_resend_otp">Повторить SMS</string>
+    <string name="vault_alert_sound">Звук уведомления задачи</string>
+    <string name="vault_test_siren">Тест звука</string>
 </resources>

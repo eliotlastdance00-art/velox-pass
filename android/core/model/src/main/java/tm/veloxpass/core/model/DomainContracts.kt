@@ -1,5 +1,10 @@
 package tm.veloxpass.core.model
 
+object AppFeatures {
+    /** Temporarily disabled until public release; set to `true` to restore device activation gate. */
+    const val LICENSE_GATE_ENABLED: Boolean = false
+}
+
 data class StationItem(
     val id: Long,
     val titleTm: String,

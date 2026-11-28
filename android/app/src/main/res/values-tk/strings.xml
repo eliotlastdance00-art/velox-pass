@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">VeloxPass</string>
     <string name="nav_schedule">Gatnaw</string>
-    <string name="nav_sniper">Snaýper</string>
+    <string name="nav_sniper">Tabşyryklar</string>
     <string name="nav_tickets">Biletler</string>
     <string name="nav_vault">Seýf</string>
     <string name="mode_rail">Otly</string>
@@ -12,14 +12,14 @@
     <string name="label_origin">Nireden</string>
     <string name="label_destination">Nirä</string>
     <string name="btn_search">Gözle</string>
-    <string name="btn_snipe">Awto-Tut</string>
+    <string name="btn_snipe">+ Tabşyryk döret</string>
     <string name="pick_location">Bekedi / Howa menzilini saýlaň</string>
     <string name="search_placeholder">Şäher, beket ýa-da IATA ýazyň...</string>
     <string name="btn_close">Ýap</string>
     <string name="empty_schedule">Gatnawlary we boş ýerleri görmek üçin gözleg ediň</string>
     <string name="seats_left">ýer bar</string>
-    <string name="btn_new_task">Täze Snaýper Meselesi</string>
-    <string name="empty_tasks">Entek snaýper meselesi ýok</string>
+    <string name="btn_new_task">Täze tabşyryk</string>
+    <string name="empty_tasks">Entek tabşyryk ýok</string>
     <string name="empty_tickets">Bilet tapylmady</string>
     <string name="btn_refresh">Täzele</string>
     <string name="vault_accounts">Hasaplar</string>

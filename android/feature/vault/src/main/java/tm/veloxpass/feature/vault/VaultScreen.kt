@@ -48,6 +48,7 @@ import tm.veloxpass.core.designsystem.ErrorBanner
 import tm.veloxpass.core.designsystem.LocalGhostCloak
 import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.designsystem.SecureScreenEffect
+import tm.veloxpass.core.model.AppFeatures
 import tm.veloxpass.core.model.SavedCardProfile
 import tm.veloxpass.core.model.VaultBankKind
 import tm.veloxpass.core.security.BiometricHelper
@@ -117,24 +118,26 @@ fun VaultScreen(
         when (state.section) {
             VaultSection.ACCOUNTS -> {
                 item { authAccountSlot() }
-                item {
-                    CyberCard {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(stringResource(R.string.vault_license), color = CyberPalette.TextPrimary, fontWeight = FontWeight.Bold)
-                            CyberStatusChip(license.status.name, CyberPalette.Cyan)
-                        }
-                        Text(
-                            text = if (cloak) "ID: ••••••••••" else "ID: ${license.deviceId}",
-                            color = CyberPalette.TextSecondary,
-                            fontFamily = FontFamily.Monospace,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        OutlinedButton(onClick = viewModel::refreshLicense, modifier = Modifier.fillMaxWidth()) {
-                            Text(stringResource(R.string.vault_refresh_license), color = CyberPalette.Cyan)
+                if (AppFeatures.LICENSE_GATE_ENABLED) {
+                    item {
+                        CyberCard {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(stringResource(R.string.vault_license), color = CyberPalette.TextPrimary, fontWeight = FontWeight.Bold)
+                                CyberStatusChip(license.status.name, CyberPalette.Cyan)
+                            }
+                            Text(
+                                text = if (cloak) "ID: ••••••••••" else "ID: ${license.deviceId}",
+                                color = CyberPalette.TextSecondary,
+                                fontFamily = FontFamily.Monospace,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            OutlinedButton(onClick = viewModel::refreshLicense, modifier = Modifier.fillMaxWidth()) {
+                                Text(stringResource(R.string.vault_refresh_license), color = CyberPalette.Cyan)
+                            }
                         }
                     }
                 }

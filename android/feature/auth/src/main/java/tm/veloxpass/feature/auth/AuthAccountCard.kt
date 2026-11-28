@@ -11,19 +11,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,8 +30,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -95,59 +89,6 @@ fun AuthAccountCard(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(accent.copy(alpha = 0.14f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = if (state.mode == TransportVertical.RAIL) CyberIcons.Rail else CyberIcons.Air,
-                                contentDescription = null,
-                                tint = accent,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                        Column {
-                            Text(
-                                text = if (state.mode == TransportVertical.RAIL) "Türkmendemirýollary" else "Türkmenistan Airlines",
-                                color = CyberPalette.TextPrimary,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            val activePhone = if (state.mode == TransportVertical.RAIL) state.railPhone else state.airPhone
-                            if (activePhone.isNotBlank()) {
-                                val clean = activePhone.filter(Char::isDigit).takeLast(8)
-                                val masked = when {
-                                    cloak -> "+993 •• •• •• ••"
-                                    clean.length == 8 -> "+993 ${clean.take(2)} •••• ${clean.takeLast(2)}"
-                                    else -> activePhone
-                                }
-                                Text(
-                                    text = masked,
-                                    color = CyberPalette.TextSecondary,
-                                    fontFamily = FontFamily.Monospace,
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                            }
-                        }
-                    }
-                    CyberStatusChip(
-                        label = if (isCurrentAlive) strings.sessionActive else strings.sessionOffline,
-                        color = if (isCurrentAlive) CyberPalette.Emerald else CyberPalette.Coral,
-                    )
-                }
-
                 TransportModeSwitcher(
                     selected = state.mode,
                     railLabel = strings.railLabel,
@@ -155,23 +96,17 @@ fun AuthAccountCard(
                     onSelect = viewModel::selectMode,
                 )
 
-                if (state.busy) {
-                    LinearProgressIndicator(
-                        modifier = Modifier.fillMaxWidth(),
-                        color = CyberPalette.Cyan,
-                    )
-                }
+                AuthCardHeader(
+                    mode = state.mode,
+                    isAlive = isCurrentAlive,
+                    phone = if (state.mode == TransportVertical.RAIL) state.railPhone else state.airPhone,
+                    cloak = cloak,
+                    strings = strings,
+                )
 
                 state.errorMessage?.let { raw ->
                     val info = classifyUiMessage(ctx, raw)
                     ErrorBanner("${info.title} · ${info.description}")
-                }
-                state.statusMessage?.let {
-                    Text(
-                        text = it,
-                        color = CyberPalette.Emerald,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
                 }
 
                 if (isCurrentAlive) {
@@ -186,8 +121,12 @@ fun AuthAccountCard(
                             modifier = Modifier.weight(1f),
                         ) {
                             if (state.busy) {
-                                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = CyberPalette.Cyan)
-                                Spacer(Modifier.size(6.dp))
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(14.dp),
+                                    strokeWidth = 2.dp,
+                                    color = CyberPalette.Cyan,
+                                )
+                                Spacer(Modifier.width(6.dp))
                             }
                             Text(stringResource(R.string.sniper_verify_session), color = CyberPalette.Cyan)
                         }
@@ -198,6 +137,9 @@ fun AuthAccountCard(
                         ) {
                             Text(strings.signOut, color = CyberPalette.Coral)
                         }
+                    }
+                    state.statusMessage?.let {
+                        Text(it, color = CyberPalette.Emerald, style = MaterialTheme.typography.bodySmall)
                     }
                 } else if (state.mode == TransportVertical.RAIL) {
                     RailAuthFields(state, strings, viewModel)
@@ -210,81 +152,73 @@ fun AuthAccountCard(
 }
 
 @Composable
-private fun RailAuthFields(
-    state: AuthUiState,
+private fun AuthCardHeader(
+    mode: TransportVertical,
+    isAlive: Boolean,
+    phone: String,
+    cloak: Boolean,
     strings: AuthStrings,
-    vm: AuthViewModel,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(
-            value = state.railPhone,
-            onValueChange = vm::updateRailPhone,
-            label = { Text(strings.phoneHint) },
-            prefix = { Text("+993 ") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        if (state.railOtpSent) {
-            OutlinedTextField(
-                value = state.railOtp,
-                onValueChange = vm::updateRailOtp,
-                label = { Text(strings.otpHint) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        Button(
-            onClick = if (state.railOtpSent) vm::verifyRailOtp else vm::requestRailOtp,
-            enabled = !state.busy,
-            colors = ButtonDefaults.buttonColors(containerColor = CyberPalette.Cyan),
-            modifier = Modifier.fillMaxWidth(),
+    val accent = if (isAlive) CyberPalette.Emerald else CyberPalette.Cyan
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(
-                text = if (state.railOtpSent) strings.verifyOtp else strings.requestOtp,
-                color = CyberPalette.Obsidian,
-                fontWeight = FontWeight.Bold,
-            )
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(accent.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = if (isAlive) CyberIcons.VaultMask else if (mode == TransportVertical.RAIL) CyberIcons.Rail else CyberIcons.Air,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (mode == TransportVertical.RAIL) "Türkmendemirýollary" else "Türkmenistan Airlines",
+                    color = CyberPalette.TextPrimary,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                if (isAlive && phone.isNotBlank()) {
+                    val clean = phone.filter(Char::isDigit).takeLast(8)
+                    val masked = when {
+                        cloak -> "+993 •• •• •• ••"
+                        clean.length == 8 -> "+993 ${clean.take(2)} •••• ${clean.takeLast(2)}"
+                        else -> phone
+                    }
+                    Text(
+                        text = masked,
+                        color = CyberPalette.TextSecondary,
+                        fontFamily = FontFamily.Monospace,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                } else if (!isAlive) {
+                    Text(
+                        text = stringResource(
+                            if (mode == TransportVertical.RAIL) R.string.auth_rail_subtitle else R.string.auth_air_subtitle,
+                        ),
+                        color = CyberPalette.TextSecondary,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
         }
-    }
-}
-
-@Composable
-private fun AirAuthFields(
-    state: AuthUiState,
-    strings: AuthStrings,
-    vm: AuthViewModel,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(
-            value = state.airPhone,
-            onValueChange = vm::updateAirPhone,
-            label = { Text(strings.phoneHint) },
-            prefix = { Text("+993 ") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
+        Spacer(Modifier.width(8.dp))
+        CyberStatusChip(
+            label = if (isAlive) strings.sessionActive else strings.sessionOffline,
+            color = if (isAlive) CyberPalette.Emerald else CyberPalette.Coral,
         )
-        OutlinedTextField(
-            value = state.airPassword,
-            onValueChange = vm::updateAirPassword,
-            label = { Text(strings.passwordHint) },
-            visualTransformation = PasswordVisualTransformation(),
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Button(
-            onClick = vm::loginAir,
-            enabled = !state.busy,
-            colors = ButtonDefaults.buttonColors(containerColor = CyberPalette.SkyAccent),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                text = strings.signIn,
-                color = CyberPalette.Obsidian,
-                fontWeight = FontWeight.Bold,
-            )
-        }
     }
 }

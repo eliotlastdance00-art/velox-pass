@@ -14,6 +14,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import tm.veloxpass.core.data.VeloxRepository
 import tm.veloxpass.core.designsystem.HudTelemetry
+import tm.veloxpass.core.model.AppFeatures
 import tm.veloxpass.core.model.AppLanguage
 import tm.veloxpass.core.model.BookingHoldDomain
 import tm.veloxpass.core.model.CaptchaPromptRequest
@@ -90,9 +91,9 @@ class MainViewModel @Inject constructor(
             while (isActive) {
                 val cooldown = repo.rateLimitCooldownSec().toInt()
                 val nowMs = repo.estimatedServerNowMs()
-                val tasks = if (repo.startupError.value == null &&
+                val licenseReady = !AppFeatures.LICENSE_GATE_ENABLED ||
                     repo.licenseState.value.status == LicenseStatusKind.ACTIVE
-                ) {
+                val tasks = if (repo.startupError.value == null && licenseReady) {
                     repo.listTasks().getOrDefault(emptyList())
                 } else {
                     emptyList()
@@ -121,6 +122,11 @@ class MainViewModel @Inject constructor(
             val initRes = repo.initEngineAsync()
             if (initRes.isFailure) {
                 _licenseChecking.value = false
+                return@launch
+            }
+            if (!AppFeatures.LICENSE_GATE_ENABLED) {
+                _licenseChecking.value = false
+                repo.refreshAllSessions()
                 return@launch
             }
             val remoteRes = repo.refreshLicenseRemote()

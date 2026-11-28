@@ -12,6 +12,9 @@ use velox_security::{
 use crate::dto_common::{FfiLicenseRequest, FfiLicenseState, FfiLicenseStatus};
 use crate::error::FfiError;
 
+/// Temporarily disabled during internal testing; flip to `true` before public release.
+pub const LICENSE_ENFORCEMENT_ENABLED: bool = false;
+
 pub struct LicenseGuard {
     storage: Arc<SqliteTaskRepository>,
     rail_pool: Arc<HttpSessionPool>,
@@ -162,6 +165,9 @@ impl LicenseGuard {
     }
 
     pub fn ensure_licensed(&self) -> Result<(), FfiError> {
+        if !LICENSE_ENFORCEMENT_ENABLED {
+            return Ok(());
+        }
         let has_identity = self.identity.lock().is_some();
         #[cfg(test)]
         if !has_identity {

@@ -18,11 +18,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import tm.veloxpass.core.designsystem.CyberCard
 import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.CyberStatusChip
+import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.model.AlarmSoundPreset
 import tm.veloxpass.core.security.PermissionStatusHelper
 import tm.veloxpass.core.security.ReadinessStatus
@@ -63,9 +65,9 @@ internal fun VaultReadinessAndAlarmCards(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Sniper Alert Sound", color = CyberPalette.TextPrimary, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.vault_alert_sound), color = CyberPalette.TextPrimary, fontWeight = FontWeight.Bold)
             OutlinedButton(onClick = vm::testAlarm) {
-                Text("Test Siren", color = CyberPalette.Emerald)
+                Text(stringResource(R.string.vault_test_siren), color = CyberPalette.Emerald)
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">VeloxPass</string>
     <string name="nav_schedule">Schedule</string>
-    <string name="nav_sniper">Sniper</string>
+    <string name="nav_sniper">Tasks</string>
     <string name="nav_tickets">Tickets</string>
     <string name="nav_vault">Vault</string>
     <string name="mode_rail">Rail</string>
@@ -12,14 +12,14 @@
     <string name="label_origin">Origin</string>
     <string name="label_destination">Destination</string>
     <string name="btn_search">Search</string>
-    <string name="btn_snipe">Auto-Snipe</string>
+    <string name="btn_snipe">Auto-Book</string>
     <string name="pick_location">Select Station / Airport</string>
     <string name="search_placeholder">Type city, station, or IATA...</string>
     <string name="btn_close">Close</string>
     <string name="empty_schedule">Run a search to view live departures and seats</string>
     <string name="seats_left">seats left</string>
-    <string name="btn_new_task">New Sniper Task</string>
-    <string name="empty_tasks">No sniper tasks yet</string>
+    <string name="btn_new_task">New Task</string>
+    <string name="empty_tasks">No tasks yet</string>
     <string name="empty_tickets">No active tickets</string>
     <string name="btn_refresh">Refresh</string>
     <string name="vault_accounts">Accounts</string>

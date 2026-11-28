@@ -49,7 +49,7 @@
     <string name="sniper_cancel">Cancel</string>
     <string name="sniper_back">Back</string>
     <string name="sniper_next">Next</string>
-    <string name="sniper_launch">Launch Sniper</string>
+    <string name="sniper_launch">Create Task</string>
     <string name="sniper_logs_title">Task #%1$d Logs</string>
     <string name="sniper_otp_needed">Bank 3DS SMS Code Needed (Task #%1$d)</string>
     <string name="sniper_send">Send</string>
@@ -101,9 +101,41 @@
     <string name="sniper_verify_session">Verify Session</string>
     <string name="sniper_no_logs">Waiting for first engine event…</string>
     <string name="perm_onboarding_title">Background &amp; OTP Setup</string>
-    <string name="perm_onboarding_desc">For reliable 00:00 ticket sniping and instant 3DS bank OTP capture, allow background execution and notifications.</string>
+    <string name="perm_onboarding_desc">For reliable 00:00 auto-booking tasks and instant 3DS bank OTP capture, allow background execution and notifications.</string>
     <string name="perm_onboarding_open">Open Permissions</string>
     <string name="perm_onboarding_later">Later</string>
     <string name="ticket_reminder_set">Reminder set 2h before departure</string>
     <string name="ticket_reminder_btn">Remind 2h</string>
+    <string name="task_list_title">Tasks</string>
+    <string name="task_builder_title">New Auto-Booking Task</string>
+    <string name="task_step_confirm">Trigger &amp; Pay</string>
+    <string name="task_advanced_toggle">Advanced Settings</string>
+    <string name="task_recent_routes">Recent Routes</string>
+    <string name="task_backup_dates">Backup Dates (optional)</string>
+    <string name="task_return_date">Return Date (optional)</string>
+    <string name="task_one_way">One-way</string>
+    <string name="task_scheduled_time">Scheduled</string>
+    <string name="task_midnight_window">Midnight Window</string>
+    <string name="task_window_min_fmt">%1$d min</string>
+    <string name="task_seat_map">Seat Map</string>
+    <string name="task_allowed_wagons">Specific Wagon #s (e.g. 3, 4)</string>
+    <string name="task_prefer_middle">Prefer middle compartments</string>
+    <string name="task_dep_min">Dep &gt;= HH:MM</string>
+    <string name="task_dep_max">Dep &lt;= HH:MM</string>
+    <string name="task_max_budget">Max Budget (TMT)</string>
+    <string name="task_contact_email">Contact Email (optional)</string>
+    <string name="task_sync_pax">Sync Railway Pax</string>
+    <string name="task_save_group">Save Group</string>
+    <string name="task_save_group_title">Save Passenger Group</string>
+    <string name="task_group_name_hint">Group Name (e.g. Family)</string>
+    <string name="task_saved_pax_label">Saved Passengers</string>
+    <string name="task_label_from">From</string>
+    <string name="task_label_to">To</string>
+    <string name="auth_rail_subtitle">Enter your 8-digit phone number to receive an SMS code</string>
+    <string name="auth_air_subtitle">Sign in with your Turkmen Airlines phone &amp; password</string>
+    <string name="auth_otp_sent_to">SMS code sent to +993 %1$s</string>
+    <string name="auth_change_phone">Change</string>
+    <string name="auth_resend_otp">Resend OTP</string>
+    <string name="vault_alert_sound">Task Alert Sound</string>
+    <string name="vault_test_siren">Test Alert</string>
 </resources>

@@ -1,10 +1,10 @@
 package tm.veloxpass.feature.sniper
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
-import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,6 +22,7 @@ import tm.veloxpass.core.model.PassengerDraft
 import tm.veloxpass.core.model.PassengerGroupRecord
 import tm.veloxpass.core.model.PassengerRules
 import tm.veloxpass.core.model.PaymentPolicyKind
+import tm.veloxpass.core.model.RecentRouteRecord
 import tm.veloxpass.core.model.SchedulePrefill
 import tm.veloxpass.core.model.StationItem
 import tm.veloxpass.core.model.TransportVertical
@@ -51,31 +52,18 @@ class TaskBuilderViewModel @Inject constructor(
 
     fun currentServerNowMs(): Long = repo.estimatedServerNowMs()
 
-    private fun defaultRailRoute(): List<String> {
-        val ash = stations.firstOrNull { it.id == 17L }
-            ?: stations.firstOrNull { it.titleEn.contains("Ashgabat", ignoreCase = true) }
-        val tmb = stations.firstOrNull { it.id == 4L }
-            ?: stations.firstOrNull { it.titleEn.contains("Turkmenbashy", ignoreCase = true) }
-        val lang = repo.language.value
-        return listOf(
-            ash?.id?.toString() ?: "17",
-            ash?.localizedTitle(lang) ?: "Aşgabat",
-            tmb?.id?.toString() ?: "4",
-            tmb?.localizedTitle(lang) ?: "Türkmenbaşy",
-        )
-    }
-
     private fun initialState(): TaskBuilderUiState {
         val cards = vault.getCards()
         val savedP = vault.getSavedPassengers()
         val groups = vault.getPassengerGroups()
         val phone = vault.getRailPhone().ifBlank { vault.getAirPhone() }
-        val rail = defaultRailRoute()
+        val rail = TaskBuilderHelper.defaultRailRoute(stations, repo.language.value)
         return TaskBuilderUiState(
             originId = rail[0],
             originLabel = rail[1],
             destinationId = rail[2],
             destinationLabel = rail[3],
+            recentRoutes = vault.getRecentRoutes(),
             savedPassengers = savedP,
             passengerGroups = groups,
             passengers = if (savedP.isNotEmpty()) listOf(savedP.first()) else listOf(PassengerDraft(id = UUID.randomUUID().toString())),
@@ -105,38 +93,68 @@ class TaskBuilderViewModel @Inject constructor(
     fun todayAshgabat(): LocalDate = LocalDate.now(TaskBuilderHelper.ASHGABAT_ZONE)
     fun loadWagonLayout(code: String): WagonLayoutDomain? = repo.getWagonLayoutByCode(code)
     fun setShowWagonMap(show: Boolean) = _uiState.update { it.copy(showWagonMap = show) }
-    fun setStep(step: Int) = _uiState.update { it.copy(step = step.coerceIn(0, 3), errorMessage = null) }
+    fun toggleShowAdvanced() = _uiState.update { it.copy(showAdvanced = !it.showAdvanced) }
+
+    fun setStep(step: Int) {
+        val target = step.coerceIn(0, 2)
+        val cur = _uiState.value.step
+        if (target <= cur) {
+            _uiState.update { it.copy(step = target, errorMessage = null) }
+            return
+        }
+        if (cur == 0 && !validateStep0()) return
+        if (target == 2 && !validateStep1()) return
+        _uiState.update { it.copy(step = target, errorMessage = null) }
+    }
+
+    private fun validateStep0(): Boolean {
+        val err = TaskBuilderHelper.validateRouteStep(_uiState.value) ?: return true
+        _uiState.update { it.copy(errorMessage = err) }
+        return false
+    }
+
+    private fun validateStep1(): Boolean {
+        val st = _uiState.value
+        val err = TaskBuilderHelper.validatePassengersStep(
+            st,
+            repo.normalizePhoneNumber(st.contactPhone).isSuccess,
+        ) ?: return true
+        _uiState.update { it.copy(errorMessage = err) }
+        return false
+    }
 
     fun selectMode(mode: TransportVertical) {
         if (_uiState.value.mode == mode) return
         val lang = repo.language.value
-        if (mode == TransportVertical.AIR) {
-            val asb = airports.firstOrNull { it.code == "ASB" } ?: airports.firstOrNull()
-            val krw = airports.firstOrNull { it.code == "KRW" } ?: airports.lastOrNull()
-            _uiState.update {
-                it.copy(
-                    mode = mode,
-                    originId = asb?.code ?: "ASB",
-                    originLabel = asb?.localizedLabel(lang) ?: "Aşgabat (ASB)",
-                    destinationId = krw?.code ?: "KRW",
-                    destinationLabel = krw?.localizedLabel(lang) ?: "Türkmenbaşy (KRW)",
-                    contactPhone = vault.getAirPhone().ifBlank { it.contactPhone },
-                    errorMessage = null,
-                )
-            }
+        val route = if (mode == TransportVertical.AIR) {
+            TaskBuilderHelper.defaultAirRoute(airports, lang)
         } else {
-            val rail = defaultRailRoute()
-            _uiState.update {
-                it.copy(
-                    mode = mode,
-                    originId = rail[0],
-                    originLabel = rail[1],
-                    destinationId = rail[2],
-                    destinationLabel = rail[3],
-                    contactPhone = vault.getRailPhone().ifBlank { it.contactPhone },
-                    errorMessage = null,
-                )
-            }
+            TaskBuilderHelper.defaultRailRoute(stations, lang)
+        }
+        val phone = if (mode == TransportVertical.AIR) vault.getAirPhone() else vault.getRailPhone()
+        _uiState.update {
+            it.copy(
+                mode = mode,
+                originId = route[0],
+                originLabel = route[1],
+                destinationId = route[2],
+                destinationLabel = route[3],
+                contactPhone = phone.ifBlank { it.contactPhone },
+                errorMessage = null,
+            )
+        }
+    }
+
+    fun applyRecentRoute(route: RecentRouteRecord) {
+        _uiState.update {
+            it.copy(
+                mode = route.mode,
+                originId = route.originId,
+                originLabel = route.originLabel,
+                destinationId = route.destinationId,
+                destinationLabel = route.destinationLabel,
+                errorMessage = null,
+            )
         }
     }
 
@@ -292,6 +310,11 @@ class TaskBuilderViewModel @Inject constructor(
     fun updateTimeMin(v: String) = _uiState.update { it.copy(departureTimeMin = v) }
     fun updateTimeMax(v: String) = _uiState.update { it.copy(departureTimeMax = v) }
     fun updateMaxBudgetTmt(v: String) = _uiState.update { it.copy(maxTotalTmtText = v.filter(Char::isDigit)) }
+    fun updatePollIntervalSec(raw: String) {
+        val sec = raw.filter(Char::isDigit).toLongOrNull()?.coerceIn(3L, 300L) ?: 10L
+        _uiState.update { it.copy(pollIntervalSec = sec) }
+    }
+    fun setMidnightWindowSec(sec: Long) = _uiState.update { it.copy(midnightWindowSec = sec) }
 
     fun toggleAirCabin(cabin: AirCabinDomain) {
         _uiState.update { st ->
@@ -311,7 +334,7 @@ class TaskBuilderViewModel @Inject constructor(
     fun setBank(b: VaultBankKind) = _uiState.update { it.copy(bank = b) }
     fun setCardId(id: String) = _uiState.update { it.copy(selectedCardId = id) }
     fun setDryRun(v: Boolean) = _uiState.update { it.copy(dryRun = v) }
-    fun setContactPhone(v: String) = _uiState.update { it.copy(contactPhone = v) }
+    fun setContactPhone(v: String) = _uiState.update { it.copy(contactPhone = v, errorMessage = null) }
     fun setContactEmail(v: String) = _uiState.update { it.copy(contactEmail = v) }
 
     fun midnightReleasePreview(): String? {
@@ -323,26 +346,18 @@ class TaskBuilderViewModel @Inject constructor(
     }
 
     fun submitTask(onCreated: () -> Unit) {
+        if (!validateStep0()) {
+            _uiState.update { it.copy(step = 0) }
+            return
+        }
+        if (!validateStep1()) {
+            _uiState.update { it.copy(step = 1) }
+            return
+        }
         val st = _uiState.value
-        if (st.originId == st.destinationId) {
-            _uiState.update { it.copy(step = 0, errorMessage = "Origin and destination must differ") }
-            return
-        }
-        if (PassengerRules.parseIsoDate(st.travelDateIso) == null) {
-            _uiState.update { it.copy(step = 0, errorMessage = "Valid YYYY-MM-DD travel date required") }
-            return
-        }
         val scheduledRfc = TaskBuilderHelper.buildScheduledRfc3339(st)
         if (st.triggerChoice == TriggerChoice.SCHEDULED_AT && scheduledRfc == null) {
             _uiState.update { it.copy(errorMessage = "Valid YYYY-MM-DD and HH:MM schedule required") }
-            return
-        }
-        val invalidPassenger = st.passengers.any {
-            it.name.isBlank() || it.surname.isBlank() ||
-                PassengerRules.parseIsoDate(it.dobIso) == null || it.identityNumber.isBlank()
-        }
-        if (invalidPassenger) {
-            _uiState.update { it.copy(step = 1, errorMessage = "Complete all required passenger fields") }
             return
         }
         if (st.paymentChoice == PaymentPolicyKind.AUTO_PAY && st.selectedCardId.isBlank()) {
@@ -350,10 +365,11 @@ class TaskBuilderViewModel @Inject constructor(
             return
         }
         val phone = repo.normalizePhoneNumber(st.contactPhone).getOrElse {
-            _uiState.update { s -> s.copy(errorMessage = "Valid +993 contact phone required") }
+            _uiState.update { s -> s.copy(step = 1, errorMessage = "Valid +993 contact phone required") }
             return
         }
         vault.setContactEmail(st.contactEmail)
+        vault.pushRecentRoute(RecentRouteRecord(st.mode, st.originId, st.originLabel, st.destinationId, st.destinationLabel))
 
         val request = TaskBuilderHelper.buildRequest(st, phone, scheduledRfc)
         viewModelScope.launch {

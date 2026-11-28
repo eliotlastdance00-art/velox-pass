@@ -1,17 +1,22 @@
 package tm.veloxpass.feature.sniper
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,7 +32,6 @@ import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.ErrorBanner
 import tm.veloxpass.core.designsystem.LocationPickerDialog
 import tm.veloxpass.core.designsystem.R
-import tm.veloxpass.core.designsystem.StepProgressHeader
 import tm.veloxpass.core.model.SchedulePrefill
 
 @Composable
@@ -74,34 +78,65 @@ fun TaskBuilderScreen(
         )
     }
 
+    val stepTitles = listOf(
+        stringResource(R.string.sniper_step_route),
+        stringResource(R.string.sniper_step_passengers),
+        stringResource(R.string.task_step_confirm),
+    )
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
+            .imePadding()
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        StepProgressHeader(
-            currentStep = state.step,
-            stepLabels = listOf(
-                stringResource(R.string.sniper_step_route),
-                stringResource(R.string.sniper_step_passengers),
-                stringResource(R.string.sniper_step_criteria),
-                stringResource(R.string.sniper_step_trigger),
-            ),
+        Text(
+            text = stringResource(R.string.task_builder_title),
+            color = CyberPalette.TextPrimary,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
         )
+
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                stepTitles.forEachIndexed { idx, label ->
+                    FilterChip(
+                        selected = state.step == idx,
+                        onClick = { viewModel.setStep(idx) },
+                        label = { Text("${idx + 1}. $label", maxLines = 1) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = CyberPalette.Cyan.copy(alpha = 0.18f),
+                            selectedLabelColor = CyberPalette.Cyan,
+                        ),
+                    )
+                }
+            }
+            LinearProgressIndicator(
+                progress = { (state.step + 1) / 3f },
+                modifier = Modifier.fillMaxWidth(),
+                color = CyberPalette.Cyan,
+                trackColor = CyberPalette.CardSurface,
+            )
+        }
 
         if (state.saving) {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = CyberPalette.Cyan)
         }
-        state.errorMessage?.let { ErrorBanner(it) }
 
         when (state.step) {
             0 -> StepRouteContent(state, viewModel, language, railLabel, airLabel)
             1 -> StepPassengersContent(state, viewModel)
-            2 -> StepCriteriaContent(state, viewModel)
             else -> StepTriggerPaymentContent(state, viewModel, language)
         }
+
+        state.errorMessage?.let { ErrorBanner(it) }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -111,6 +146,7 @@ fun TaskBuilderScreen(
                 onClick = {
                     if (state.step == 0) onCancel() else viewModel.setStep(state.step - 1)
                 },
+                enabled = !state.saving,
                 modifier = Modifier.weight(1f),
             ) {
                 Text(
@@ -120,16 +156,18 @@ fun TaskBuilderScreen(
             }
             Button(
                 onClick = {
-                    if (state.step < 3) viewModel.setStep(state.step + 1)
+                    if (state.step < 2) viewModel.setStep(state.step + 1)
                     else viewModel.submitTask(onDone)
                 },
                 enabled = !state.saving,
-                colors = ButtonDefaults.buttonColors(containerColor = CyberPalette.Cyan),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = CyberPalette.Cyan,
+                    contentColor = CyberPalette.Obsidian,
+                ),
                 modifier = Modifier.weight(1f),
             ) {
                 Text(
-                    text = stringResource(if (state.step < 3) R.string.sniper_next else R.string.sniper_launch),
-                    color = CyberPalette.Obsidian,
+                    text = stringResource(if (state.step < 2) R.string.sniper_next else R.string.sniper_launch),
                     fontWeight = FontWeight.Bold,
                 )
             }
