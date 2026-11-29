@@ -262,9 +262,8 @@ mod tests {
         let p1: Arc<dyn TransportProvider> = rail_provider.clone();
         let h1: Arc<dyn CheckoutHostBridge> = rail_host.clone();
         let c1 = Arc::clone(&coord);
-        let t1 = tokio::spawn(async move {
-            c1.ensure_authenticated(10, Locale::Tk, &p1, &h1).await
-        });
+        let t1 =
+            tokio::spawn(async move { c1.ensure_authenticated(10, Locale::Tk, &p1, &h1).await });
 
         rail_host.started.notified().await;
 
