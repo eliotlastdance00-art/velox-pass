@@ -392,8 +392,6 @@ internal fun VaultReadinessAndAlarmCards(
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         softWrap = false,
-                    )
-                }
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
