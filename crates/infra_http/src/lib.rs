@@ -155,7 +155,8 @@ impl RateGovernor {
     }
 
     pub async fn record_rate_limited(&self, retry_after_header_sec: Option<u64>) -> u64 {
-        self.record_rate_limited_for(RequestPriority::Normal, retry_after_header_sec).await
+        self.record_rate_limited_for(RequestPriority::Normal, retry_after_header_sec)
+            .await
     }
 
     pub async fn record_rate_limited_for(
@@ -402,7 +403,9 @@ mod tests {
     async fn governor_enforces_cooldown_and_resets_on_success() {
         let gov = RateGovernor::new();
         gov.acquire(RequestPriority::High).await.unwrap();
-        let wait_s = gov.record_rate_limited_for(RequestPriority::High, Some(35)).await;
+        let wait_s = gov
+            .record_rate_limited_for(RequestPriority::High, Some(35))
+            .await;
         assert!(wait_s >= 35);
         let err = gov.acquire(RequestPriority::High).await.unwrap_err();
         assert!(matches!(err, DomainError::RateLimited { .. }));
@@ -426,7 +429,9 @@ mod tests {
     #[tokio::test]
     async fn normal_429_cooldown_does_not_block_high_priority_checkout() {
         let gov = RateGovernor::new();
-        let wait_s = gov.record_rate_limited_for(RequestPriority::Normal, Some(40)).await;
+        let wait_s = gov
+            .record_rate_limited_for(RequestPriority::Normal, Some(40))
+            .await;
         assert!(wait_s >= 40);
         assert!(gov.cooldown_remaining_sec_for(RequestPriority::Normal) > 0);
         assert_eq!(gov.cooldown_remaining_sec_for(RequestPriority::High), 0);
@@ -442,7 +447,9 @@ mod tests {
     #[tokio::test]
     async fn high_429_cooldown_protects_high_lane_without_blocking_normal_lane() {
         let gov = RateGovernor::new();
-        let wait_s = gov.record_rate_limited_for(RequestPriority::High, Some(40)).await;
+        let wait_s = gov
+            .record_rate_limited_for(RequestPriority::High, Some(40))
+            .await;
         assert!(wait_s >= 40);
         assert!(gov.cooldown_remaining_sec_for(RequestPriority::High) > 0);
         assert_eq!(gov.cooldown_remaining_sec_for(RequestPriority::Normal), 0);
@@ -457,7 +464,8 @@ mod tests {
     #[tokio::test]
     async fn high_success_does_not_clear_active_normal_cooldown() {
         let gov = RateGovernor::new();
-        gov.record_rate_limited_for(RequestPriority::Normal, Some(40)).await;
+        gov.record_rate_limited_for(RequestPriority::Normal, Some(40))
+            .await;
 
         gov.acquire(RequestPriority::High).await.unwrap();
         gov.record_success_for(RequestPriority::High).await;
@@ -499,7 +507,8 @@ mod tests {
         let high_task = tokio::spawn(async move { gov_bg.acquire(RequestPriority::High).await });
 
         tokio::time::sleep(Duration::from_millis(50)).await;
-        gov.record_rate_limited_for(RequestPriority::Normal, Some(45)).await;
+        gov.record_rate_limited_for(RequestPriority::Normal, Some(45))
+            .await;
 
         high_task.await.unwrap().unwrap();
     }

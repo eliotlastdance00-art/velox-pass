@@ -229,7 +229,10 @@ impl RailwayMobileClient {
             .map_err(|e| DomainError::Protocol(format!("Mobile API {path} read failed: {e}")))?;
 
         if status.as_u16() == 429 {
-            let wait_s = self.governor.record_rate_limited_for(priority, retry_hdr).await;
+            let wait_s = self
+                .governor
+                .record_rate_limited_for(priority, retry_hdr)
+                .await;
             return Err(DomainError::RateLimited {
                 retry_after_sec: Some(wait_s),
             });
@@ -263,7 +266,10 @@ impl RailwayMobileClient {
             if trimmed.starts_with('{') || trimmed.starts_with('[') {
                 return Err(DomainError::SessionExpired);
             }
-            let wait_s = self.governor.record_rate_limited_for(priority, retry_hdr).await;
+            let wait_s = self
+                .governor
+                .record_rate_limited_for(priority, retry_hdr)
+                .await;
             return Err(DomainError::RateLimited {
                 retry_after_sec: Some(wait_s),
             });
