@@ -18,8 +18,6 @@ use crate::models::BookingRecord;
 use crate::rsc_parser::{is_login_redirect, parse_search_trips};
 use crate::seat_allocator::allocate_seats_for_leg;
 
-const MAX_CHECKOUT_CACHE_ENTRIES: usize = 128;
-
 pub async fn search_hybrid_availability(
     ctx: &HybridTransport<'_>,
     query: &AvailabilityQuery,
@@ -123,9 +121,6 @@ pub async fn evaluate_hybrid_offer(
     }
 
     let mut cache = ctx.checkout_cache.lock().await;
-    if cache.len() >= MAX_CHECKOUT_CACHE_ENTRIES {
-        cache.clear();
-    }
     cache.insert(rail.checkout_path.clone(), checkout);
     Ok(Some(total_dirham))
 }

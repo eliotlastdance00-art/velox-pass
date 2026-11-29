@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
 use async_trait::async_trait;
@@ -23,8 +22,8 @@ use crate::hybrid_checkout::{
     search_hybrid_availability,
 };
 use crate::hybrid_helpers::{
-    create_hybrid_booking_hold, fetch_hybrid_checkout, should_fallback_to_web, HybridTransport,
-    RailTransportMode,
+    create_hybrid_booking_hold, fetch_hybrid_checkout, should_fallback_to_web, CheckoutCache,
+    HybridTransport, RailTransportMode,
 };
 use crate::live_availability::{
     check_mobile_live_availability, check_rail_live_availability, RailLiveTripAvailability,
@@ -44,7 +43,7 @@ pub struct RailwayProvider {
     mobile_client: RailwayMobileClient,
     transport_mode: RwLock<RailTransportMode>,
     availability_fetch_lock: AsyncMutex<()>,
-    checkout_cache: AsyncMutex<HashMap<String, CheckoutPageData>>,
+    checkout_cache: AsyncMutex<CheckoutCache>,
 }
 
 impl RailwayProvider {
@@ -67,7 +66,7 @@ impl RailwayProvider {
             mobile_client: RailwayMobileClient::new(mobile_base_url, pool),
             transport_mode: RwLock::new(RailTransportMode::Auto),
             availability_fetch_lock: AsyncMutex::new(()),
-            checkout_cache: AsyncMutex::new(HashMap::new()),
+            checkout_cache: AsyncMutex::new(CheckoutCache::default()),
         }
     }
 
