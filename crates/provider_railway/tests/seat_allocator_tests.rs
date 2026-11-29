@@ -453,7 +453,7 @@ fn strict_same_compartment_without_fallback_rejects_split_seats() {
 #[test]
 fn three_passenger_fallback_prefers_two_plus_one_adjacent_bays_over_three_separate_bays() {
     // Bay 0: 13 (1 seat)
-    // Bay 2: 21 (1 seat)
+    // Bay 1: 17 (1 seat)
     // Bay 3: 25, 27 (2 seats)
     // Bay 4: 29 (1 seat)
     // Optimal for 3 passengers: Bay 3 (25, 27) + Bay 4 (29) -> span 1, only 2 bays.
@@ -472,7 +472,7 @@ fn three_passenger_fallback_prefers_two_plus_one_adjacent_bays_over_three_separa
             },
             Seat {
                 id: 2,
-                label: "21".into(),
+                label: "17".into(),
                 level: "1".into(),
                 available: true,
             },
