@@ -12,6 +12,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import tm.veloxpass.core.data.SniperEventBus
+import tm.veloxpass.core.data.SniperLiveEvent
+import tm.veloxpass.core.data.SniperServiceController
 import tm.veloxpass.core.data.VeloxRepository
 import tm.veloxpass.core.data.classifyFfiError
 import tm.veloxpass.core.designsystem.HudTelemetry
@@ -27,9 +30,6 @@ import tm.veloxpass.core.model.TaskStatusDomain
 import tm.veloxpass.core.security.PermissionStatusHelper
 import tm.veloxpass.core.security.SecureVault
 import tm.veloxpass.core.security.TicketAlarmPlayer
-import tm.veloxpass.feature.sniper.SniperEventBus
-import tm.veloxpass.feature.sniper.SniperForegroundService
-import tm.veloxpass.feature.sniper.SniperLiveEvent
 import javax.inject.Inject
 
 @HiltViewModel
@@ -37,6 +37,7 @@ class MainViewModel @Inject constructor(
     @ApplicationContext private val appContext: Context,
     private val repo: VeloxRepository,
     private val vault: SecureVault,
+    private val sniperController: SniperServiceController,
 ) : ViewModel() {
 
     val language: StateFlow<AppLanguage> = repo.language
@@ -80,6 +81,9 @@ class MainViewModel @Inject constructor(
         }
         viewModelScope.launch {
             SniperEventBus.events.collect { event ->
+                if (event is SniperLiveEvent.StatusChanged || event is SniperLiveEvent.BookingLocked) {
+                    refreshTaskCountsAsync()
+                }
                 if (event is SniperLiveEvent.BookingLocked && autoOpenedHoldTaskIds.add(event.taskId)) {
                     val task = repo.listTasks().getOrDefault(emptyList()).firstOrNull { it.id == event.taskId }
                     if (task == null || task.paymentPolicyMode != PaymentPolicyKind.AUTO_PAY) {
@@ -89,31 +93,55 @@ class MainViewModel @Inject constructor(
             }
         }
         viewModelScope.launch(Dispatchers.IO) {
+            var tick = 0
+            var cachedActive = 0
+            var cachedLocked = 0
             while (isActive) {
                 val cooldown = repo.rateLimitCooldownSec().toInt()
                 val nowMs = repo.estimatedServerNowMs()
-                val licenseReady = !AppFeatures.LICENSE_GATE_ENABLED ||
-                    repo.licenseState.value.status == LicenseStatusKind.ACTIVE
-                val tasks = if (repo.startupError.value == null && licenseReady) {
-                    repo.listTasks().getOrDefault(emptyList())
-                } else {
-                    emptyList()
+                val shouldQueryDb = tick == 0 || cachedActive > 0 || cachedLocked > 0 || tick % 5 == 0
+                if (shouldQueryDb) {
+                    val (activeCount, lockedCount) = queryTaskCounts()
+                    cachedActive = activeCount
+                    cachedLocked = lockedCount
                 }
-                val activeCount = tasks.count {
-                    it.status == TaskStatusDomain.RUNNING ||
-                        it.status == TaskStatusDomain.PAYING ||
-                        it.status == TaskStatusDomain.PENDING
-                }
-                val lockedCount = tasks.count { it.status == TaskStatusDomain.BOOKING_LOCKED }
                 _hudTelemetry.value = HudTelemetry(
-                    activeTasks = activeCount,
-                    lockedTasks = lockedCount,
+                    activeTasks = cachedActive,
+                    lockedTasks = cachedLocked,
                     rateCooldownSec = cooldown,
                     serverNowMs = nowMs,
                     latencyMs = repo.serverLatencyMs.value,
                 )
+                tick = (tick + 1) % 60
                 delay(1_000L)
             }
+        }
+    }
+
+    private suspend fun queryTaskCounts(): Pair<Int, Int> {
+        val licenseReady = !AppFeatures.LICENSE_GATE_ENABLED ||
+            repo.licenseState.value.status == LicenseStatusKind.ACTIVE
+        val tasks = if (repo.startupError.value == null && licenseReady) {
+            repo.listTasks().getOrDefault(emptyList())
+        } else {
+            emptyList()
+        }
+        val activeCount = tasks.count {
+            it.status == TaskStatusDomain.RUNNING ||
+                it.status == TaskStatusDomain.PAYING ||
+                it.status == TaskStatusDomain.PENDING
+        }
+        val lockedCount = tasks.count { it.status == TaskStatusDomain.BOOKING_LOCKED }
+        return activeCount to lockedCount
+    }
+
+    private fun refreshTaskCountsAsync() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val (activeCount, lockedCount) = queryTaskCounts()
+            _hudTelemetry.value = _hudTelemetry.value.copy(
+                activeTasks = activeCount,
+                lockedTasks = lockedCount,
+            )
         }
     }
 
@@ -161,7 +189,7 @@ class MainViewModel @Inject constructor(
             }.forEach { task ->
                 repo.signalCancelTask(task.id)
                 repo.cancelTask(task.id)
-                SniperForegroundService.stopTask(appContext, task.id)
+                sniperController.stopTask(task.id)
             }
             TicketAlarmPlayer.stopAlarm(appContext)
             _panicBusy.value = false

@@ -49,6 +49,10 @@ impl RailwayMobileClient {
         self.base_url.as_ref().is_some_and(|u| !u.is_empty())
     }
 
+    pub fn cooldown_remaining_sec(&self) -> u64 {
+        self.governor.cooldown_remaining_sec()
+    }
+
     pub fn set_token_persist_hook(&self, hook: Option<TokenPersistHook>) {
         if let Ok(mut guard) = self.on_tokens_changed.write() {
             *guard = hook;
@@ -248,8 +252,18 @@ impl RailwayMobileClient {
             }
         }
 
-        if status.as_u16() == 401 || status.as_u16() == 403 {
+        if status.as_u16() == 401 {
             return Err(DomainError::SessionExpired);
+        }
+        if status.as_u16() == 403 {
+            let trimmed = text.trim_start();
+            if trimmed.starts_with('{') || trimmed.starts_with('[') {
+                return Err(DomainError::SessionExpired);
+            }
+            let wait_s = self.governor.record_rate_limited(retry_hdr).await;
+            return Err(DomainError::RateLimited {
+                retry_after_sec: Some(wait_s),
+            });
         }
         if !status.is_success() {
             return Err(DomainError::Protocol(format!(

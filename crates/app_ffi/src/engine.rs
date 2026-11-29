@@ -279,6 +279,7 @@ impl VeloxEngine {
         self.rail_pool
             .governor()
             .cooldown_remaining_sec()
+            .max(self.railway.mobile_cooldown_remaining_sec())
             .max(self.air_pool.governor().cooldown_remaining_sec())
     }
 

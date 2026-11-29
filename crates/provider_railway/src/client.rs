@@ -105,11 +105,13 @@ impl RailwayClient {
 
         for chunk_path in chunks {
             let chunk_url = format!("{}{}", self.base_url, chunk_path);
-            let Ok(chunk_resp) = self.pool.http().get(&chunk_url).send().await else {
-                continue;
-            };
-            let Ok(js) = chunk_resp.text().await else {
-                continue;
+            let js = match self
+                .get_text(&chunk_url, RequestPriority::Normal, false)
+                .await
+            {
+                Ok((_, body)) => body,
+                Err(err @ DomainError::RateLimited { .. }) => return Err(err),
+                Err(_) => continue,
             };
             if !js.contains("createServerReference") {
                 continue;
@@ -186,7 +188,11 @@ impl RailwayClient {
                 .and_then(|v| v.to_str().ok())
                 == Some("1");
             if not_found && attempt == 0 {
-                let _ = self.refresh_actions_from_page(locale, page_path).await;
+                if let Err(err @ DomainError::RateLimited { .. }) =
+                    self.refresh_actions_from_page(locale, page_path).await
+                {
+                    return Err(err);
+                }
                 continue;
             }
             if not_found {

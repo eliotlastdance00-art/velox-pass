@@ -1,4 +1,4 @@
-package tm.veloxpass.feature.sniper
+package tm.veloxpass.core.data
 
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -9,6 +9,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import tm.veloxpass.core.model.BookingHoldDomain
 import tm.veloxpass.core.model.TaskStatusDomain
 import tm.veloxpass.core.model.VaultBankKind
+
+interface SniperServiceController {
+    fun startTask(taskId: Long)
+    fun stopTask(taskId: Long)
+}
 
 sealed interface SniperLiveEvent {
     data class StatusChanged(val taskId: Long, val status: TaskStatusDomain) : SniperLiveEvent

@@ -50,14 +50,56 @@ impl SniperRunner {
             let offers = match provider.search_availability(&query, cfg.locale).await {
                 Ok(v) => v,
                 Err(DomainError::SessionExpired) => {
-                    if self
+                    let authed = match self
                         .auth
                         .ensure_authenticated(task_id, cfg.locale, provider, host)
-                        .await?
+                        .await
                     {
-                        provider.search_availability(&query, cfg.locale).await?
-                    } else {
+                        Ok(ok) => ok,
+                        Err(DomainError::RateLimited { retry_after_sec }) => {
+                            let wait_s = retry_after_sec.unwrap_or(45);
+                            max_rate_limit_sec =
+                                Some(max_rate_limit_sec.map_or(wait_s, |prev| prev.max(wait_s)));
+                            self.emit_log(
+                                task_id,
+                                LogLevel::Warn,
+                                &log_rate_limited(cfg.locale, wait_s),
+                                sink,
+                            )
+                            .await;
+                            break;
+                        }
+                        Err(e) if e.is_retryable() => {
+                            self.emit_log(task_id, LogLevel::Warn, &e.to_string(), sink)
+                                .await;
+                            false
+                        }
+                        Err(e) => return Err(e),
+                    };
+                    if !authed {
                         return Err(DomainError::SessionExpired);
+                    }
+                    match provider.search_availability(&query, cfg.locale).await {
+                        Ok(v) => v,
+                        Err(DomainError::RateLimited { retry_after_sec }) => {
+                            let wait_s = retry_after_sec.unwrap_or(45);
+                            max_rate_limit_sec =
+                                Some(max_rate_limit_sec.map_or(wait_s, |prev| prev.max(wait_s)));
+                            self.emit_log(
+                                task_id,
+                                LogLevel::Warn,
+                                &log_rate_limited(cfg.locale, wait_s),
+                                sink,
+                            )
+                            .await;
+                            break;
+                        }
+                        Err(e) if e.is_retryable() => {
+                            self.emit_log(task_id, LogLevel::Warn, &e.to_string(), sink)
+                                .await;
+                            Vec::new()
+                        }
+                        Err(e) => return Err(e),
                     }
                 }
                 Err(DomainError::RateLimited { retry_after_sec }) => {

@@ -170,6 +170,7 @@ impl SniperRunner {
                 return Err(DomainError::Cancelled);
             }
             self.check_midnight_deadline(cfg, release_ms)?;
+            let poll_started_ms = self.clock.now_unix_ms();
 
             let (candidates, rate_limit_wait_sec) = self
                 .collect_matching_offers(task_id, cfg, &provider, host, sink, cancel)
@@ -224,6 +225,7 @@ impl SniperRunner {
                 burst_disabled,
                 rate_limit_wait_sec,
                 extra_backoff_ms,
+                poll_started_ms,
             );
             self.cancellable_sleep(sleep_ms, cancel).await?;
         }
@@ -236,6 +238,7 @@ impl SniperRunner {
         burst_disabled: bool,
         rate_limit_wait_sec: Option<u64>,
         extra_backoff_ms: Option<u64>,
+        poll_started_ms: i64,
     ) -> u64 {
         let now_ms = self.clock.now_unix_ms();
         let mut base_ms = adaptive_poll_interval_ms(&cfg.trigger, release_ms, now_ms);
@@ -246,6 +249,10 @@ impl SniperRunner {
             let step = (now_ms.unsigned_abs() % 41) as i64 - 20;
             let jittered = ((base_ms as i64) * (100 + step)) / 100;
             base_ms = (jittered.max(500)) as u64;
+        }
+        if rate_limit_wait_sec.is_none() && extra_backoff_ms.is_none() {
+            let elapsed_ms = (now_ms - poll_started_ms).max(0) as u64;
+            base_ms = base_ms.saturating_sub(elapsed_ms).max(50);
         }
         if let Some(sec) = rate_limit_wait_sec {
             base_ms = base_ms.max(sec.saturating_mul(1000));

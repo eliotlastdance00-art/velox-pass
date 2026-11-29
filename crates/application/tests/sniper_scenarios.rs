@@ -1313,3 +1313,156 @@ async fn midnight_release_retries_inventory_taken_immediately_and_expires_cleanl
         "expected immediate retry on InventoryTaken during MidnightRelease"
     );
 }
+
+#[tokio::test]
+async fn rate_limit_during_reauth_backs_off_instead_of_failing_task() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct ReloginRateLimitProvider {
+        search_calls: AtomicUsize,
+    }
+    #[async_trait]
+    impl TransportProvider for ReloginRateLimitProvider {
+        fn mode(&self) -> TransportMode {
+            TransportMode::Rail
+        }
+        async fn check_session_alive(&self, _l: Locale) -> Result<bool, DomainError> {
+            Ok(true)
+        }
+        async fn search_schedules(
+            &self,
+            _q: &RouteQuery,
+            _l: Locale,
+        ) -> Result<Vec<ScheduleEntry>, DomainError> {
+            Ok(Vec::new())
+        }
+        async fn search_availability(
+            &self,
+            _q: &AvailabilityQuery,
+            _l: Locale,
+        ) -> Result<Vec<TripOffer>, DomainError> {
+            let n = self.search_calls.fetch_add(1, Ordering::SeqCst);
+            if n == 0 {
+                Err(DomainError::SessionExpired)
+            } else {
+                Ok(vec![TripOffer {
+                    offer_id: "606".into(),
+                    mode: TransportMode::Rail,
+                    origin: LocationId::new("17"),
+                    destination: LocationId::new("4"),
+                    service_number: "606".into(),
+                    departure_at: "2026-12-12T17:50:00+05:00".into(),
+                    arrival_at: "2026-12-13T08:02:00+05:00".into(),
+                    min_price_dirham: 4500,
+                    available_count: 1,
+                    air_cabins: Vec::new(),
+                    metadata_json: "{}".into(),
+                }])
+            }
+        }
+        async fn evaluate_offer(
+            &self,
+            _o: &TripOffer,
+            _c: &BookingCriteria,
+            _p: &[PassengerInput],
+            _l: Locale,
+        ) -> Result<Option<u64>, DomainError> {
+            Ok(Some(4500))
+        }
+        async fn create_booking(
+            &self,
+            _o: &TripOffer,
+            _c: &BookingCriteria,
+            _p: &[PassengerInput],
+            _ct: &ContactInfo,
+            _l: Locale,
+        ) -> Result<BookingHold, DomainError> {
+            Ok(sample_hold())
+        }
+        async fn cancel_booking(&self, _h: &BookingHold, _l: Locale) -> Result<(), DomainError> {
+            Ok(())
+        }
+        async fn list_tickets(&self, _l: Locale) -> Result<Vec<TicketPass>, DomainError> {
+            Ok(Vec::new())
+        }
+    }
+
+    struct ReloginRateLimitHost {
+        attempts: AtomicUsize,
+    }
+    #[async_trait]
+    impl CheckoutHostBridge for ReloginRateLimitHost {
+        async fn load_card(&self, _id: &str) -> Result<CardCredentials, DomainError> {
+            unreachable!()
+        }
+        async fn await_bank_otp(
+            &self,
+            _id: i64,
+            _b: BankKind,
+            _p: Option<&str>,
+            _t: u64,
+        ) -> Result<String, DomainError> {
+            unreachable!()
+        }
+        async fn attempt_auto_relogin(&self, _id: i64, _l: Locale) -> Result<bool, DomainError> {
+            let n = self.attempts.fetch_add(1, Ordering::SeqCst);
+            if n == 0 {
+                Err(DomainError::RateLimited {
+                    retry_after_sec: Some(2),
+                })
+            } else {
+                Ok(true)
+            }
+        }
+    }
+
+    let provider = Arc::new(ReloginRateLimitProvider {
+        search_calls: AtomicUsize::new(0),
+    });
+    let registry = Arc::new(ProviderRegistry::new().register_provider(provider));
+    let repo = Arc::new(InMemoryRepo::new());
+    let clock = Arc::new(FakeClock::new(1_700_000_000_000));
+    let runner = SniperRunner::new(
+        registry,
+        repo.clone(),
+        clock,
+        Arc::new(AuthCoordinator::new()),
+    );
+
+    let cfg = SniperTaskConfig {
+        mode: TransportMode::Rail,
+        origin: LocationId::new("17"),
+        destination: LocationId::new("4"),
+        travel_dates: vec!["2026-12-12".into()],
+        return_date: None,
+        passengers: vec![sample_passenger()],
+        contact: sample_contact(),
+        criteria: BookingCriteria::Rail(RailCriteria::default()),
+        departure_time_min: None,
+        departure_time_max: None,
+        max_total_dirham: None,
+        trigger: TriggerMode::Immediate {
+            poll_interval_sec: 1,
+        },
+        payment_policy: PaymentPolicy::ReserveOnly {
+            bank: BankKind::AltynAsyr,
+        },
+        locale: Locale::Tk,
+        dry_run: false,
+    };
+
+    let task = repo.create_task("Relogin 429 Backoff", &cfg).await.unwrap();
+    let outcome = runner
+        .run_task(
+            task.id,
+            Arc::new(ReloginRateLimitHost {
+                attempts: AtomicUsize::new(0),
+            }),
+            Arc::new(NoopEventSink),
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+    assert!(matches!(outcome, TaskOutcome::LockedForUserPayment { .. }));
+}
+

@@ -100,6 +100,10 @@ impl RailwayProvider {
         self.mobile_client.has_tokens()
     }
 
+    pub fn mobile_cooldown_remaining_sec(&self) -> u64 {
+        self.mobile_client.cooldown_remaining_sec()
+    }
+
     pub async fn request_mobile_otp(
         &self,
         phone_digits: &str,
