@@ -1486,3 +1486,174 @@ async fn rate_limit_during_reauth_backs_off_instead_of_failing_task() {
         .unwrap();
     assert!(matches!(outcome, TaskOutcome::BookingLocked { .. }));
 }
+
+#[tokio::test]
+async fn concurrent_sniper_tasks_and_search_service_coalesce_identical_queries() {
+    use tokio::sync::Notify;
+
+    struct CoalescingProvider {
+        search_calls: AtomicUsize,
+        gate: Arc<Notify>,
+    }
+
+    #[async_trait]
+    impl TransportProvider for CoalescingProvider {
+        fn mode(&self) -> TransportMode {
+            TransportMode::Rail
+        }
+        async fn check_session_alive(&self, _l: Locale) -> Result<bool, DomainError> {
+            Ok(true)
+        }
+        async fn search_schedules(
+            &self,
+            _q: &RouteQuery,
+            _l: Locale,
+        ) -> Result<Vec<ScheduleEntry>, DomainError> {
+            Ok(Vec::new())
+        }
+        async fn search_availability(
+            &self,
+            q: &AvailabilityQuery,
+            _l: Locale,
+        ) -> Result<Vec<TripOffer>, DomainError> {
+            self.search_calls.fetch_add(1, Ordering::SeqCst);
+            self.gate.notified().await;
+            Ok(vec![TripOffer {
+                offer_id: "shared-offer".into(),
+                mode: TransportMode::Rail,
+                service_number: "606".into(),
+                origin_label: q.origin.0.clone(),
+                destination_label: q.destination.0.clone(),
+                travel_date: q.travel_date.clone(),
+                departure_time: "22:10".into(),
+                arrival_time: "08:30".into(),
+                min_price_dirham: 5_000,
+                available_count: 4,
+                metadata_json: "{}".into(),
+            }])
+        }
+        async fn evaluate_offer(
+            &self,
+            _o: &TripOffer,
+            _c: &BookingCriteria,
+            _p: &[PassengerInput],
+            _l: Locale,
+        ) -> Result<Option<u64>, DomainError> {
+            Ok(Some(5_000))
+        }
+        async fn create_booking_hold(
+            &self,
+            o: &TripOffer,
+            _c: &BookingCriteria,
+            _p: &[PassengerInput],
+            _contact: &ContactInfo,
+            _l: Locale,
+        ) -> Result<BookingHold, DomainError> {
+            Ok(BookingHold {
+                hold_id: "HOLD-COAL".into(),
+                checkout_url: "https://mpi.altynasyr.tm/pay?mdOrder=c1".into(),
+                bank: BankKind::AltynAsyr,
+                md_order: Some("c1".into()),
+                total_dirham: 5_000,
+                expires_at_unix: Some(1_700_000_180),
+                summary: HoldSummary {
+                    mode: TransportMode::Rail,
+                    service_number: o.service_number.clone(),
+                    origin: o.origin_label.clone(),
+                    destination: o.destination_label.clone(),
+                    departure_at: "2026-12-14 22:10".into(),
+                    arrival_at: "08:30".into(),
+                    unit_label: "Wagon 1 · Seat 1".into(),
+                    total_dirham: 5_000,
+                    pnr_or_booking_code: None,
+                },
+            })
+        }
+        async fn cancel_booking(
+            &self,
+            _hold: &BookingHold,
+            _locale: Locale,
+        ) -> Result<(), DomainError> {
+            Ok(())
+        }
+        async fn list_tickets(&self, _l: Locale) -> Result<Vec<TicketPass>, DomainError> {
+            Ok(Vec::new())
+        }
+    }
+
+    let gate = Arc::new(Notify::new());
+    let provider = Arc::new(CoalescingProvider {
+        search_calls: AtomicUsize::new(0),
+        gate: Arc::clone(&gate),
+    });
+    let registry = Arc::new(ProviderRegistry::new().register_provider(provider.clone()));
+    let repo = Arc::new(InMemoryRepo::new());
+    let clock = Arc::new(FakeClock::new(1_700_000_000_000));
+    let runner = Arc::new(SniperRunner::new(
+        Arc::clone(&registry),
+        repo.clone(),
+        clock,
+        Arc::new(AuthCoordinator::new()),
+    ));
+    let search_svc = velox_application::search_service::SearchService::new(Arc::clone(&registry));
+
+    let cfg = SniperTaskConfig {
+        mode: TransportMode::Rail,
+        origin: LocationId::new("17"),
+        destination: LocationId::new("4"),
+        travel_dates: vec!["2026-12-14".into()],
+        return_date: None,
+        passengers: vec![sample_passenger()],
+        contact: sample_contact(),
+        criteria: BookingCriteria::Rail(RailCriteria::default()),
+        departure_time_min: None,
+        departure_time_max: None,
+        max_total_dirham: None,
+        trigger: TriggerMode::Immediate {
+            poll_interval_sec: 1,
+        },
+        payment_policy: PaymentPolicy::ReserveOnly {
+            bank: BankKind::AltynAsyr,
+        },
+        locale: Locale::Tk,
+        dry_run: false,
+    };
+
+    let t1 = repo.create_task("Coalesce-1", &cfg).await.unwrap();
+    let t2 = repo.create_task("Coalesce-2", &cfg).await.unwrap();
+    let q = AvailabilityQuery {
+        mode: TransportMode::Rail,
+        origin: LocationId::new("17"),
+        destination: LocationId::new("4"),
+        travel_date: "2026-12-14".into(),
+        return_date: None,
+        adult_count: 1,
+        child_count: 0,
+        infant_count: 0,
+    };
+
+    let h1 = runner.run_task(
+        t1.id,
+        Arc::new(FakeHost::default()),
+        Arc::new(NoopEventSink),
+        CancellationToken::new(),
+    );
+    let h2 = runner.run_task(
+        t2.id,
+        Arc::new(FakeHost::default()),
+        Arc::new(NoopEventSink),
+        CancellationToken::new(),
+    );
+    let h3 = search_svc.search_availability(&q, Locale::Tk);
+
+    let release = async {
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        gate.notify_waiters();
+    };
+
+    let (o1, o2, o3, _) = tokio::join!(h1, h2, h3, release);
+    assert!(matches!(o1.unwrap(), TaskOutcome::BookingLocked { .. }));
+    assert!(matches!(o2.unwrap(), TaskOutcome::BookingLocked { .. }));
+    assert_eq!(o3.unwrap().len(), 1);
+    assert_eq!(provider.search_calls.load(Ordering::SeqCst), 1);
+}

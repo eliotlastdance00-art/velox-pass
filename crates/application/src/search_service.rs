@@ -30,7 +30,8 @@ impl SearchService {
         query: &AvailabilityQuery,
         locale: Locale,
     ) -> Result<Vec<TripOffer>, DomainError> {
-        let provider = self.registry.provider(query.mode)?;
-        provider.search_availability(query, locale).await
+        self.registry
+            .search_availability_coalesced(query, locale)
+            .await
     }
 }

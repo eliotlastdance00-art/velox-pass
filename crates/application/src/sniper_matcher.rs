@@ -47,7 +47,11 @@ impl SniperRunner {
                 child_count,
                 infant_count,
             };
-            let offers = match provider.search_availability(&query, cfg.locale).await {
+            let offers = match self
+                .registry
+                .search_availability_coalesced(&query, cfg.locale)
+                .await
+            {
                 Ok(v) => v,
                 Err(DomainError::SessionExpired) => {
                     let authed = match self
@@ -79,7 +83,11 @@ impl SniperRunner {
                     if !authed {
                         return Err(DomainError::SessionExpired);
                     }
-                    match provider.search_availability(&query, cfg.locale).await {
+                    match self
+                        .registry
+                        .search_availability_coalesced(&query, cfg.locale)
+                        .await
+                    {
                         Ok(v) => v,
                         Err(DomainError::RateLimited { retry_after_sec }) => {
                             let wait_s = retry_after_sec.unwrap_or(45);
