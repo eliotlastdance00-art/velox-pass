@@ -195,7 +195,10 @@ fn session_secrets_round_trip_without_plaintext_sqlite_kv() {
         .set_kv("air_customer_token".into(), "legacy-secret".into())
         .unwrap();
     engine.clear_legacy_kv_secrets();
-    assert!(engine.get_kv("air_customer_token".into()).unwrap().is_none());
+    assert!(engine
+        .get_kv("air_customer_token".into())
+        .unwrap()
+        .is_none());
 
     engine.import_session_secrets(FfiSessionSecrets {
         rail_cookies_json: None,
@@ -204,5 +207,8 @@ fn session_secrets_round_trip_without_plaintext_sqlite_kv() {
     });
     let exported = engine.export_session_secrets();
     assert_eq!(exported.air_customer_token.as_deref(), Some("tok-123"));
-    assert!(engine.get_kv("air_customer_token".into()).unwrap().is_none());
+    assert!(engine
+        .get_kv("air_customer_token".into())
+        .unwrap()
+        .is_none());
 }
