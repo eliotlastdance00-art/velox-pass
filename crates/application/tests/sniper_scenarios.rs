@@ -1348,15 +1348,18 @@ async fn rate_limit_during_reauth_backs_off_instead_of_failing_task() {
                 Ok(vec![TripOffer {
                     offer_id: "606".into(),
                     mode: TransportMode::Rail,
-                    origin: LocationId::new("17"),
-                    destination: LocationId::new("4"),
                     service_number: "606".into(),
-                    departure_at: "2026-12-12T17:50:00+05:00".into(),
-                    arrival_at: "2026-12-13T08:02:00+05:00".into(),
+                    travel_date: "2026-12-12".into(),
+                    departure_time: "17:50".into(),
+                    arrival_time: "08:02".into(),
+                    origin_label: "Aşgabat".into(),
+                    destination_label: "Türkmenbaşy".into(),
                     min_price_dirham: 4500,
                     available_count: 1,
-                    air_cabins: Vec::new(),
-                    metadata_json: "{}".into(),
+                    details: OfferDetails::Rail(RailOfferDetails {
+                        checkout_path: "/en/orders/checkout/606".into(),
+                        wagon_classes: vec!["KUPE".into()],
+                    }),
                 }])
             }
         }
@@ -1369,15 +1372,33 @@ async fn rate_limit_during_reauth_backs_off_instead_of_failing_task() {
         ) -> Result<Option<u64>, DomainError> {
             Ok(Some(4500))
         }
-        async fn create_booking(
+        async fn create_booking_hold(
             &self,
-            _o: &TripOffer,
+            offer: &TripOffer,
             _c: &BookingCriteria,
             _p: &[PassengerInput],
             _ct: &ContactInfo,
             _l: Locale,
         ) -> Result<BookingHold, DomainError> {
-            Ok(sample_hold())
+            Ok(BookingHold {
+                hold_id: "HOLD-606".into(),
+                checkout_url: "https://mpi.altynasyr.tm/pay?mdOrder=test-1".into(),
+                bank: BankKind::AltynAsyr,
+                md_order: Some("test-1".into()),
+                total_dirham: 4500,
+                expires_at_unix: Some(1_700_000_180),
+                summary: HoldSummary {
+                    mode: TransportMode::Rail,
+                    service_number: offer.service_number.clone(),
+                    origin: offer.origin_label.clone(),
+                    destination: offer.destination_label.clone(),
+                    departure_at: format!("{} {}", offer.travel_date, offer.departure_time),
+                    arrival_at: offer.arrival_time.clone(),
+                    unit_label: "Wagon 4 · Seat 12".into(),
+                    total_dirham: 4500,
+                    pnr_or_booking_code: Some("TK99Z".into()),
+                },
+            })
         }
         async fn cancel_booking(&self, _h: &BookingHold, _l: Locale) -> Result<(), DomainError> {
             Ok(())
