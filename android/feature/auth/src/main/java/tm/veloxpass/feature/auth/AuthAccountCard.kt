@@ -51,6 +51,7 @@ import tm.veloxpass.core.designsystem.LocalGhostCloak
 import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.designsystem.TacticalDangerButton
 import tm.veloxpass.core.designsystem.TacticalIconButton
+import tm.veloxpass.core.designsystem.TacticalPrimaryButton
 import tm.veloxpass.core.designsystem.TacticalSecondaryButton
 import tm.veloxpass.core.designsystem.TacticalSectionLabel
 import tm.veloxpass.core.designsystem.TransportModeSwitcher
@@ -110,15 +111,13 @@ fun AuthAccountCard(
                 )
             },
             confirmButton = {
-                Button(
+                TacticalPrimaryButton(
+                    text = stringResource(R.string.btn_save),
                     onClick = {
                         viewModel.updateDisplayName(draftName)
                         editNameOpen = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = CyberPalette.Cyan),
-                ) {
-                    Text(stringResource(R.string.btn_save), color = CyberPalette.Obsidian, fontWeight = FontWeight.Bold)
-                }
+                )
             },
             dismissButton = {
                 TextButton(onClick = { editNameOpen = false }) {
