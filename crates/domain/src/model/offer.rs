@@ -120,6 +120,10 @@ fn default_extras_minimal() -> bool {
     true
 }
 
+fn default_split_compartment_fallback() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RailCriteria {
     pub allowed_train_numbers: Vec<String>,
@@ -128,6 +132,10 @@ pub struct RailCriteria {
     pub allowed_wagon_numbers: Vec<i32>,
     pub berth_preference: BerthPreference,
     pub require_same_compartment: bool,
+    /// When `require_same_compartment` is `true` and no single bay can seat all passengers,
+    /// fall back to closest adjacent compartments instead of failing the booking lock.
+    #[serde(default = "default_split_compartment_fallback")]
+    pub split_compartment_fallback: bool,
     pub prefer_middle_compartments: bool,
     #[serde(default)]
     pub preferred_bank: Option<crate::model::ticket::BankKind>,
@@ -147,6 +155,7 @@ impl Default for RailCriteria {
             allowed_wagon_numbers: Vec::new(),
             berth_preference: BerthPreference::default(),
             require_same_compartment: false,
+            split_compartment_fallback: true,
             prefer_middle_compartments: false,
             preferred_bank: None,
             departure_time_min: None,
