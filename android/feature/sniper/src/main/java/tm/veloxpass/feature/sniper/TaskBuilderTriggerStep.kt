@@ -30,7 +30,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -58,6 +57,7 @@ import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.FutureOrTodaySelectableDates
 import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.designsystem.ServerClockPill
+import tm.veloxpass.core.designsystem.TacticalSecondaryButton
 import tm.veloxpass.core.designsystem.formatDisplayDateWithWeekday
 import tm.veloxpass.core.model.AirCabinDomain
 import tm.veloxpass.core.model.AppLanguage
@@ -255,16 +255,15 @@ fun StepTriggerPaymentContent(
                             else -> CyberPalette.Hairline
                         }
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(10.dp),
                             color = when {
-                                selected && opt.vip -> CyberPalette.Amber.copy(alpha = 0.14f)
-                                selected -> CyberPalette.Cyan.copy(alpha = 0.12f)
-                                opt.vip -> CyberPalette.Amber.copy(alpha = 0.06f)
+                                selected && opt.vip -> CyberPalette.Amber.copy(alpha = 0.08f)
+                                selected -> CyberPalette.Cyan.copy(alpha = 0.07f)
                                 else -> CyberPalette.ElevatedSurface
                             },
                             border = BorderStroke(
-                                width = if (selected) 1.5.dp else 1.dp,
-                                color = if (selected) accent else accent.copy(alpha = if (opt.vip) 0.45f else 1f),
+                                width = 1.dp,
+                                color = if (selected) accent.copy(alpha = 0.65f) else CyberPalette.Hairline,
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -277,9 +276,10 @@ fun StepTriggerPaymentContent(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(RoundedCornerShape(9.dp))
-                                        .background((if (opt.vip) CyberPalette.Amber else CyberPalette.Cyan).copy(alpha = 0.14f)),
+                                        .size(34.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(CyberPalette.CardSurface)
+                                        .border(1.dp, CyberPalette.Hairline, RoundedCornerShape(8.dp)),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
@@ -289,8 +289,8 @@ fun StepTriggerPaymentContent(
                                             else -> Icons.Outlined.Train
                                         },
                                         contentDescription = null,
-                                        tint = if (opt.vip) CyberPalette.Amber else CyberPalette.Cyan,
-                                        modifier = Modifier.size(18.dp),
+                                        tint = if (opt.vip) CyberPalette.Amber else if (selected) CyberPalette.Cyan else CyberPalette.TextSecondary,
+                                        modifier = Modifier.size(17.dp),
                                     )
                                 }
                                 Column(modifier = Modifier.weight(1f)) {
@@ -360,11 +360,11 @@ fun StepTriggerPaymentContent(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(CyberPalette.ElevatedSurface)
-                        .border(1.dp, CyberPalette.Hairline, RoundedCornerShape(11.dp))
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF0C0F14))
+                        .border(1.dp, CyberPalette.Hairline, RoundedCornerShape(10.dp))
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
                     listOf(
                         BerthPreferenceDomain.ANY to stringResource(R.string.sniper_berth_any),
@@ -375,11 +375,11 @@ fun StepTriggerPaymentContent(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (active) CyberPalette.Cyan.copy(alpha = 0.16f) else Color.Transparent)
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(if (active) CyberPalette.ElevatedSurface else Color.Transparent)
                                 .then(
                                     if (active) {
-                                        Modifier.border(1.dp, CyberPalette.Cyan.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                                        Modifier.border(1.dp, CyberPalette.BorderStrong, RoundedCornerShape(7.dp))
                                     } else {
                                         Modifier
                                     },
@@ -390,9 +390,9 @@ fun StepTriggerPaymentContent(
                         ) {
                             Text(
                                 text = label,
-                                color = if (active) CyberPalette.Cyan else CyberPalette.TextSecondary,
+                                color = if (active) CyberPalette.TextPrimary else CyberPalette.TextSecondary,
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -496,16 +496,11 @@ fun StepTriggerPaymentContent(
             }
         }
 
-        OutlinedButton(
+        TacticalSecondaryButton(
+            text = "${stringResource(R.string.task_advanced_toggle)} ${if (state.showAdvanced) "▲" else "▼"}",
             onClick = vm::toggleShowAdvanced,
-            border = BorderStroke(1.dp, CyberPalette.Hairline),
             modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                text = "${stringResource(R.string.task_advanced_toggle)} ${if (state.showAdvanced) "▲" else "▼"}",
-                color = CyberPalette.TextSecondary,
-            )
-        }
+        )
 
         AnimatedVisibility(visible = state.showAdvanced) {
             TaskBuilderAdvancedCard(state = state, vm = vm, language = language)

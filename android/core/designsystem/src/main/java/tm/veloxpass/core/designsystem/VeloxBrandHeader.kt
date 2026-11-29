@@ -145,13 +145,13 @@ fun VeloxBrandHeader(
 
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(pillColor.copy(alpha = 0.14f))
-                    .border(1.dp, pillColor.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(CyberPalette.ElevatedSurface)
+                    .border(1.dp, CyberPalette.Hairline, RoundedCornerShape(8.dp))
                     .clickable(enabled = !authed, onClick = onAuthBadgeClick)
                     .padding(
-                        start = 11.dp,
-                        end = if (!authed) 8.dp else 12.dp,
+                        start = 9.dp,
+                        end = if (!authed) 6.dp else 10.dp,
                         top = 6.dp,
                         bottom = 6.dp,
                     ),
@@ -160,16 +160,16 @@ fun VeloxBrandHeader(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(7.dp)
+                        .size(6.dp)
                         .clip(CircleShape)
                         .background(pillColor),
                 )
                 Text(
                     text = statusPillText,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelSmall,
                     fontFamily = if (authed) FontFamily.Monospace else FontFamily.Default,
-                    color = pillColor,
-                    fontWeight = FontWeight.SemiBold,
+                    color = CyberPalette.TextPrimary,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     softWrap = false,
                 )
@@ -177,8 +177,8 @@ fun VeloxBrandHeader(
                     Icon(
                         imageVector = Icons.Outlined.ChevronRight,
                         contentDescription = null,
-                        tint = pillColor,
-                        modifier = Modifier.size(14.dp),
+                        tint = CyberPalette.TextSecondary,
+                        modifier = Modifier.size(13.dp),
                     )
                 }
             }
@@ -193,27 +193,27 @@ fun ServerClockPill(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(999.dp),
+        shape = RoundedCornerShape(8.dp),
         color = CyberPalette.ElevatedSurface,
-        border = BorderStroke(1.dp, CyberPalette.Cyan.copy(alpha = 0.35f)),
+        border = BorderStroke(1.dp, CyberPalette.Hairline),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             Icon(
                 imageVector = Icons.Outlined.Schedule,
                 contentDescription = null,
-                tint = CyberPalette.Cyan,
-                modifier = Modifier.size(13.dp),
+                tint = CyberPalette.TextSecondary,
+                modifier = Modifier.size(12.dp),
             )
             Text(
                 text = formatServerClockHms(serverNowMs),
-                color = CyberPalette.Cyan,
+                color = CyberPalette.TextPrimary,
                 fontFamily = FontFamily.Monospace,
                 style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.SemiBold,
             )
         }
     }

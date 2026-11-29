@@ -4,7 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,9 +20,7 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -49,10 +46,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import tm.veloxpass.core.designsystem.CyberCard
 import tm.veloxpass.core.designsystem.CyberPalette
-import tm.veloxpass.core.designsystem.CyberStatusChip
 import tm.veloxpass.core.designsystem.OfflineErrorCard
 import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.designsystem.ServerClockPill
+import tm.veloxpass.core.designsystem.TacticalIconButton
+import tm.veloxpass.core.designsystem.TacticalPrimaryButton
+import tm.veloxpass.core.designsystem.TacticalSectionLabel
 import tm.veloxpass.core.designsystem.classifyUiMessage
 import tm.veloxpass.core.model.BookingHoldDomain
 import tm.veloxpass.core.model.SniperTaskDomain
@@ -133,19 +132,10 @@ fun TasksMonitorScreen(
     Scaffold(
         containerColor = CyberPalette.Obsidian,
         floatingActionButton = {
-            ExtendedFloatingActionButton(
+            TacticalPrimaryButton(
+                text = stringResource(R.string.sniper_new_task),
                 onClick = onCreateNew,
-                containerColor = CyberPalette.Cyan,
-                contentColor = CyberPalette.Obsidian,
-                shape = RoundedCornerShape(28.dp),
-                icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                text = {
-                    Text(
-                        text = stringResource(R.string.sniper_new_task),
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                    )
-                },
+                icon = Icons.Outlined.Add,
             )
         },
     ) { innerPadding ->
@@ -184,36 +174,25 @@ fun TasksMonitorScreen(
                                 text = stringResource(R.string.task_list_title),
                                 color = CyberPalette.TextPrimary,
                                 style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             ServerClockPill(serverNowMs = serverNowMs)
                         }
-                        IconButton(onClick = viewModel::refresh) {
-                            Icon(Icons.Outlined.Refresh, contentDescription = null, tint = CyberPalette.Cyan)
-                        }
+                        TacticalIconButton(
+                            icon = Icons.Outlined.Refresh,
+                            contentDescription = stringResource(R.string.btn_refresh),
+                            onClick = viewModel::refresh,
+                        )
                     }
                 }
 
                 if (state.tasks.isNotEmpty()) {
                     item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.sniper_active_tasks_hdr, activeTasks.size),
-                                color = CyberPalette.TextSecondary,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            CyberStatusChip(
-                                label = "● ${stringResource(R.string.sniper_bot_online)}",
-                                color = CyberPalette.Emerald,
-                            )
-                        }
+                        TacticalSectionLabel(
+                            text = stringResource(R.string.sniper_active_tasks_hdr, activeTasks.size),
+                        )
                     }
                 }
 

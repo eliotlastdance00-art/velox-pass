@@ -3,13 +3,11 @@ package tm.veloxpass.feature.schedule
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -20,13 +18,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,6 +38,9 @@ import tm.veloxpass.core.designsystem.CyberCard
 import tm.veloxpass.core.designsystem.CyberIcons
 import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.R
+import tm.veloxpass.core.designsystem.TacticalIconButton
+import tm.veloxpass.core.designsystem.TacticalPrimaryButton
+import tm.veloxpass.core.designsystem.TacticalSecondaryButton
 import tm.veloxpass.core.designsystem.formatDisplayDateWithWeekday
 import tm.veloxpass.core.model.AppLanguage
 import tm.veloxpass.core.model.TransportVertical
@@ -107,7 +104,7 @@ internal fun ScheduleSearchCard(
                 ) {
                     Text(
                         text = strings.originLabel.uppercase(),
-                        color = CyberPalette.TextSecondary,
+                        color = CyberPalette.TextMuted,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -120,7 +117,7 @@ internal fun ScheduleSearchCard(
                             text = state.originLabel.ifBlank { state.originId },
                             color = CyberPalette.TextPrimary,
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
@@ -128,27 +125,27 @@ internal fun ScheduleSearchCard(
                         if (state.mode == TransportVertical.AIR && state.originId.isNotBlank()) {
                             Text(
                                 text = state.originId,
-                                color = CyberPalette.Cyan,
+                                color = CyberPalette.TextSecondary,
                                 fontFamily = FontFamily.Monospace,
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                             )
                         }
                     }
                 }
 
-                HorizontalDivider(color = CyberPalette.Hairline, modifier = Modifier.padding(vertical = 4.dp))
+                HorizontalDivider(color = CyberPalette.Hairline, modifier = Modifier.padding(vertical = 3.dp))
 
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
                         .clickable(onClick = onOpenDestinationPicker)
-                        .padding(vertical = 6.dp, horizontal = 4.dp),
+                        .padding(vertical = 5.dp, horizontal = 4.dp),
                 ) {
                     Text(
                         text = strings.destinationLabel.uppercase(),
-                        color = CyberPalette.TextSecondary,
+                        color = CyberPalette.TextMuted,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -161,7 +158,7 @@ internal fun ScheduleSearchCard(
                             text = state.destinationLabel.ifBlank { state.destinationId },
                             color = CyberPalette.TextPrimary,
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
@@ -169,30 +166,27 @@ internal fun ScheduleSearchCard(
                         if (state.mode == TransportVertical.AIR && state.destinationId.isNotBlank()) {
                             Text(
                                 text = state.destinationId,
-                                color = CyberPalette.Emerald,
+                                color = CyberPalette.TextSecondary,
                                 fontFamily = FontFamily.Monospace,
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                             )
                         }
                     }
                 }
             }
 
-            IconButton(
+            TacticalIconButton(
+                icon = CyberIcons.Swap,
+                contentDescription = null,
                 onClick = onSwapLocations,
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(CyberPalette.ElevatedSurface)
-                    .border(1.dp, CyberPalette.Cyan.copy(alpha = 0.35f), CircleShape),
-            ) {
-                Icon(CyberIcons.Swap, contentDescription = null, tint = CyberPalette.Cyan, modifier = Modifier.size(20.dp))
-            }
+                tint = CyberPalette.TextPrimary,
+                borderColor = CyberPalette.BorderStrong,
+            )
         }
 
         Surface(
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(9.dp),
             color = CyberPalette.ElevatedSurface,
             border = BorderStroke(1.dp, CyberPalette.Hairline),
             modifier = Modifier
@@ -200,40 +194,33 @@ internal fun ScheduleSearchCard(
                 .clickable(onClick = onOpenDatePicker),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(CyberPalette.Cyan.copy(alpha = 0.14f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Outlined.CalendarMonth,
-                            contentDescription = null,
-                            tint = CyberPalette.Cyan,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
+                    Icon(
+                        Icons.Outlined.CalendarMonth,
+                        contentDescription = null,
+                        tint = CyberPalette.TextSecondary,
+                        modifier = Modifier.size(16.dp),
+                    )
                     Text(
                         text = formatDisplayDateWithWeekday(state.travelDateIso, language),
                         color = CyberPalette.TextPrimary,
                         fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
                     )
                 }
                 Text(
-                    text = "${stringResource(R.string.schedule_change_btn)} ▾",
-                    color = CyberPalette.Cyan,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    text = stringResource(R.string.schedule_change_btn),
+                    color = CyberPalette.TextSecondary,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Medium,
                 )
             }
         }
@@ -245,36 +232,23 @@ internal fun ScheduleSearchCard(
             onSelectDate = onSelectDate,
         )
 
-        Button(
-            onClick = onSearch,
-            enabled = !state.loading,
-            colors = ButtonDefaults.buttonColors(containerColor = CyberPalette.Cyan),
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth().height(48.dp),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Icon(
-                imageVector = Icons.Outlined.Search,
-                contentDescription = null,
-                tint = CyberPalette.Obsidian,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
+            TacticalPrimaryButton(
                 text = strings.searchBtn,
-                color = CyberPalette.Obsidian,
-                fontWeight = FontWeight.Bold,
+                onClick = onSearch,
+                enabled = !state.loading,
+                icon = Icons.Outlined.Search,
+                modifier = Modifier.weight(1f),
             )
-        }
-
-        OutlinedButton(
-            onClick = onCreateSniper,
-            border = BorderStroke(1.dp, CyberPalette.Emerald.copy(alpha = 0.5f)),
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth().height(44.dp),
-        ) {
-            Icon(CyberIcons.Bolt, contentDescription = null, tint = CyberPalette.Emerald, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(strings.snipeBtn, color = CyberPalette.Emerald, fontWeight = FontWeight.SemiBold)
+            TacticalSecondaryButton(
+                text = strings.snipeBtn,
+                onClick = onCreateSniper,
+                icon = CyberIcons.Bolt,
+                modifier = Modifier.weight(1f).height(42.dp),
+            )
         }
     }
 }

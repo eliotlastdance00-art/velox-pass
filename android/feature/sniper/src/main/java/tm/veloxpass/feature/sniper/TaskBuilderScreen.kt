@@ -11,12 +11,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -37,6 +34,8 @@ import tm.veloxpass.core.designsystem.ErrorBanner
 import tm.veloxpass.core.designsystem.LocationPickerDialog
 import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.designsystem.StepProgressHeader
+import tm.veloxpass.core.designsystem.TacticalPrimaryButton
+import tm.veloxpass.core.designsystem.TacticalSecondaryButton
 import tm.veloxpass.core.model.SchedulePrefill
 
 @Composable
@@ -112,39 +111,23 @@ fun TaskBuilderScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            OutlinedButton(
+                            TacticalSecondaryButton(
+                                text = stringResource(if (state.step == 0) R.string.sniper_cancel else R.string.sniper_back),
                                 onClick = {
                                     if (state.step == 0) onCancel() else viewModel.setStep(state.step - 1)
                                 },
                                 enabled = !state.saving,
                                 modifier = Modifier.weight(1f),
-                            ) {
-                                Text(
-                                    text = stringResource(if (state.step == 0) R.string.sniper_cancel else R.string.sniper_back),
-                                    color = CyberPalette.TextSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Button(
+                            )
+                            TacticalPrimaryButton(
+                                text = stringResource(if (state.step < 2) R.string.sniper_next else R.string.sniper_launch),
                                 onClick = {
                                     if (state.step < 2) viewModel.setStep(state.step + 1)
                                     else viewModel.submitTask(onDone)
                                 },
                                 enabled = !state.saving,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = CyberPalette.Cyan,
-                                    contentColor = CyberPalette.Obsidian,
-                                ),
                                 modifier = Modifier.weight(1.3f),
-                            ) {
-                                Text(
-                                    text = stringResource(if (state.step < 2) R.string.sniper_next else R.string.sniper_launch),
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
+                            )
                         }
                     }
                 }

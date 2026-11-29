@@ -23,13 +23,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.OpenInFull
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,6 +47,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import tm.veloxpass.core.designsystem.CyberCard
 import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.R
+import tm.veloxpass.core.designsystem.TacticalPrimaryButton
+import tm.veloxpass.core.designsystem.TacticalSecondaryButton
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -67,7 +66,7 @@ internal fun InAppThreeDsWebCard(
         runCatching { Uri.parse(url).host }.getOrNull().orEmpty().ifBlank { "bank-gateway" }
     }
 
-    CyberCard(borderColor = CyberPalette.Cyan.copy(alpha = 0.6f)) {
+    CyberCard(borderColor = CyberPalette.Hairline) {
         Surface(
             shape = RoundedCornerShape(10.dp),
             color = CyberPalette.Obsidian,
@@ -187,34 +186,19 @@ internal fun InAppThreeDsWebCard(
             )
         }
 
-        Button(
+        TacticalPrimaryButton(
+            text = stringResource(R.string.checkout_verify_status),
             onClick = onVerifyStatus,
-            colors = ButtonDefaults.buttonColors(containerColor = CyberPalette.Emerald),
+            containerColor = CyberPalette.Emerald,
             modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                text = stringResource(R.string.checkout_verify_status),
-                color = CyberPalette.Obsidian,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                softWrap = false,
-            )
-        }
+        )
 
         if (hasSavedCards) {
-            OutlinedButton(
+            TacticalSecondaryButton(
+                text = stringResource(R.string.checkout_choose_saved_card),
                 onClick = onSwitchToSavedCards,
-                border = BorderStroke(1.dp, CyberPalette.Hairline),
                 modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = stringResource(R.string.checkout_choose_saved_card),
-                    color = CyberPalette.TextSecondary,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            )
         }
     }
 }

@@ -144,11 +144,11 @@ fun ScheduleScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(CyberPalette.ElevatedSurface)
-                    .border(1.dp, CyberPalette.Hairline, RoundedCornerShape(11.dp))
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(androidx.compose.ui.graphics.Color(0xFF0C0F14))
+                    .border(1.dp, CyberPalette.Hairline, RoundedCornerShape(10.dp))
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 TabPill(
                     label = strings.availabilityTab,

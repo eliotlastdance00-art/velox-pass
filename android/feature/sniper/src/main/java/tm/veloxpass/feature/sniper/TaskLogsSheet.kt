@@ -2,38 +2,31 @@ package tm.veloxpass.feature.sniper
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -45,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -56,6 +50,8 @@ import androidx.compose.ui.unit.dp
 import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.CyberStatusChip
 import tm.veloxpass.core.designsystem.R
+import tm.veloxpass.core.designsystem.TacticalIconButton
+import tm.veloxpass.core.designsystem.TacticalSecondaryButton
 import tm.veloxpass.core.designsystem.formatErrorBannerText
 import tm.veloxpass.core.model.SniperTaskDomain
 import tm.veloxpass.core.model.TaskLogDomain
@@ -114,7 +110,7 @@ internal fun TaskLogsModalBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = CyberPalette.ElevatedSurface,
+        containerColor = CyberPalette.CardSurface,
         contentColor = CyberPalette.TextPrimary,
     ) {
         Column(
@@ -136,7 +132,7 @@ internal fun TaskLogsModalBottomSheet(
                         text = stringResource(R.string.sniper_logs_title, task.id),
                         color = CyberPalette.TextPrimary,
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -150,57 +146,60 @@ internal fun TaskLogsModalBottomSheet(
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     CyberStatusChip(localizedTaskStatus(task.status), badgeColor)
-                    IconButton(onClick = onDismiss) {
-                        Icon(
-                            imageVector = Icons.Outlined.Close,
-                            contentDescription = stringResource(R.string.btn_close),
-                            tint = CyberPalette.TextSecondary,
-                        )
-                    }
+                    TacticalIconButton(
+                        icon = Icons.Outlined.Close,
+                        contentDescription = stringResource(R.string.btn_close),
+                        onClick = onDismiss,
+                    )
                 }
             }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(CyberPalette.Obsidian)
+                        .border(1.dp, CyberPalette.Hairline, RoundedCornerShape(9.dp))
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
-                    FilterChip(
+                    LogFilterSegment(
+                        label = stringResource(R.string.sniper_logs_filter_all),
                         selected = filter == LogFilter.ALL,
                         onClick = { filter = LogFilter.ALL },
-                        label = { Text(stringResource(R.string.sniper_logs_filter_all), maxLines = 1, softWrap = false) },
+                        modifier = Modifier.weight(1f),
                     )
-                    FilterChip(
+                    LogFilterSegment(
+                        label = stringResource(R.string.sniper_logs_filter_success),
                         selected = filter == LogFilter.SUCCESS,
                         onClick = { filter = LogFilter.SUCCESS },
-                        label = { Text(stringResource(R.string.sniper_logs_filter_success), maxLines = 1, softWrap = false) },
+                        modifier = Modifier.weight(1f),
                     )
-                    FilterChip(
+                    LogFilterSegment(
+                        label = stringResource(R.string.sniper_logs_filter_error),
                         selected = filter == LogFilter.ERRORS,
                         onClick = { filter = LogFilter.ERRORS },
-                        label = { Text(stringResource(R.string.sniper_logs_filter_error), maxLines = 1, softWrap = false) },
+                        modifier = Modifier.weight(1f),
                     )
                 }
-                IconButton(
+                TacticalIconButton(
+                    icon = Icons.Outlined.ContentCopy,
+                    contentDescription = stringResource(R.string.sniper_logs_copy),
                     onClick = {
                         val payload = resolvedLogs.joinToString("\n") { it.second }
                         clipboard.setText(AnnotatedString(payload))
                         copiedNotice = true
                     },
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.ContentCopy,
-                        contentDescription = stringResource(R.string.sniper_logs_copy),
-                        tint = CyberPalette.Cyan,
-                    )
-                }
+                    tint = if (copiedNotice) CyberPalette.Emerald else CyberPalette.TextSecondary,
+                )
             }
 
             if (copiedNotice) {
@@ -211,30 +210,11 @@ internal fun TaskLogsModalBottomSheet(
                 )
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background(CyberPalette.Emerald),
-                )
-                Text(
-                    text = stringResource(R.string.sniper_logs_stream_live),
-                    color = CyberPalette.TextSecondary,
-                    fontFamily = FontFamily.Monospace,
-                    style = MaterialTheme.typography.labelSmall,
-                )
-            }
-
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(10.dp),
                 color = CyberPalette.Obsidian,
                 border = BorderStroke(1.dp, CyberPalette.Hairline),
             ) {
@@ -255,7 +235,7 @@ internal fun TaskLogsModalBottomSheet(
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         items(resolvedLogs, key = { it.first }) { (_, msg, flags) ->
                             val lower = msg.lowercase()
@@ -266,41 +246,31 @@ internal fun TaskLogsModalBottomSheet(
                                 flags.second -> CyberPalette.Emerald to "OK"
                                 lower.contains("00:00") || lower.contains("burst") || lower.contains("hüjüm") ||
                                     lower.contains("импульс") -> CyberPalette.Cyan to "BURST"
-                                else -> CyberPalette.Cyan to "INFO"
+                                else -> CyberPalette.TextSecondary to "INFO"
                             }
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = CyberPalette.CardSurface,
-                                border = BorderStroke(1.dp, color.copy(alpha = 0.28f)),
-                                modifier = Modifier.fillMaxWidth(),
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(CyberPalette.CardSurface)
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.Top,
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.Top,
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(4.dp))
-                                            .background(color.copy(alpha = 0.16f))
-                                            .padding(horizontal = 5.dp, vertical = 2.dp),
-                                    ) {
-                                        Text(
-                                            text = levelTag,
-                                            color = color,
-                                            fontFamily = FontFamily.Monospace,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                        )
-                                    }
-                                    Text(
-                                        text = msg,
-                                        color = if (flags.first || flags.second) color else CyberPalette.TextPrimary,
-                                        fontFamily = FontFamily.Monospace,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
+                                Text(
+                                    text = levelTag.padEnd(5, ' '),
+                                    color = color,
+                                    fontFamily = FontFamily.Monospace,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = msg,
+                                    color = if (flags.first) CyberPalette.Coral else CyberPalette.TextPrimary,
+                                    fontFamily = FontFamily.Monospace,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.weight(1f),
+                                )
                             }
                         }
                     }
@@ -315,26 +285,50 @@ internal fun TaskLogsModalBottomSheet(
                     .padding(bottom = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                OutlinedButton(
+                TacticalSecondaryButton(
+                    text = stringResource(R.string.btn_refresh),
                     onClick = onRefresh,
-                    border = BorderStroke(1.dp, CyberPalette.Cyan.copy(alpha = 0.5f)),
+                    icon = Icons.Outlined.Refresh,
                     modifier = Modifier.weight(1f),
-                ) {
-                    Icon(Icons.Outlined.Refresh, contentDescription = null, tint = CyberPalette.Cyan, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.btn_refresh), color = CyberPalette.Cyan, maxLines = 1, softWrap = false)
-                }
-                Button(
+                )
+                TacticalSecondaryButton(
+                    text = stringResource(R.string.btn_close),
                     onClick = onDismiss,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = CyberPalette.CardSurface,
-                        contentColor = CyberPalette.TextPrimary,
-                    ),
                     modifier = Modifier.weight(1f),
-                ) {
-                    Text(stringResource(R.string.btn_close), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                }
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun LogFilterSegment(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .height(32.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(if (selected) CyberPalette.ElevatedSurface else Color.Transparent)
+            .then(
+                if (selected) Modifier.border(1.dp, CyberPalette.BorderStrong, RoundedCornerShape(6.dp))
+                else Modifier,
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            color = if (selected) CyberPalette.TextPrimary else CyberPalette.TextSecondary,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }

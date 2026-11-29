@@ -7,9 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -22,9 +19,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,6 +42,8 @@ import androidx.compose.ui.unit.sp
 import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.CyberStatusChip
 import tm.veloxpass.core.designsystem.R
+import tm.veloxpass.core.designsystem.TacticalIconButton
+import tm.veloxpass.core.designsystem.TacticalSecondaryButton
 import tm.veloxpass.core.model.SavedCardProfile
 import tm.veloxpass.core.model.VaultBankKind
 import kotlin.math.cos
@@ -60,7 +57,6 @@ internal fun VisualBankCardItem(
     onToggleReveal: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val accent = bankAccentColor(card.bank)
     val panText = when {
         cloak -> "•••• •••• •••• ••••"
         revealed -> card.pan.chunked(4).joinToString(" ")
@@ -72,9 +68,9 @@ internal fun VisualBankCardItem(
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         color = CyberPalette.CardSurface,
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
+        border = BorderStroke(1.dp, CyberPalette.Hairline),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             AuthenticBankCardFace(
@@ -95,33 +91,19 @@ internal fun VisualBankCardItem(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                OutlinedButton(
+                TacticalSecondaryButton(
+                    text = stringResource(if (revealed) R.string.btn_hide else R.string.btn_reveal),
                     onClick = onToggleReveal,
-                    border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(
-                        imageVector = if (revealed) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                        contentDescription = null,
-                        tint = accent,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(if (revealed) R.string.btn_hide else R.string.btn_reveal),
-                        color = accent,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                IconButton(onClick = onDelete) {
-                    Icon(
-                        imageVector = Icons.Outlined.DeleteOutline,
-                        contentDescription = stringResource(R.string.btn_delete),
-                        tint = CyberPalette.Coral,
-                    )
-                }
+                    icon = if (revealed) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                    modifier = Modifier.weight(1f).height(38.dp),
+                )
+                TacticalIconButton(
+                    icon = Icons.Outlined.DeleteOutline,
+                    contentDescription = stringResource(R.string.btn_delete),
+                    onClick = onDelete,
+                    tint = CyberPalette.Coral.copy(alpha = 0.85f),
+                    borderColor = CyberPalette.Coral.copy(alpha = 0.25f),
+                )
             }
         }
     }

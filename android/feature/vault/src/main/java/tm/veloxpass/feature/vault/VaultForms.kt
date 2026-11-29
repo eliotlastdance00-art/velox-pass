@@ -1,6 +1,5 @@
 package tm.veloxpass.feature.vault
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,12 +20,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -50,6 +45,8 @@ import androidx.compose.ui.unit.dp
 import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.ErrorBanner
 import tm.veloxpass.core.designsystem.R
+import tm.veloxpass.core.designsystem.TacticalIconButton
+import tm.veloxpass.core.designsystem.TacticalPrimaryButton
 import tm.veloxpass.core.model.PassengerDraft
 import tm.veloxpass.core.model.VaultBankKind
 
@@ -100,15 +97,14 @@ internal fun AddCardBottomSheet(
                     text = stringResource(R.string.vault_add_card),
                     color = CyberPalette.TextPrimary,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                 )
-                IconButton(onClick = onDismiss) {
-                    Icon(
-                        imageVector = Icons.Outlined.Close,
-                        contentDescription = stringResource(R.string.btn_close),
-                        tint = CyberPalette.TextSecondary,
-                    )
-                }
+                TacticalIconButton(
+                    icon = Icons.Outlined.Close,
+                    contentDescription = stringResource(R.string.btn_close),
+                    onClick = onDismiss,
+                    tint = CyberPalette.TextSecondary,
+                )
             }
 
             // 3-way equal-width bank/scheme selector
@@ -220,7 +216,8 @@ internal fun AddCardBottomSheet(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            Button(
+            TacticalPrimaryButton(
+                text = stringResource(R.string.vault_save_card),
                 onClick = {
                     onAuthorize {
                         if (vm.addCard(label, bank, pan, month, year, holder, cvc)) {
@@ -228,19 +225,8 @@ internal fun AddCardBottomSheet(
                         }
                     }
                 },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = CyberPalette.Cyan,
-                    contentColor = CyberPalette.Obsidian,
-                ),
                 modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = stringResource(R.string.vault_save_card),
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
+            )
         }
     }
 }
@@ -286,15 +272,14 @@ internal fun AddPassengerBottomSheet(
                     text = stringResource(R.string.vault_save_passenger_title),
                     color = CyberPalette.TextPrimary,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                 )
-                IconButton(onClick = onDismiss) {
-                    Icon(
-                        imageVector = Icons.Outlined.Close,
-                        contentDescription = stringResource(R.string.btn_close),
-                        tint = CyberPalette.TextSecondary,
-                    )
-                }
+                TacticalIconButton(
+                    icon = Icons.Outlined.Close,
+                    contentDescription = stringResource(R.string.btn_close),
+                    onClick = onDismiss,
+                    tint = CyberPalette.TextSecondary,
+                )
             }
 
             errorMessage?.let { ErrorBanner(it) }
@@ -381,25 +366,15 @@ internal fun AddPassengerBottomSheet(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-            Button(
+            TacticalPrimaryButton(
+                text = stringResource(R.string.vault_save_passenger_btn),
                 onClick = {
                     if (vm.addPassenger(name, surname, dob, gender, docType, prefix, number, expiry)) {
                         onDismiss()
                     }
                 },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = CyberPalette.Cyan,
-                    contentColor = CyberPalette.Obsidian,
-                ),
                 modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = stringResource(R.string.vault_save_passenger_btn),
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
+            )
         }
     }
 }
@@ -483,16 +458,14 @@ internal fun EditPassengerDialog(
             }
         },
         confirmButton = {
-            Button(
+            TacticalPrimaryButton(
+                text = stringResource(R.string.btn_save),
                 onClick = {
                     if (vm.updatePassenger(passenger.id, name, surname, dob, gender, docType, prefix, number, expiry)) {
                         onDismiss()
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = CyberPalette.Cyan),
-            ) {
-                Text(stringResource(R.string.btn_save), color = CyberPalette.Obsidian, fontWeight = FontWeight.Bold)
-            }
+            )
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {

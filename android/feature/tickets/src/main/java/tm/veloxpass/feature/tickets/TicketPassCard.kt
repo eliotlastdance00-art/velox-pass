@@ -7,22 +7,16 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.SwapHoriz
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,6 +36,7 @@ import tm.veloxpass.core.designsystem.CyberCard
 import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.CyberStatusChip
 import tm.veloxpass.core.designsystem.R
+import tm.veloxpass.core.designsystem.TacticalSecondaryButton
 import tm.veloxpass.core.model.TicketPassDomain
 import tm.veloxpass.core.model.formatDirhamAsTmt
 
@@ -65,7 +60,7 @@ internal fun TicketPassCard(
 
     CyberCard(
         modifier = Modifier.clickable(onClick = onOpenQr),
-        borderColor = CyberPalette.Cyan.copy(alpha = 0.45f),
+        borderColor = CyberPalette.Hairline,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -79,29 +74,30 @@ internal fun TicketPassCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(CyberPalette.Cyan.copy(alpha = 0.16f))
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(CyberPalette.ElevatedSurface)
+                        .padding(horizontal = 7.dp, vertical = 3.dp),
                 ) {
                     Text(
                         text = "#${pass.serviceNumber}",
-                        color = CyberPalette.Cyan,
+                        color = CyberPalette.TextPrimary,
                         fontFamily = FontFamily.Monospace,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
                     )
                 }
                 Column {
                     Text(
                         text = "${pass.origin} → ${pass.destination}",
                         color = CyberPalette.TextPrimary,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = if (cloak) "PNR: ••••••" else "PNR: ${pass.bookingReference}",
-                        color = CyberPalette.TextSecondary,
+                        color = CyberPalette.TextMuted,
                         fontFamily = FontFamily.Monospace,
                         style = MaterialTheme.typography.labelSmall,
                         maxLines = 1,
@@ -109,13 +105,13 @@ internal fun TicketPassCard(
                     )
                 }
             }
-            CyberStatusChip("● ${pass.statusLabel}", CyberPalette.Emerald)
+            CyberStatusChip(pass.statusLabel, CyberPalette.Emerald)
         }
 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 4.dp),
+                .padding(vertical = 2.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -123,8 +119,8 @@ internal fun TicketPassCard(
                 Text(
                     text = depClock,
                     color = CyberPalette.TextPrimary,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace,
                 )
                 Text(
@@ -144,29 +140,28 @@ internal fun TicketPassCard(
                 if (depDate.isNotBlank()) {
                     Text(
                         text = depDate,
-                        color = CyberPalette.Cyan,
+                        color = CyberPalette.TextSecondary,
                         fontFamily = FontFamily.Monospace,
                         style = MaterialTheme.typography.labelSmall,
                     )
                 }
                 Canvas(modifier = Modifier.fillMaxWidth().height(8.dp)) {
                     val y = size.height / 2f
-                    drawCircle(color = CyberPalette.Cyan, radius = 4f, center = Offset(4f, y))
+                    drawCircle(color = CyberPalette.TextSecondary, radius = 3.5f, center = Offset(4f, y))
                     drawLine(
                         color = CyberPalette.Hairline,
                         start = Offset(10f, y),
                         end = Offset(size.width - 10f, y),
-                        strokeWidth = 3f,
+                        strokeWidth = 2.5f,
                         pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f),
                     )
-                    drawCircle(color = CyberPalette.Emerald, radius = 4f, center = Offset(size.width - 4f, y))
+                    drawCircle(color = CyberPalette.Emerald, radius = 3.5f, center = Offset(size.width - 4f, y))
                 }
                 Text(
                     text = stringResource(R.string.tickets_direct_trip),
-                    color = CyberPalette.TextSecondary,
+                    color = CyberPalette.TextMuted,
                     style = MaterialTheme.typography.labelSmall,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 9.5.sp,
                 )
             }
 
@@ -174,8 +169,8 @@ internal fun TicketPassCard(
                 Text(
                     text = arrClock,
                     color = CyberPalette.TextPrimary,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace,
                 )
                 Text(
@@ -189,7 +184,7 @@ internal fun TicketPassCard(
         }
 
         Surface(
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(8.dp),
             color = CyberPalette.ElevatedSurface,
             border = BorderStroke(1.dp, CyberPalette.Hairline),
             modifier = Modifier.fillMaxWidth(),
@@ -197,21 +192,21 @@ internal fun TicketPassCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                    .padding(horizontal = 11.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                     Text(
                         text = stringResource(R.string.tickets_passenger_label),
-                        color = CyberPalette.TextSecondary,
+                        color = CyberPalette.TextMuted,
                         style = MaterialTheme.typography.labelSmall,
                     )
                     Text(
                         text = if (cloak) stringResource(R.string.tickets_passenger_hidden) else pass.passengerName,
                         color = CyberPalette.TextPrimary,
                         style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -219,29 +214,29 @@ internal fun TicketPassCard(
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
                         text = pass.unitAssignment,
-                        color = CyberPalette.Cyan,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
+                        color = CyberPalette.TextPrimary,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
                     )
                     Text(
                         text = formatDirhamAsTmt(pass.totalDirham),
                         color = CyberPalette.Emerald,
                         fontFamily = FontFamily.Monospace,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
                     )
                 }
             }
         }
 
-        Canvas(modifier = Modifier.fillMaxWidth().height(10.dp)) {
+        Canvas(modifier = Modifier.fillMaxWidth().height(8.dp)) {
             val y = size.height / 2f
             drawLine(
                 color = CyberPalette.Hairline,
                 start = Offset(0f, y),
                 end = Offset(size.width, y),
                 strokeWidth = 2f,
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f),
             )
         }
 
@@ -249,59 +244,26 @@ internal fun TicketPassCard(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            OutlinedButton(
+            TacticalSecondaryButton(
+                text = stringResource(R.string.tickets_qr_btn),
                 onClick = onOpenQr,
-                border = BorderStroke(1.dp, CyberPalette.Cyan.copy(alpha = 0.5f)),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                modifier = Modifier.weight(1f),
-            ) {
-                Icon(Icons.Outlined.QrCode2, contentDescription = null, tint = CyberPalette.Cyan, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = stringResource(R.string.tickets_qr_btn),
-                    color = CyberPalette.Cyan,
-                    style = MaterialTheme.typography.labelMedium,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+                icon = Icons.Outlined.QrCode2,
+                modifier = Modifier.weight(1f).height(36.dp),
+            )
             if (onOpenPdf != null) {
-                OutlinedButton(
+                TacticalSecondaryButton(
+                    text = stringResource(R.string.tickets_pdf_btn),
                     onClick = onOpenPdf,
-                    border = BorderStroke(1.dp, CyberPalette.Emerald.copy(alpha = 0.5f)),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(Icons.Outlined.PictureAsPdf, contentDescription = null, tint = CyberPalette.Emerald, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = stringResource(R.string.tickets_pdf_btn),
-                        color = CyberPalette.Emerald,
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            OutlinedButton(
-                onClick = onBookReturn,
-                border = BorderStroke(1.dp, CyberPalette.Amber.copy(alpha = 0.5f)),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                modifier = Modifier.weight(1f),
-            ) {
-                Icon(Icons.Outlined.SwapHoriz, contentDescription = null, tint = CyberPalette.Amber, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = stringResource(R.string.tickets_book_return),
-                    color = CyberPalette.Amber,
-                    style = MaterialTheme.typography.labelMedium,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
+                    icon = Icons.Outlined.PictureAsPdf,
+                    modifier = Modifier.weight(1f).height(36.dp),
                 )
             }
+            TacticalSecondaryButton(
+                text = stringResource(R.string.tickets_book_return),
+                onClick = onBookReturn,
+                icon = Icons.Outlined.SwapHoriz,
+                modifier = Modifier.weight(1f).height(36.dp),
+            )
         }
     }
 }

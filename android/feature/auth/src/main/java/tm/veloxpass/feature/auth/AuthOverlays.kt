@@ -24,9 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -54,6 +52,8 @@ import tm.veloxpass.core.designsystem.CyberCard
 import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.CyberStatusChip
 import tm.veloxpass.core.designsystem.R
+import tm.veloxpass.core.designsystem.TacticalPrimaryButton
+import tm.veloxpass.core.designsystem.TacticalSecondaryButton
 import tm.veloxpass.core.model.AppLanguage
 import tm.veloxpass.core.model.CaptchaKindUi
 import tm.veloxpass.core.model.CaptchaPromptRequest
@@ -286,28 +286,17 @@ fun LicenseGateScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OutlinedButton(
+                TacticalSecondaryButton(
+                    text = copyIdLabel,
                     onClick = { clipboard.setText(AnnotatedString(license.deviceId)) },
                     modifier = Modifier.weight(1f),
-                ) {
-                    Text(copyIdLabel, color = CyberPalette.Cyan)
-                }
-                Button(
+                )
+                TacticalPrimaryButton(
+                    text = refreshLabel,
                     onClick = onRefresh,
                     enabled = !checking,
-                    colors = ButtonDefaults.buttonColors(containerColor = CyberPalette.Cyan),
                     modifier = Modifier.weight(1f),
-                ) {
-                    if (checking) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                            color = CyberPalette.Obsidian,
-                        )
-                    } else {
-                        Text(refreshLabel, color = CyberPalette.Obsidian, fontWeight = FontWeight.Bold)
-                    }
-                }
+                )
             }
         }
     }
@@ -344,13 +333,11 @@ fun StartupFailureScreen(
                 style = MaterialTheme.typography.bodySmall,
             )
             Spacer(Modifier.height(4.dp))
-            Button(
+            TacticalPrimaryButton(
+                text = retryLabel,
                 onClick = onRetry,
-                colors = ButtonDefaults.buttonColors(containerColor = CyberPalette.Cyan),
                 modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(retryLabel, color = CyberPalette.Obsidian, fontWeight = FontWeight.Bold)
-            }
+            )
         }
     }
 }

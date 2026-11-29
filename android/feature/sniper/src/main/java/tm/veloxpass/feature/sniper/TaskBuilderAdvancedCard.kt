@@ -19,7 +19,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -42,6 +41,7 @@ import tm.veloxpass.core.designsystem.CyberCard
 import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.FutureOrTodaySelectableDates
 import tm.veloxpass.core.designsystem.R
+import tm.veloxpass.core.designsystem.TacticalSecondaryButton
 import tm.veloxpass.core.designsystem.formatDisplayDateWithWeekday
 import tm.veloxpass.core.model.AppLanguage
 import tm.veloxpass.core.model.TransportVertical
@@ -184,9 +184,10 @@ fun TaskBuilderAdvancedCard(
                     singleLine = true,
                     modifier = Modifier.weight(1f),
                 )
-                OutlinedButton(onClick = { vm.setShowWagonMap(true) }) {
-                    Text(stringResource(R.string.task_seat_map), color = CyberPalette.Cyan)
-                }
+                TacticalSecondaryButton(
+                    text = stringResource(R.string.task_seat_map),
+                    onClick = { vm.setShowWagonMap(true) },
+                )
             }
         }
 

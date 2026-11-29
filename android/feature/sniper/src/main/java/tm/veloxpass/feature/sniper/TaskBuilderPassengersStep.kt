@@ -3,12 +3,9 @@ package tm.veloxpass.feature.sniper
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
@@ -16,15 +13,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,12 +32,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import tm.veloxpass.core.designsystem.CyberCard
 import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.CyberStatusChip
 import tm.veloxpass.core.designsystem.R
+import tm.veloxpass.core.designsystem.TacticalIconButton
+import tm.veloxpass.core.designsystem.TacticalPrimaryButton
+import tm.veloxpass.core.designsystem.TacticalSecondaryButton
 import tm.veloxpass.core.model.PassengerRules
 import tm.veloxpass.core.model.TransportVertical
 
@@ -75,16 +71,14 @@ fun StepPassengersContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel) {
                 )
             },
             confirmButton = {
-                Button(
+                TacticalPrimaryButton(
+                    text = stringResource(R.string.btn_ok),
                     onClick = {
                         vm.saveCurrentAsGroup(groupNameInput)
                         groupNameInput = ""
                         showGroupDialog = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = CyberPalette.Cyan),
-                ) {
-                    Text(stringResource(R.string.btn_ok), color = CyberPalette.Obsidian, fontWeight = FontWeight.Bold)
-                }
+                )
             },
             dismissButton = {
                 TextButton(onClick = { showGroupDialog = false }) {
@@ -95,34 +89,24 @@ fun StepPassengersContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel) {
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        FlowRow(
+        Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (state.mode == TransportVertical.RAIL) {
-                OutlinedButton(
+                TacticalSecondaryButton(
+                    text = stringResource(R.string.task_sync_pax),
                     onClick = vm::syncCloudPassengers,
                     enabled = !state.syncingCloudPassengers,
-                ) {
-                    if (state.syncingCloudPassengers) {
-                        CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = CyberPalette.Cyan)
-                        Spacer(Modifier.width(6.dp))
-                    }
-                    Text(
-                        text = stringResource(R.string.task_sync_pax),
-                        color = CyberPalette.Cyan,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-            }
-            OutlinedButton(onClick = { showGroupDialog = true }) {
-                Text(
-                    text = stringResource(R.string.task_save_group),
-                    color = CyberPalette.Emerald,
-                    textAlign = TextAlign.Center,
+                    icon = if (state.syncingCloudPassengers) null else Icons.Outlined.CloudSync,
+                    modifier = Modifier.weight(1f),
                 )
             }
+            TacticalSecondaryButton(
+                text = stringResource(R.string.task_save_group),
+                onClick = { showGroupDialog = true },
+                modifier = Modifier.weight(1f),
+            )
         }
 
         if (state.passengerGroups.isNotEmpty()) {
@@ -201,23 +185,22 @@ fun StepPassengersContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel) {
                                 color = CyberPalette.Cyan,
                             )
                         }
-                        IconButton(
+                        TacticalIconButton(
+                            icon = if (lastSavedIndex == idx) Icons.Outlined.CheckCircle else Icons.Outlined.BookmarkAdd,
+                            contentDescription = stringResource(R.string.sniper_save_pax_quick),
                             onClick = {
                                 if (vm.savePassengerToVault(idx)) lastSavedIndex = idx
                             },
-                            modifier = Modifier.size(32.dp),
-                        ) {
-                            Icon(
-                                imageVector = if (lastSavedIndex == idx) Icons.Outlined.CheckCircle else Icons.Outlined.BookmarkAdd,
-                                contentDescription = stringResource(R.string.sniper_save_pax_quick),
-                                tint = if (lastSavedIndex == idx) CyberPalette.Emerald else CyberPalette.Cyan,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
+                            tint = if (lastSavedIndex == idx) CyberPalette.Emerald else CyberPalette.TextSecondary,
+                        )
                         if (state.passengers.size > 1) {
-                            IconButton(onClick = { vm.removePassenger(idx) }, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.Outlined.Close, contentDescription = null, tint = CyberPalette.Coral, modifier = Modifier.size(18.dp))
-                            }
+                            TacticalIconButton(
+                                icon = Icons.Outlined.Close,
+                                contentDescription = stringResource(R.string.btn_delete),
+                                onClick = { vm.removePassenger(idx) },
+                                tint = CyberPalette.Coral.copy(alpha = 0.85f),
+                                borderColor = CyberPalette.Coral.copy(alpha = 0.25f),
+                            )
                         }
                     }
                 }
@@ -326,9 +309,11 @@ fun StepPassengersContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel) {
             }
         }
 
-        OutlinedButton(onClick = vm::addBlankPassenger, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.sniper_add_passenger), color = CyberPalette.Cyan)
-        }
+        TacticalSecondaryButton(
+            text = stringResource(R.string.sniper_add_passenger),
+            onClick = vm::addBlankPassenger,
+            modifier = Modifier.fillMaxWidth(),
+        )
 
         CyberCard {
             Text(

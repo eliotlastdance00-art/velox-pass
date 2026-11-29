@@ -13,11 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,6 +30,8 @@ import tm.veloxpass.core.designsystem.CyberCard
 import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.CyberStatusChip
 import tm.veloxpass.core.designsystem.R
+import tm.veloxpass.core.designsystem.TacticalPrimaryButton
+import tm.veloxpass.core.designsystem.TacticalSecondaryButton
 import tm.veloxpass.core.designsystem.formatShortDate
 import tm.veloxpass.core.model.RailLiveTripAvailabilityDomain
 import tm.veloxpass.core.model.ScheduleEntryDomain
@@ -53,9 +52,7 @@ fun RailLiveTripCard(
         .filter { it.availableSeats > 0 && it.priceTmt > 0.0 }
         .minOfOrNull { it.priceTmt }
 
-    CyberCard(
-        borderColor = if (soldOut) CyberPalette.Coral.copy(alpha = 0.4f) else CyberPalette.Cyan.copy(alpha = 0.45f),
-    ) {
+    CyberCard(borderColor = CyberPalette.Hairline) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -64,28 +61,29 @@ fun RailLiveTripCard(
             Row(
                 modifier = Modifier.weight(1f).padding(end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(CyberPalette.Cyan.copy(alpha = 0.16f))
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(CyberPalette.ElevatedSurface)
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                 ) {
                     Text(
                         text = "#${trip.trainRunNumber}",
-                        color = CyberPalette.Cyan,
+                        color = CyberPalette.TextPrimary,
                         fontFamily = FontFamily.Monospace,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
                     )
                 }
                 Column {
                     Text(
                         text = "${trip.departureTime.takeLast(5)} → ${trip.arrivalTime.takeLast(5)}",
                         color = CyberPalette.TextPrimary,
+                        fontFamily = FontFamily.Monospace,
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                     )
                     Text(
                         text = "${trip.source} → ${trip.destination} · ${trip.travelTimeMin / 60}s ${trip.travelTimeMin % 60}m",
@@ -106,7 +104,7 @@ fun RailLiveTripCard(
             }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
             val lowerWord = stringResource(R.string.schedule_lower_short)
             val upperWord = stringResource(R.string.schedule_upper_short)
             trip.wagonClasses.forEach { wc ->
@@ -116,15 +114,15 @@ fun RailLiveTripCard(
                     else -> CyberPalette.Amber
                 }
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(8.dp),
                     color = CyberPalette.ElevatedSurface,
-                    border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
+                    border = BorderStroke(1.dp, CyberPalette.Hairline),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                            .padding(horizontal = 11.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -137,7 +135,7 @@ fun RailLiveTripCard(
                                 text = wc.wagonTypeTitle,
                                 color = CyberPalette.TextPrimary,
                                 style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Medium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -145,7 +143,7 @@ fun RailLiveTripCard(
                                 text = "${wc.priceTmt.toInt()} TMT",
                                 color = CyberPalette.TextSecondary,
                                 fontFamily = FontFamily.Monospace,
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.labelSmall,
                                 maxLines = 1,
                             )
                         }
@@ -154,12 +152,12 @@ fun RailLiveTripCard(
                                 text = stringResource(R.string.schedule_seats_count_fmt, wc.availableSeats),
                                 color = accent,
                                 fontFamily = FontFamily.Monospace,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
                             )
                             Text(
                                 text = "${wc.lowerSeats} $lowerWord · ${wc.upperSeats} $upperWord",
-                                color = CyberPalette.TextSecondary,
+                                color = CyberPalette.TextMuted,
                                 fontFamily = FontFamily.Monospace,
                                 style = MaterialTheme.typography.labelSmall,
                             )
@@ -170,27 +168,18 @@ fun RailLiveTripCard(
         }
 
         if (soldOut) {
-            Button(
+            TacticalPrimaryButton(
+                text = stringResource(R.string.schedule_sold_out_snipe, snipeLabel),
                 onClick = onSnipe,
-                colors = ButtonDefaults.buttonColors(containerColor = CyberPalette.Amber),
-                shape = RoundedCornerShape(10.dp),
+                containerColor = CyberPalette.Amber,
                 modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = stringResource(R.string.schedule_sold_out_snipe, snipeLabel),
-                    color = CyberPalette.Obsidian,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
+            )
         } else {
-            OutlinedButton(
+            TacticalSecondaryButton(
+                text = snipeLabel,
                 onClick = onSnipe,
-                border = BorderStroke(1.dp, CyberPalette.Cyan.copy(alpha = 0.5f)),
-                shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(snipeLabel, color = CyberPalette.Cyan, fontWeight = FontWeight.SemiBold)
-            }
+            )
         }
     }
 }
@@ -214,22 +203,36 @@ fun FiveDaySeatRadarStrip(
                 text = stringResource(R.string.schedule_radar_title),
                 color = CyberPalette.TextPrimary,
                 style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f).padding(end = 8.dp),
             )
-            OutlinedButton(onClick = { if (scanning) onCancelScan() else onScan() }) {
-                if (scanning) {
-                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = CyberPalette.Cyan)
-                    Spacer(Modifier.width(6.dp))
+            Surface(
+                shape = RoundedCornerShape(7.dp),
+                color = CyberPalette.ElevatedSurface,
+                border = BorderStroke(1.dp, CyberPalette.BorderStrong),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(7.dp))
+                    .clickable { if (scanning) onCancelScan() else onScan() },
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (scanning) {
+                        CircularProgressIndicator(modifier = Modifier.size(12.dp), strokeWidth = 1.8.dp, color = CyberPalette.Cyan)
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(
+                        text = stringResource(
+                            if (scanning) R.string.schedule_radar_scanning else R.string.schedule_radar_scan_btn,
+                        ),
+                        color = CyberPalette.TextPrimary,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
                 }
-                Text(
-                    text = stringResource(
-                        if (scanning) R.string.schedule_radar_scanning else R.string.schedule_radar_scan_btn,
-                    ),
-                    color = CyberPalette.Cyan,
-                    maxLines = 1,
-                    softWrap = false,
-                )
             }
         }
         if (days.isNotEmpty()) {
@@ -243,20 +246,23 @@ fun FiveDaySeatRadarStrip(
                     val minPrice = day.minPriceTmt
                     val accent = when {
                         day.loading -> CyberPalette.Cyan
-                        day.failed -> CyberPalette.TextSecondary
+                        day.failed -> CyberPalette.TextMuted
                         available -> CyberPalette.Emerald
                         else -> CyberPalette.Coral
                     }
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (selected) accent.copy(alpha = 0.16f) else CyberPalette.ElevatedSurface,
-                        border = BorderStroke(1.dp, if (selected) CyberPalette.Cyan else accent.copy(alpha = 0.45f)),
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (selected) CyberPalette.SurfaceHover else CyberPalette.ElevatedSurface,
+                        border = BorderStroke(
+                            1.dp,
+                            if (selected) CyberPalette.Cyan.copy(alpha = 0.65f) else CyberPalette.Hairline,
+                        ),
                         modifier = Modifier
                             .weight(1f)
                             .clickable { onSelectDate(day.dateIso) },
                     ) {
                         Column(
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 7.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
@@ -265,7 +271,7 @@ fun FiveDaySeatRadarStrip(
                                 color = CyberPalette.TextPrimary,
                                 fontFamily = FontFamily.Monospace,
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 maxLines = 1,
                             )
                             Text(
@@ -300,24 +306,26 @@ fun TripOfferCard(
     snipeLabel: String,
     onSnipe: () -> Unit,
 ) {
-    val accent = if (offer.mode == TransportVertical.RAIL) CyberPalette.Cyan else CyberPalette.SkyAccent
-    CyberCard(borderColor = accent.copy(alpha = 0.35f)) {
+    CyberCard(borderColor = CyberPalette.Hairline) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                 Text(
                     text = "${offer.serviceNumber} · ${offer.departureTime} → ${offer.arrivalTime}",
                     color = CyberPalette.TextPrimary,
+                    fontFamily = FontFamily.Monospace,
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                 )
                 Text(
                     text = "${offer.originLabel} → ${offer.destinationLabel}",
                     color = CyberPalette.TextSecondary,
                     style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             CyberStatusChip(
@@ -331,7 +339,7 @@ fun TripOfferCard(
                 text = offer.airCabins.joinToString(" · ") {
                     "${it.cabin.name}: ${formatDirhamAsTmt(it.priceDirham)} (${it.seatsLeft})"
                 },
-                color = CyberPalette.SkyAccent,
+                color = if (offer.mode == TransportVertical.AIR) CyberPalette.SkyAccent else CyberPalette.TextSecondary,
                 style = MaterialTheme.typography.bodySmall,
             )
         }
@@ -343,12 +351,14 @@ fun TripOfferCard(
         ) {
             Text(
                 text = "${offer.availableCount} $seatsLeftLabel",
-                color = CyberPalette.Amber,
-                style = MaterialTheme.typography.labelMedium,
+                color = CyberPalette.TextSecondary,
+                fontFamily = FontFamily.Monospace,
+                style = MaterialTheme.typography.labelSmall,
             )
-            OutlinedButton(onClick = onSnipe) {
-                Text(snipeLabel, color = CyberPalette.Cyan)
-            }
+            TacticalSecondaryButton(
+                text = snipeLabel,
+                onClick = onSnipe,
+            )
         }
     }
 }
@@ -365,27 +375,31 @@ fun ScheduleTimetableCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
                 Text(
                     text = "${entry.serviceNumber} · ${entry.departureTime} → ${entry.arrivalTime}",
                     color = CyberPalette.TextPrimary,
+                    fontFamily = FontFamily.Monospace,
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = "${entry.originLabel} → ${entry.destinationLabel} (${entry.durationLabel})",
+                    text = "${entry.originLabel} → ${entry.destinationLabel} · ${entry.durationLabel}",
                     color = CyberPalette.TextSecondary,
                     style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            OutlinedButton(onClick = onSnipe) {
-                Text(snipeLabel, color = CyberPalette.Cyan)
-            }
+            TacticalSecondaryButton(
+                text = snipeLabel,
+                onClick = onSnipe,
+            )
         }
         if (entry.operatingDays.isNotEmpty()) {
             Text(
                 text = entry.operatingDays.joinToString(", "),
-                color = CyberPalette.Amber,
+                color = CyberPalette.TextMuted,
                 style = MaterialTheme.typography.labelSmall,
             )
         }

@@ -1,29 +1,29 @@
 package tm.veloxpass.feature.tickets
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Timer
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -45,6 +46,7 @@ import tm.veloxpass.core.designsystem.LocalGhostCloak
 import tm.veloxpass.core.designsystem.OfflineErrorCard
 import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.designsystem.SecureScreenEffect
+import tm.veloxpass.core.designsystem.TacticalSecondaryButton
 import tm.veloxpass.core.designsystem.TransportModeSwitcher
 import tm.veloxpass.core.designsystem.classifyUiMessage
 import tm.veloxpass.core.model.SchedulePrefill
@@ -100,32 +102,27 @@ fun TicketsScreen(
         }
         item {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = viewModel::refresh, modifier = Modifier.weight(1f)) {
-                    Icon(
-                        imageVector = Icons.Outlined.Refresh,
-                        contentDescription = null,
-                        tint = CyberPalette.Cyan,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(refreshLabel, color = CyberPalette.Cyan)
-                }
-                OutlinedButton(onClick = viewModel::toggleSortOrder) {
-                    Text(
-                        text = stringResource(
-                            if (state.sortOrder == TicketSortOrder.SOONEST) {
-                                R.string.tickets_sort_soonest
-                            } else {
-                                R.string.tickets_sort_latest
-                            },
-                        ),
-                        color = CyberPalette.Amber,
-                    )
-                }
+                TacticalSecondaryButton(
+                    text = refreshLabel,
+                    onClick = viewModel::refresh,
+                    icon = Icons.Outlined.Refresh,
+                    modifier = Modifier.weight(1f).height(38.dp),
+                )
+                TacticalSecondaryButton(
+                    text = stringResource(
+                        if (state.sortOrder == TicketSortOrder.SOONEST) {
+                            R.string.tickets_sort_soonest
+                        } else {
+                            R.string.tickets_sort_latest
+                        },
+                    ),
+                    onClick = viewModel::toggleSortOrder,
+                    modifier = Modifier.height(38.dp),
+                )
             }
         }
         item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(TicketDateFilter.entries) { filter ->
                     val labelRes = when (filter) {
                         TicketDateFilter.ALL -> R.string.tickets_filter_all
@@ -133,11 +130,27 @@ fun TicketsScreen(
                         TicketDateFilter.TODAY -> R.string.tickets_filter_today
                         TicketDateFilter.YESTERDAY -> R.string.tickets_filter_yesterday
                     }
-                    FilterChip(
-                        selected = state.dateFilter == filter,
-                        onClick = { viewModel.setDateFilter(filter) },
-                        label = { Text(stringResource(labelRes)) },
-                    )
+                    val selected = state.dateFilter == filter
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(if (selected) CyberPalette.ElevatedSurface else Color(0xFF0C0F14))
+                            .border(
+                                1.dp,
+                                if (selected) CyberPalette.BorderStrong else CyberPalette.Hairline,
+                                RoundedCornerShape(7.dp),
+                            )
+                            .clickable { viewModel.setDateFilter(filter) }
+                            .padding(horizontal = 11.dp, vertical = 6.dp),
+                    ) {
+                        Text(
+                            text = stringResource(labelRes),
+                            color = if (selected) CyberPalette.TextPrimary else CyberPalette.TextSecondary,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }
@@ -145,7 +158,7 @@ fun TicketsScreen(
         if (nextTrip != null) {
             item {
                 val (pass, eta) = nextTrip
-                CyberCard(borderColor = CyberPalette.Emerald.copy(alpha = 0.6f)) {
+                CyberCard(borderColor = CyberPalette.Hairline) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -153,16 +166,16 @@ fun TicketsScreen(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(38.dp)
+                                .size(34.dp)
                                 .clip(CircleShape)
-                                .background(CyberPalette.Emerald.copy(alpha = 0.14f)),
+                                .background(CyberPalette.ElevatedSurface),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Timer,
                                 contentDescription = null,
                                 tint = CyberPalette.Emerald,
-                                modifier = Modifier.size(20.dp),
+                                modifier = Modifier.size(17.dp),
                             )
                         }
                         Column(modifier = Modifier.weight(1f)) {
@@ -170,12 +183,13 @@ fun TicketsScreen(
                                 text = stringResource(R.string.tickets_next_dep_fmt, eta),
                                 color = CyberPalette.Emerald,
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                             )
                             Text(
                                 text = "#${pass.serviceNumber} · ${pass.origin} → ${pass.destination}",
                                 color = CyberPalette.TextPrimary,
-                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )

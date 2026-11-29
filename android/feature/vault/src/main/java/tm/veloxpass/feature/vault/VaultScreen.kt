@@ -9,12 +9,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -26,13 +25,8 @@ import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -60,6 +54,10 @@ import tm.veloxpass.core.designsystem.ErrorBanner
 import tm.veloxpass.core.designsystem.LocalGhostCloak
 import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.designsystem.SecureScreenEffect
+import tm.veloxpass.core.designsystem.TacticalIconButton
+import tm.veloxpass.core.designsystem.TacticalPrimaryButton
+import tm.veloxpass.core.designsystem.TacticalSecondaryButton
+import tm.veloxpass.core.designsystem.TacticalSectionLabel
 import tm.veloxpass.core.model.AppFeatures
 import tm.veloxpass.core.security.BiometricHelper
 
@@ -120,45 +118,44 @@ fun VaultScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = CyberPalette.CardSurface,
-                border = BorderStroke(1.dp, CyberPalette.Hairline),
-                modifier = Modifier.fillMaxWidth(),
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFF0C0F14))
+                    .border(1.dp, CyberPalette.Hairline, RoundedCornerShape(10.dp))
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    listOf(
-                        VaultSection.ACCOUNTS to accountsLabel,
-                        VaultSection.CARDS to cardsLabel,
-                        VaultSection.PASSENGERS to passengersLabel,
-                    ).forEach { (section, label) ->
-                        val selected = state.section == section
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(9.dp))
-                                .background(
-                                    if (selected) CyberPalette.Cyan.copy(alpha = 0.16f) else Color.Transparent,
-                                )
-                                .clickable { viewModel.selectSection(section) }
-                                .padding(vertical = 9.dp, horizontal = 6.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = label,
-                                color = if (selected) CyberPalette.Cyan else CyberPalette.TextSecondary,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
+                listOf(
+                    VaultSection.ACCOUNTS to accountsLabel,
+                    VaultSection.CARDS to cardsLabel,
+                    VaultSection.PASSENGERS to passengersLabel,
+                ).forEach { (section, label) ->
+                    val selected = state.section == section
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(34.dp)
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(if (selected) CyberPalette.ElevatedSurface else Color.Transparent)
+                            .then(
+                                if (selected) Modifier.border(1.dp, CyberPalette.BorderStrong, RoundedCornerShape(7.dp))
+                                else Modifier,
                             )
-                        }
+                            .clickable { viewModel.selectSection(section) }
+                            .padding(horizontal = 6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (selected) CyberPalette.TextPrimary else CyberPalette.TextSecondary,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }
@@ -188,9 +185,11 @@ fun VaultScreen(
                                 fontFamily = FontFamily.Monospace,
                                 style = MaterialTheme.typography.bodySmall,
                             )
-                            OutlinedButton(onClick = viewModel::refreshLicense, modifier = Modifier.fillMaxWidth()) {
-                                Text(stringResource(R.string.vault_refresh_license), color = CyberPalette.Cyan)
-                            }
+                            TacticalSecondaryButton(
+                                text = stringResource(R.string.vault_refresh_license),
+                                onClick = viewModel::refreshLicense,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                         }
                     }
                 }
@@ -208,23 +207,12 @@ fun VaultScreen(
                     )
                 }
                 item {
-                    Button(
+                    TacticalPrimaryButton(
+                        text = stringResource(R.string.vault_add_card),
                         onClick = { showAddCardSheet = true },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = CyberPalette.Cyan,
-                            contentColor = CyberPalette.Obsidian,
-                        ),
+                        icon = Icons.Outlined.Add,
                         modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.vault_add_card),
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    }
+                    )
                 }
             }
             VaultSection.PASSENGERS -> {
@@ -233,73 +221,26 @@ fun VaultScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        OutlinedButton(
+                        TacticalSecondaryButton(
+                            text = stringResource(R.string.vault_sync_pax_railway),
                             onClick = viewModel::syncCloudPassengers,
                             enabled = !state.syncingPassengers,
-                            border = BorderStroke(1.dp, CyberPalette.Cyan.copy(alpha = 0.5f)),
+                            icon = if (state.syncingPassengers) null else Icons.Outlined.CloudSync,
                             modifier = Modifier.weight(1f),
-                        ) {
-                            if (state.syncingPassengers) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(14.dp),
-                                    strokeWidth = 2.dp,
-                                    color = CyberPalette.Cyan,
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Outlined.CloudSync,
-                                    contentDescription = null,
-                                    tint = CyberPalette.Cyan,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.vault_sync_pax_railway),
-                                color = CyberPalette.Cyan,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Button(
+                        )
+                        TacticalPrimaryButton(
+                            text = stringResource(R.string.vault_add_passenger_btn),
                             onClick = { showAddPassengerSheet = true },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = CyberPalette.Cyan,
-                                contentColor = CyberPalette.Obsidian,
-                            ),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = stringResource(R.string.vault_add_passenger_btn),
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+                            icon = Icons.Outlined.Add,
+                            modifier = Modifier.weight(1f).height(40.dp),
+                        )
                     }
                 }
                 if (state.passengers.isNotEmpty()) {
                     item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.vault_pax_saved_hdr, state.passengers.size),
-                                color = CyberPalette.TextSecondary,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            CyberStatusChip(
-                                label = "● ${stringResource(R.string.vault_pax_autofill_badge)}",
-                                color = CyberPalette.Cyan,
-                            )
-                        }
+                        TacticalSectionLabel(
+                            text = stringResource(R.string.vault_pax_saved_hdr, state.passengers.size),
+                        )
                     }
                 }
                 items(state.passengers, key = { it.id }) { p ->
@@ -337,20 +278,20 @@ fun VaultScreen(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(42.dp)
+                                        .size(36.dp)
                                         .clip(CircleShape)
-                                        .background(CyberPalette.Cyan.copy(alpha = 0.14f))
-                                        .border(1.dp, CyberPalette.Cyan.copy(alpha = 0.4f), CircleShape),
+                                        .background(CyberPalette.ElevatedSurface)
+                                        .border(1.dp, CyberPalette.BorderStrong, CircleShape),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
                                         text = if (cloak) "••" else initials,
-                                        color = CyberPalette.Cyan,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold,
+                                        color = CyberPalette.TextPrimary,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
                                     )
                                 }
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -358,7 +299,8 @@ fun VaultScreen(
                                         Text(
                                             text = if (cloak) stringResource(R.string.tickets_passenger_hidden) else "${p.name} ${p.surname}",
                                             color = CyberPalette.TextPrimary,
-                                            fontWeight = FontWeight.Bold,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f, fill = false),
@@ -373,26 +315,25 @@ fun VaultScreen(
                                     )
                                 }
                             }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(onClick = { editing = true }) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Edit,
-                                        contentDescription = stringResource(R.string.btn_edit),
-                                        tint = CyberPalette.Cyan,
-                                    )
-                                }
-                                IconButton(onClick = { viewModel.deletePassenger(p.id) }) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.DeleteOutline,
-                                        contentDescription = stringResource(R.string.btn_delete),
-                                        tint = CyberPalette.Coral,
-                                    )
-                                }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                TacticalIconButton(
+                                    icon = Icons.Outlined.Edit,
+                                    contentDescription = stringResource(R.string.btn_edit),
+                                    onClick = { editing = true },
+                                    tint = CyberPalette.TextSecondary,
+                                )
+                                TacticalIconButton(
+                                    icon = Icons.Outlined.DeleteOutline,
+                                    contentDescription = stringResource(R.string.btn_delete),
+                                    onClick = { viewModel.deletePassenger(p.id) },
+                                    tint = CyberPalette.Coral.copy(alpha = 0.85f),
+                                    borderColor = CyberPalette.Coral.copy(alpha = 0.25f),
+                                )
                             }
                         }
                         if (docDisplay.isNotBlank()) {
                             Surface(
-                                shape = RoundedCornerShape(8.dp),
+                                shape = RoundedCornerShape(7.dp),
                                 color = CyberPalette.ElevatedSurface,
                                 border = BorderStroke(1.dp, CyberPalette.Hairline),
                                 modifier = Modifier.fillMaxWidth(),
@@ -405,15 +346,15 @@ fun VaultScreen(
                                     Icon(
                                         imageVector = Icons.Outlined.Badge,
                                         contentDescription = null,
-                                        tint = CyberPalette.Cyan,
+                                        tint = CyberPalette.TextSecondary,
                                         modifier = Modifier.size(14.dp),
                                     )
                                     Text(
                                         text = docDisplay,
                                         color = CyberPalette.TextPrimary,
                                         fontFamily = FontFamily.Monospace,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Medium,
                                     )
                                 }
                             }

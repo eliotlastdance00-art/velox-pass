@@ -79,31 +79,31 @@ internal fun HudActionChip(
 ) {
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(8.dp))
             .clickable(enabled = enabled, onClick = onClick),
-        shape = RoundedCornerShape(10.dp),
-        color = if (active) accent.copy(alpha = 0.16f) else CyberPalette.ElevatedSurface,
+        shape = RoundedCornerShape(8.dp),
+        color = if (active) accent.copy(alpha = 0.12f) else CyberPalette.ElevatedSurface,
         border = BorderStroke(
             1.dp,
-            if (active) accent.copy(alpha = 0.7f) else accent.copy(alpha = 0.35f),
+            if (active) accent.copy(alpha = 0.5f) else CyberPalette.Hairline,
         ),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = accent,
+                tint = if (active) accent else CyberPalette.TextSecondary,
                 modifier = Modifier.size(14.dp),
             )
             Text(
                 text = label,
                 color = if (active) accent else CyberPalette.TextPrimary,
                 style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,15 +20,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -55,6 +49,10 @@ import tm.veloxpass.core.designsystem.CyberStatusChip
 import tm.veloxpass.core.designsystem.ErrorBanner
 import tm.veloxpass.core.designsystem.LocalGhostCloak
 import tm.veloxpass.core.designsystem.R
+import tm.veloxpass.core.designsystem.TacticalDangerButton
+import tm.veloxpass.core.designsystem.TacticalIconButton
+import tm.veloxpass.core.designsystem.TacticalSecondaryButton
+import tm.veloxpass.core.designsystem.TacticalSectionLabel
 import tm.veloxpass.core.designsystem.TransportModeSwitcher
 import tm.veloxpass.core.model.TransportVertical
 import tm.veloxpass.core.security.PermissionStatusHelper
@@ -131,109 +129,73 @@ fun AuthAccountCard(
     }
 
     val isCurrentAlive = if (state.mode == TransportVertical.RAIL) railAlive else airAlive
-    val accent = if (isCurrentAlive) CyberPalette.Emerald else CyberPalette.Cyan
 
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(containerColor = CyberPalette.CardSurface),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
+        border = BorderStroke(1.dp, CyberPalette.Hairline),
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(3.dp)
-                    .background(accent),
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            TacticalSectionLabel(text = stringResource(R.string.auth_terminal_mode))
+            TransportModeSwitcher(
+                selected = state.mode,
+                railLabel = strings.railLabel,
+                airLabel = strings.airLabel,
+                onSelect = viewModel::selectMode,
             )
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.auth_terminal_mode),
-                    color = CyberPalette.TextSecondary,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-                TransportModeSwitcher(
-                    selected = state.mode,
-                    railLabel = strings.railLabel,
-                    airLabel = strings.airLabel,
-                    onSelect = viewModel::selectMode,
-                )
 
-                AuthCardHeader(
-                    mode = state.mode,
-                    isAlive = isCurrentAlive,
-                    displayName = state.displayName,
-                    phone = if (state.mode == TransportVertical.RAIL) state.railPhone else state.airPhone,
-                    guardReady = guardReady,
-                    cloak = cloak,
-                    strings = strings,
-                    onEditName = { editNameOpen = true },
-                )
+            AuthCardHeader(
+                mode = state.mode,
+                isAlive = isCurrentAlive,
+                displayName = state.displayName,
+                phone = if (state.mode == TransportVertical.RAIL) state.railPhone else state.airPhone,
+                guardReady = guardReady,
+                cloak = cloak,
+                strings = strings,
+                onEditName = { editNameOpen = true },
+            )
 
-                state.errorMessage?.let { raw ->
-                    ErrorBanner(raw)
+            state.errorMessage?.let { raw ->
+                ErrorBanner(raw)
+            }
+
+            if (isCurrentAlive) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    TacticalSecondaryButton(
+                        text = stringResource(R.string.sniper_verify_session),
+                        onClick = { viewModel.verifySession(state.mode) },
+                        enabled = !state.busy,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TacticalDangerButton(
+                        text = strings.signOut,
+                        onClick = { viewModel.logout(state.mode) },
+                        enabled = !state.busy,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
-
-                if (isCurrentAlive) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        OutlinedButton(
-                            onClick = { viewModel.verifySession(state.mode) },
-                            enabled = !state.busy,
-                            border = BorderStroke(1.dp, CyberPalette.Cyan.copy(alpha = 0.45f)),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            if (state.busy) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(14.dp),
-                                    strokeWidth = 2.dp,
-                                    color = CyberPalette.Cyan,
-                                )
-                                Spacer(Modifier.width(6.dp))
-                            }
-                            Text(
-                                text = stringResource(R.string.sniper_verify_session),
-                                color = CyberPalette.Cyan,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = { viewModel.logout(state.mode) },
-                            enabled = !state.busy,
-                            border = BorderStroke(1.dp, CyberPalette.Coral.copy(alpha = 0.45f)),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text(
-                                text = strings.signOut,
-                                color = CyberPalette.Coral,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                    val statusText = when (state.statusKind) {
-                        AuthStatusKind.OTP_SENT -> stringResource(R.string.auth_otp_sent_to, state.statusPhone)
-                        AuthStatusKind.RAIL_ACTIVE -> stringResource(R.string.auth_status_rail_active)
-                        AuthStatusKind.AIR_ACTIVE -> stringResource(R.string.auth_status_air_active)
-                        AuthStatusKind.VERIFIED -> stringResource(R.string.auth_status_verified)
-                        AuthStatusKind.SIGNED_OUT -> stringResource(R.string.auth_status_signed_out)
-                        null -> null
-                    }
-                    statusText?.let {
-                        Text(it, color = CyberPalette.Emerald, style = MaterialTheme.typography.bodySmall)
-                    }
-                } else if (state.mode == TransportVertical.RAIL) {
-                    RailAuthFields(state, strings, viewModel)
-                } else {
-                    AirAuthFields(state, strings, viewModel)
+                val statusText = when (state.statusKind) {
+                    AuthStatusKind.OTP_SENT -> stringResource(R.string.auth_otp_sent_to, state.statusPhone)
+                    AuthStatusKind.RAIL_ACTIVE -> stringResource(R.string.auth_status_rail_active)
+                    AuthStatusKind.AIR_ACTIVE -> stringResource(R.string.auth_status_air_active)
+                    AuthStatusKind.VERIFIED -> stringResource(R.string.auth_status_verified)
+                    AuthStatusKind.SIGNED_OUT -> stringResource(R.string.auth_status_signed_out)
+                    null -> null
                 }
+                statusText?.let {
+                    Text(it, color = CyberPalette.Emerald, style = MaterialTheme.typography.bodySmall)
+                }
+            } else if (state.mode == TransportVertical.RAIL) {
+                RailAuthFields(state, strings, viewModel)
+            } else {
+                AirAuthFields(state, strings, viewModel)
             }
         }
     }
@@ -276,28 +238,28 @@ private fun AuthCardHeader(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Box(modifier = Modifier.size(50.dp)) {
+                Box(modifier = Modifier.size(44.dp)) {
                     Box(
                         modifier = Modifier
-                            .size(48.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(accent.copy(alpha = 0.14f))
-                            .border(1.5.dp, accent.copy(alpha = 0.6f), RoundedCornerShape(14.dp)),
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(CyberPalette.ElevatedSurface)
+                            .border(1.dp, CyberPalette.BorderStrong, RoundedCornerShape(10.dp)),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (isAlive && !cloak) {
                             Text(
                                 text = initials,
-                                color = accent,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
+                                color = CyberPalette.TextPrimary,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
                             )
                         } else {
                             Icon(
                                 imageVector = if (mode == TransportVertical.RAIL) CyberIcons.Rail else CyberIcons.Air,
                                 contentDescription = null,
-                                tint = accent,
-                                modifier = Modifier.size(22.dp),
+                                tint = CyberPalette.TextSecondary,
+                                modifier = Modifier.size(20.dp),
                             )
                         }
                     }
@@ -305,7 +267,7 @@ private fun AuthCardHeader(
                         Box(
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
-                                .size(18.dp)
+                                .size(14.dp)
                                 .clip(CircleShape)
                                 .background(CyberPalette.Emerald)
                                 .border(2.dp, CyberPalette.CardSurface, CircleShape),
@@ -315,7 +277,7 @@ private fun AuthCardHeader(
                                 imageVector = Icons.Outlined.Check,
                                 contentDescription = null,
                                 tint = CyberPalette.Obsidian,
-                                modifier = Modifier.size(11.dp),
+                                modifier = Modifier.size(9.dp),
                             )
                         }
                     }
@@ -360,14 +322,12 @@ private fun AuthCardHeader(
                 }
             }
             if (isAlive) {
-                IconButton(onClick = onEditName) {
-                    Icon(
-                        imageVector = Icons.Outlined.Edit,
-                        contentDescription = stringResource(R.string.btn_edit),
-                        tint = CyberPalette.Cyan,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
+                TacticalIconButton(
+                    icon = Icons.Outlined.Edit,
+                    contentDescription = stringResource(R.string.btn_edit),
+                    onClick = onEditName,
+                    tint = CyberPalette.TextSecondary,
+                )
             } else {
                 Spacer(Modifier.width(8.dp))
                 CyberStatusChip(

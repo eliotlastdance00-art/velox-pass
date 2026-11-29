@@ -37,7 +37,7 @@ internal fun VeloxBottomNavBar(
     Column {
         HorizontalDivider(color = CyberPalette.Hairline)
         NavigationBar(
-            containerColor = CyberPalette.CardSurface,
+            containerColor = CyberPalette.Obsidian,
             tonalElevation = 0.dp,
         ) {
             TopRoute.entries.forEach { dest ->
@@ -56,26 +56,27 @@ internal fun VeloxBottomNavBar(
                                     }
                                 },
                             ) {
-                                Icon(dest.icon, contentDescription = null, modifier = Modifier.size(22.dp))
+                                Icon(dest.icon, contentDescription = null, modifier = Modifier.size(20.dp))
                             }
                         } else {
-                            Icon(dest.icon, contentDescription = null, modifier = Modifier.size(22.dp))
+                            Icon(dest.icon, contentDescription = null, modifier = Modifier.size(20.dp))
                         }
                     },
                     label = {
                         Text(
                             text = stringResource(dest.labelRes),
+                            style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
                     colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = CyberPalette.Cyan,
-                        selectedTextColor = CyberPalette.Cyan,
-                        unselectedIconColor = CyberPalette.TextSecondary,
-                        unselectedTextColor = CyberPalette.TextSecondary,
-                        indicatorColor = CyberPalette.Cyan.copy(alpha = 0.14f),
+                        selectedIconColor = CyberPalette.TextPrimary,
+                        selectedTextColor = CyberPalette.TextPrimary,
+                        unselectedIconColor = CyberPalette.TextMuted,
+                        unselectedTextColor = CyberPalette.TextMuted,
+                        indicatorColor = CyberPalette.ElevatedSurface,
                     ),
                 )
             }

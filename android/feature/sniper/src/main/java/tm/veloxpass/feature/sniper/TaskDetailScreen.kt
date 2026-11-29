@@ -18,12 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -49,6 +44,11 @@ import tm.veloxpass.core.designsystem.CyberCard
 import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.CyberStatusChip
 import tm.veloxpass.core.designsystem.R
+import tm.veloxpass.core.designsystem.TacticalDangerButton
+import tm.veloxpass.core.designsystem.TacticalIconButton
+import tm.veloxpass.core.designsystem.TacticalPrimaryButton
+import tm.veloxpass.core.designsystem.TacticalSecondaryButton
+import tm.veloxpass.core.designsystem.TacticalSectionLabel
 import tm.veloxpass.core.designsystem.formatDisplayDateWithWeekday
 import tm.veloxpass.core.designsystem.formatErrorBannerText
 import tm.veloxpass.core.model.BookingHoldDomain
@@ -108,16 +108,14 @@ fun TaskDetailScreen(
                 )
             },
             confirmButton = {
-                Button(
+                TacticalDangerButton(
+                    text = stringResource(R.string.sniper_delete),
                     onClick = {
                         confirmDelete = false
                         viewModel.deleteTask(task.id)
                         onBack()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = CyberPalette.Coral),
-                ) {
-                    Text(stringResource(R.string.sniper_delete), color = CyberPalette.Obsidian, fontWeight = FontWeight.Bold)
-                }
+                )
             },
             dismissButton = {
                 TextButton(onClick = { confirmDelete = false }) {
@@ -129,11 +127,19 @@ fun TaskDetailScreen(
 
     if (task == null) {
         Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = null, tint = CyberPalette.Cyan)
-                }
-                Text(stringResource(R.string.sniper_detail_title, taskId), color = CyberPalette.TextPrimary, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                TacticalIconButton(
+                    icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                    contentDescription = stringResource(R.string.sniper_back),
+                    onClick = onBack,
+                    tint = CyberPalette.TextPrimary,
+                )
+                Text(
+                    text = stringResource(R.string.sniper_detail_title, taskId),
+                    color = CyberPalette.TextPrimary,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
         }
         return
@@ -161,17 +167,20 @@ fun TaskDetailScreen(
                 Row(
                     modifier = Modifier.weight(1f).padding(end = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = null, tint = CyberPalette.Cyan)
-                    }
+                    TacticalIconButton(
+                        icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                        contentDescription = stringResource(R.string.sniper_back),
+                        onClick = onBack,
+                        tint = CyberPalette.TextPrimary,
+                    )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = stringResource(R.string.sniper_detail_title, task.id),
                             color = CyberPalette.TextPrimary,
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                         )
                         Text(
                             text = task.name,
@@ -182,15 +191,18 @@ fun TaskDetailScreen(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     CyberStatusChip(localizedTaskStatus(task.status), statusColor)
-                    IconButton(onClick = { viewModel.openLogsById(task.id) }) {
-                        Icon(Icons.Outlined.Refresh, contentDescription = null, tint = CyberPalette.Cyan)
-                    }
+                    TacticalIconButton(
+                        icon = Icons.Outlined.Refresh,
+                        contentDescription = stringResource(R.string.btn_refresh),
+                        onClick = { viewModel.openLogsById(task.id) },
+                        tint = CyberPalette.TextSecondary,
+                    )
                 }
             }
         }
 
         item {
-            CyberCard(borderColor = statusColor.copy(alpha = 0.45f)) {
+            CyberCard(borderColor = CyberPalette.Hairline) {
                 val datesText = task.travelDates.joinToString(", ") { formatDisplayDateWithWeekday(it, language) }
                 val triggerTag = if (task.isMidnightRelease) {
                     stringResource(R.string.sniper_trigger_midnight_short)
@@ -222,49 +234,45 @@ fun TaskDetailScreen(
 
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (isRunning) {
-                        OutlinedButton(onClick = { viewModel.stopTask(task.id) }) {
-                            Text(stringResource(R.string.sniper_stop), color = CyberPalette.Coral)
-                        }
+                        TacticalDangerButton(
+                            text = stringResource(R.string.sniper_stop),
+                            onClick = { viewModel.stopTask(task.id) },
+                        )
                     } else if (task.status == TaskStatusDomain.PENDING || task.status == TaskStatusDomain.FAILED || task.status == TaskStatusDomain.CANCELLED) {
-                        Button(
+                        TacticalPrimaryButton(
+                            text = stringResource(if (task.status == TaskStatusDomain.PENDING) R.string.sniper_run else R.string.sniper_retry),
                             onClick = {
                                 if (task.status == TaskStatusDomain.PENDING) viewModel.startTask(task.id)
                                 else viewModel.retryTask(task.id)
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = CyberPalette.Cyan),
-                        ) {
-                            Text(
-                                text = stringResource(if (task.status == TaskStatusDomain.PENDING) R.string.sniper_run else R.string.sniper_retry),
-                                color = CyberPalette.Obsidian,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
+                        )
                     }
 
                     task.bookingHold?.let { hold ->
                         if (task.status == TaskStatusDomain.BOOKING_LOCKED) {
-                            Button(
+                            TacticalPrimaryButton(
+                                text = stringResource(R.string.sniper_pay),
                                 onClick = { onOpenCheckout(hold) },
-                                colors = ButtonDefaults.buttonColors(containerColor = CyberPalette.Emerald),
-                            ) {
-                                Text(stringResource(R.string.sniper_pay), color = CyberPalette.Obsidian, fontWeight = FontWeight.Bold)
-                            }
+                            )
                         }
                     }
 
-                    OutlinedButton(onClick = { onCloneTask(viewModel.buildClonePrefill(task)) }) {
-                        Text(stringResource(R.string.sniper_clone), color = CyberPalette.Cyan)
-                    }
-                    OutlinedButton(onClick = { onBookReturn(viewModel.buildReturnPrefill(task)) }) {
-                        Text(stringResource(R.string.sniper_book_return), color = CyberPalette.Amber)
-                    }
+                    TacticalSecondaryButton(
+                        text = stringResource(R.string.sniper_clone),
+                        onClick = { onCloneTask(viewModel.buildClonePrefill(task)) },
+                    )
+                    TacticalSecondaryButton(
+                        text = stringResource(R.string.sniper_book_return),
+                        onClick = { onBookReturn(viewModel.buildReturnPrefill(task)) },
+                    )
                     if (!isRunning) {
-                        OutlinedButton(onClick = { confirmDelete = true }) {
-                            Text(stringResource(R.string.sniper_delete), color = CyberPalette.Coral)
-                        }
+                        TacticalDangerButton(
+                            text = stringResource(R.string.sniper_delete),
+                            onClick = { confirmDelete = true },
+                        )
                     }
                 }
             }
@@ -311,25 +319,20 @@ fun TaskDetailScreen(
                             singleLine = true,
                             modifier = Modifier.weight(1f),
                         )
-                        Button(
+                        TacticalPrimaryButton(
+                            text = stringResource(R.string.sniper_send),
                             onClick = {
                                 if (viewModel.submitManualBankOtp(task.id, otpInput)) otpInput = ""
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = CyberPalette.Amber),
-                        ) {
-                            Text(stringResource(R.string.sniper_send), color = CyberPalette.Obsidian, fontWeight = FontWeight.Bold)
-                        }
+                        )
                     }
                 }
             }
         }
 
         item {
-            Text(
+            TacticalSectionLabel(
                 text = stringResource(R.string.sniper_logs_title, task.id),
-                color = CyberPalette.TextPrimary,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
             )
         }
 
@@ -347,19 +350,32 @@ fun TaskDetailScreen(
                     log.message
                 }
                 val lower = displayMsg.lowercase()
-                val color = when {
-                    log.message.startsWith("@err:") || lower.contains("error") || lower.contains("fail") || lower.contains("expired") || lower.contains("säwlik") || lower.contains("сбой") -> CyberPalette.Coral
-                    lower.contains("429") || lower.contains("warn") || lower.contains("cooldown") || lower.contains("çäklendirme") || lower.contains("пауза") -> CyberPalette.Amber
-                    lower.contains("locked") || lower.contains("paid") || lower.contains("success") || lower.contains("bron") -> CyberPalette.Emerald
-                    lower.contains("00:00") || lower.contains("burst") || lower.contains("hüjüm") || lower.contains("импульс") -> CyberPalette.Cyan
-                    else -> CyberPalette.TextSecondary
+                val (tag, color) = when {
+                    log.message.startsWith("@err:") || lower.contains("error") || lower.contains("fail") || lower.contains("expired") || lower.contains("säwlik") || lower.contains("сбой") -> "ERR" to CyberPalette.Coral
+                    lower.contains("429") || lower.contains("warn") || lower.contains("cooldown") || lower.contains("çäklendirme") || lower.contains("пауза") -> "WARN" to CyberPalette.Amber
+                    lower.contains("locked") || lower.contains("paid") || lower.contains("success") || lower.contains("bron") -> "OK" to CyberPalette.Emerald
+                    lower.contains("00:00") || lower.contains("burst") || lower.contains("hüjüm") || lower.contains("импульс") -> "BURST" to CyberPalette.Cyan
+                    else -> "INFO" to CyberPalette.TextSecondary
                 }
-                Text(
-                    text = "• $displayMsg",
-                    color = color,
-                    fontFamily = FontFamily.Monospace,
-                    style = MaterialTheme.typography.bodySmall,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = "[$tag]",
+                        color = color,
+                        fontFamily = FontFamily.Monospace,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = displayMsg,
+                        color = if (tag == "INFO") CyberPalette.TextSecondary else CyberPalette.TextPrimary,
+                        fontFamily = FontFamily.Monospace,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
     }

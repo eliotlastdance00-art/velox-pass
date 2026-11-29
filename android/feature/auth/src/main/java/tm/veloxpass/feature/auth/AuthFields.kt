@@ -4,11 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -16,13 +13,9 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -42,6 +35,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.R
+import tm.veloxpass.core.designsystem.TacticalPrimaryButton
+import tm.veloxpass.core.designsystem.TacticalSecondaryButton
 
 @Composable
 internal fun RailAuthFields(
@@ -96,29 +91,18 @@ internal fun RailAuthFields(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OutlinedButton(
+                TacticalSecondaryButton(
+                    text = stringResource(R.string.auth_resend_otp),
                     onClick = vm::requestRailOtp,
                     enabled = !state.busy && phoneReady,
-                    border = BorderStroke(1.dp, CyberPalette.Cyan.copy(alpha = 0.45f)),
                     modifier = Modifier.weight(1f),
-                ) {
-                    Text(stringResource(R.string.auth_resend_otp), color = CyberPalette.Cyan, maxLines = 1)
-                }
-                Button(
+                )
+                TacticalPrimaryButton(
+                    text = strings.verifyOtp,
                     onClick = vm::verifyRailOtp,
                     enabled = !state.busy && state.railOtp.length >= 4,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = CyberPalette.Emerald,
-                        contentColor = CyberPalette.Obsidian,
-                    ),
                     modifier = Modifier.weight(1f),
-                ) {
-                    if (state.busy) {
-                        CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp, color = CyberPalette.Obsidian)
-                        Spacer(Modifier.width(6.dp))
-                    }
-                    Text(strings.verifyOtp, fontWeight = FontWeight.Bold, maxLines = 1)
-                }
+                )
             }
         } else {
             OutlinedTextField(
@@ -141,21 +125,12 @@ internal fun RailAuthFields(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            Button(
+            TacticalPrimaryButton(
+                text = strings.requestOtp,
                 onClick = vm::requestRailOtp,
                 enabled = !state.busy && phoneReady,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = CyberPalette.Cyan,
-                    contentColor = CyberPalette.Obsidian,
-                ),
                 modifier = Modifier.fillMaxWidth(),
-            ) {
-                if (state.busy) {
-                    CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp, color = CyberPalette.Obsidian)
-                    Spacer(Modifier.width(6.dp))
-                }
-                Text(strings.requestOtp, fontWeight = FontWeight.Bold)
-            }
+            )
         }
     }
 }
@@ -197,20 +172,11 @@ internal fun AirAuthFields(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        Button(
+        TacticalPrimaryButton(
+            text = strings.signIn,
             onClick = vm::loginAir,
             enabled = !state.busy && phoneReady && state.airPassword.isNotBlank(),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = CyberPalette.SkyAccent,
-                contentColor = CyberPalette.Obsidian,
-            ),
             modifier = Modifier.fillMaxWidth(),
-        ) {
-            if (state.busy) {
-                CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp, color = CyberPalette.Obsidian)
-                Spacer(Modifier.width(6.dp))
-            }
-            Text(strings.signIn, fontWeight = FontWeight.Bold)
-        }
+        )
     }
 }
