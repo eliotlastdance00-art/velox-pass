@@ -1484,5 +1484,5 @@ async fn rate_limit_during_reauth_backs_off_instead_of_failing_task() {
         )
         .await
         .unwrap();
-    assert!(matches!(outcome, TaskOutcome::LockedForUserPayment { .. }));
+    assert!(matches!(outcome, TaskOutcome::BookingLocked { .. }));
 }
