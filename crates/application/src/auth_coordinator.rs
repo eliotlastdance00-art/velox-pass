@@ -93,7 +93,7 @@ mod tests {
     use tokio::sync::Notify;
     use velox_domain::model::offer::{BookingCriteria, TripOffer};
     use velox_domain::model::passenger::{ContactInfo, PassengerInput};
-    use velox_domain::model::ticket::{BookingHold, PaymentOutcome, TicketPass};
+    use velox_domain::model::ticket::{BankKind, BookingHold, CardCredentials, TicketPass};
     use velox_domain::model::transport::{AvailabilityQuery, RouteQuery, ScheduleEntry};
 
     use super::*;
@@ -150,6 +150,14 @@ mod tests {
             Err(DomainError::Internal("unused".into()))
         }
 
+        async fn cancel_booking(
+            &self,
+            _hold: &BookingHold,
+            _locale: Locale,
+        ) -> Result<(), DomainError> {
+            Ok(())
+        }
+
         async fn list_tickets(&self, _locale: Locale) -> Result<Vec<TicketPass>, DomainError> {
             Ok(Vec::new())
         }
@@ -164,10 +172,15 @@ mod tests {
 
     #[async_trait]
     impl CheckoutHostBridge for BlockingHost {
-        async fn request_otp_code(
+        async fn load_card(&self, _card_profile_id: &str) -> Result<CardCredentials, DomainError> {
+            Err(DomainError::Internal("unused".into()))
+        }
+
+        async fn await_bank_otp(
             &self,
             _task_id: i64,
-            _reason: &str,
+            _bank: BankKind,
+            _masked_phone: Option<&str>,
             _timeout_sec: u64,
         ) -> Result<String, DomainError> {
             Err(DomainError::Internal("unused".into()))
@@ -184,9 +197,6 @@ mod tests {
             self.provider.alive.store(true, Ordering::SeqCst);
             Ok(true)
         }
-
-        async fn on_booking_hold_ready(&self, _task_id: i64, _hold: &BookingHold) {}
-        async fn on_payment_outcome(&self, _task_id: i64, _outcome: &PaymentOutcome) {}
     }
 
     #[tokio::test]
