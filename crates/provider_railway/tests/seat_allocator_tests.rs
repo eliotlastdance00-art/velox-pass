@@ -339,8 +339,8 @@ fn same_compartment_fallback_picks_closest_adjacent_bays_over_distant_ends() {
         berth_preference: BerthPreference::LowerPreferred,
         ..Default::default()
     };
-    let plan = allocate_seats_for_leg(&kp24_leg(vec![wagon]), 2, &criteria, &HashSet::new())
-        .expect("split-compartment fallback should lock adjacent bays");
+    let plan =
+        allocate_seats_for_leg(&kp24_leg(vec![wagon]), 2, &criteria, &HashSet::new()).unwrap();
     assert!(plan.used_split_fallback);
     let mut labels: Vec<&str> = plan
         .chosen_seats
