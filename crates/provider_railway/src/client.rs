@@ -76,7 +76,8 @@ impl RailwayClient {
             .send()
             .await
             .map_err(|e| DomainError::Protocol(format!("GET {url} failed: {e}")))?;
-        self.pool.update_clock_offset_with_rtt(resp.headers(), req_started.elapsed());
+        self.pool
+            .update_clock_offset_with_rtt(resp.headers(), req_started.elapsed());
         let retry_hdr = parse_retry_after_header(resp.headers());
         let status = resp.status();
         let final_url = resp.url().to_string();
@@ -182,7 +183,8 @@ impl RailwayClient {
                 .await
                 .map_err(|e| DomainError::Protocol(format!("action POST failed: {e}")))?;
 
-            self.pool.update_clock_offset_with_rtt(resp.headers(), req_started.elapsed());
+            self.pool
+                .update_clock_offset_with_rtt(resp.headers(), req_started.elapsed());
             let retry_hdr = parse_retry_after_header(resp.headers());
 
             let not_found = resp
@@ -297,7 +299,8 @@ impl RailwayClient {
             .send()
             .await
             .map_err(|e| DomainError::Protocol(format!("pdf download failed: {e}")))?;
-        self.pool.update_clock_offset_with_rtt(resp.headers(), req_started.elapsed());
+        self.pool
+            .update_clock_offset_with_rtt(resp.headers(), req_started.elapsed());
         let retry_hdr = parse_retry_after_header(resp.headers());
 
         let final_url = resp.url().to_string();

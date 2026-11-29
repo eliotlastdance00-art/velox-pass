@@ -219,7 +219,8 @@ impl RailwayMobileClient {
             .send()
             .await
             .map_err(|e| DomainError::Protocol(format!("Mobile API {path} failed: {e}")))?;
-        self.pool.update_clock_offset_with_rtt(resp.headers(), req_started.elapsed());
+        self.pool
+            .update_clock_offset_with_rtt(resp.headers(), req_started.elapsed());
         let retry_hdr = parse_retry_after_header(resp.headers());
         let status = resp.status();
         let text = resp

@@ -170,7 +170,8 @@ impl TmClient {
             .send()
             .await
             .map_err(|e| DomainError::Protocol(format!("api auth login failed: {e}")))?;
-        self.pool.update_clock_offset_with_rtt(resp.headers(), req_started.elapsed());
+        self.pool
+            .update_clock_offset_with_rtt(resp.headers(), req_started.elapsed());
         let retry_hdr = parse_retry_after_header(resp.headers());
         let status = resp.status().as_u16();
         let text = resp
@@ -240,7 +241,8 @@ impl TmClient {
                 .send()
                 .await
                 .map_err(|e| DomainError::Protocol(format!("TM request {path} failed: {e}")))?;
-            self.pool.update_clock_offset_with_rtt(resp.headers(), req_started.elapsed());
+            self.pool
+                .update_clock_offset_with_rtt(resp.headers(), req_started.elapsed());
             let retry_hdr = parse_retry_after_header(resp.headers());
             let status = resp.status().as_u16();
             let text = resp
