@@ -122,8 +122,7 @@ async fn call_server_action_treats_nextjs_redirect_and_login_body_as_session_exp
         )
     })
     .await;
-    let client_hdr =
-        RailwayClient::new(Some(&base_hdr), Arc::new(HttpSessionPool::new().unwrap()));
+    let client_hdr = RailwayClient::new(Some(&base_hdr), Arc::new(HttpSessionPool::new().unwrap()));
     let err_hdr = client_hdr
         .call_server_action::<[serde_json::Value; 0], serde_json::Value>(
             Locale::Tk,
