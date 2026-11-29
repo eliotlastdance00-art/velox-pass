@@ -17,10 +17,13 @@ import androidx.core.app.RemoteInput
 import androidx.core.content.ContextCompat
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import tm.veloxpass.core.data.SniperEventBus
@@ -55,7 +58,10 @@ class SniperForegroundService : Service() {
     private val serviceJob = SupervisorJob()
     private val serviceScope = CoroutineScope(serviceJob + Dispatchers.IO)
     private val activeJobs = ConcurrentHashMap<Long, Job>()
+    private val wakeLockLock = Any()
     private var wakeLock: PowerManager.WakeLock? = null
+    private var wakeLockRenewalJob: Job? = null
+    private val activeTaskStore by lazy { ActiveSniperTaskStore(this) }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -65,25 +71,40 @@ class SniperForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val action = intent?.action ?: return START_NOT_STICKY
+        if (intent == null) {
+            recoverActiveTasks()
+            return START_STICKY
+        }
+        val action = intent.action ?: return START_NOT_STICKY
+        if (action == ACTION_RECOVER_TASKS) {
+            recoverActiveTasks()
+            return START_STICKY
+        }
         val taskId = intent.getLongExtra(EXTRA_TASK_ID, -1L)
-        if (taskId <= 0L) return START_NOT_STICKY
+        if (taskId <= 0L) {
+            return if (activeJobs.isEmpty()) START_NOT_STICKY else START_STICKY
+        }
 
         when (action) {
             ACTION_START_TASK -> startTask(taskId, resumeLocked = false)
             ACTION_RESUME_PAYMENT -> startTask(taskId, resumeLocked = true)
             ACTION_STOP_TASK -> stopTask(taskId)
         }
-        return START_REDELIVER_INTENT
+        return if (action == ACTION_STOP_TASK && activeJobs.isEmpty()) {
+            START_NOT_STICKY
+        } else {
+            START_STICKY
+        }
     }
 
     private fun startTask(taskId: Long, resumeLocked: Boolean) {
         if (activeJobs[taskId]?.isActive == true) return
+        activeTaskStore.markActive(taskId, resumeLocked)
         startForeground(NOTIF_ID_SERVICE, buildOngoingNotification(activeJobs.size + 1))
-        acquireWakeLock()
+        ensureWakeLockAndRenewal()
         SniperEventBus.setRunning(taskId, true)
 
-        val job = serviceScope.launch {
+        val job = serviceScope.launch(start = CoroutineStart.LAZY) {
             try {
                 val host = buildCheckoutHost()
                 val sink = buildEventSink()
@@ -99,17 +120,48 @@ class SniperForegroundService : Service() {
                 }
             } finally {
                 activeJobs.remove(taskId)
+                activeTaskStore.markInactive(taskId)
                 SniperEventBus.setRunning(taskId, false)
                 SniperEventBus.setAwaitingOtp(null)
                 OtpCaptureBus.cancelTaskWaiter(taskId)
                 if (activeJobs.isEmpty()) {
-                    releaseWakeLock()
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                    stopSelf()
+                    stopServiceCleanly()
+                } else {
+                    updateOngoingNotification()
                 }
             }
         }
         activeJobs[taskId] = job
+        updateOngoingNotification()
+        job.start()
+    }
+
+    private fun recoverActiveTasks() {
+        val persisted = activeTaskStore.list()
+        if (persisted.isEmpty()) {
+            if (activeJobs.isEmpty()) {
+                stopSelf()
+            }
+            return
+        }
+        startForeground(NOTIF_ID_SERVICE, buildOngoingNotification(persisted.size))
+        ensureWakeLockAndRenewal()
+
+        serviceScope.launch {
+            try {
+                repo.initEngineAsync()
+                val tasks = repo.listTasks().getOrNull() ?: return@launch
+                val toRecover = SniperServiceRecoveryPlanner.planRecoveries(persisted, tasks)
+                activeTaskStore.replaceAll(toRecover)
+                for (entry in toRecover) {
+                    startTask(entry.taskId, entry.resumeLocked)
+                }
+            } finally {
+                if (activeJobs.isEmpty()) {
+                    stopServiceCleanly()
+                }
+            }
+        }
     }
 
     private fun stopTask(taskId: Long) {
@@ -117,14 +169,28 @@ class SniperForegroundService : Service() {
             repo.signalCancelTask(taskId)
             repo.cancelTask(taskId)
             OtpCaptureBus.cancelTaskWaiter(taskId)
+            activeTaskStore.markInactive(taskId)
             activeJobs.remove(taskId)?.cancel()
             SniperEventBus.setRunning(taskId, false)
             if (activeJobs.isEmpty()) {
-                releaseWakeLock()
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
+                stopServiceCleanly()
+            } else {
+                updateOngoingNotification()
             }
         }
+    }
+
+    private fun stopServiceCleanly() {
+        releaseWakeLockAndStopRenewal()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    private fun updateOngoingNotification() {
+        val count = activeJobs.size
+        if (count <= 0) return
+        val nm = getSystemService(NotificationManager::class.java) ?: return
+        nm.notify(NOTIF_ID_SERVICE, buildOngoingNotification(count))
     }
 
     private fun buildCheckoutHost(): TaskRunnerHostBridge = object : TaskRunnerHostBridge {
@@ -303,22 +369,44 @@ class SniperForegroundService : Service() {
         nm.notify((taskId + 9100L).toInt(), notif)
     }
 
-    private fun acquireWakeLock() {
-        if (wakeLock?.isHeld == true) return
-        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
-        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "veloxpass:sniper")
-            .apply { acquire(10 * 60_000L) }
+    private fun ensureWakeLockAndRenewal() {
+        synchronized(wakeLockLock) {
+            val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+            val wl = wakeLock ?: pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "veloxpass:sniper")
+                .apply { setReferenceCounted(false) }
+                .also { wakeLock = it }
+            if (!wl.isHeld) {
+                runCatching { wl.acquire(WAKE_LOCK_TIMEOUT_MS) }
+            }
+            if (wakeLockRenewalJob?.isActive != true) {
+                wakeLockRenewalJob = serviceScope.launch {
+                    while (isActive && activeJobs.isNotEmpty()) {
+                        delay(WAKE_LOCK_RENEW_INTERVAL_MS)
+                        if (!isActive || activeJobs.isEmpty()) break
+                        synchronized(wakeLockLock) {
+                            if (activeJobs.isNotEmpty()) {
+                                runCatching { wakeLock?.acquire(WAKE_LOCK_TIMEOUT_MS) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
-    private fun releaseWakeLock() {
-        if (wakeLock?.isHeld == true) {
-            runCatching { wakeLock?.release() }
+    private fun releaseWakeLockAndStopRenewal() {
+        synchronized(wakeLockLock) {
+            wakeLockRenewalJob?.cancel()
+            wakeLockRenewalJob = null
+            if (wakeLock?.isHeld == true) {
+                runCatching { wakeLock?.release() }
+            }
         }
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        releaseWakeLock()
+        releaseWakeLockAndStopRenewal()
         serviceScope.cancel()
     }
 
@@ -326,10 +414,13 @@ class SniperForegroundService : Service() {
         const val ACTION_START_TASK = "tm.veloxpass.ACTION_START_TASK"
         const val ACTION_RESUME_PAYMENT = "tm.veloxpass.ACTION_RESUME_PAYMENT"
         const val ACTION_STOP_TASK = "tm.veloxpass.ACTION_STOP_TASK"
+        const val ACTION_RECOVER_TASKS = "tm.veloxpass.ACTION_RECOVER_TASKS"
         const val EXTRA_TASK_ID = "task_id"
         private const val NOTIF_ID_SERVICE = 4101
         private const val CHANNEL_SERVICE = "velox_sniper_channel"
         private const val CHANNEL_ALERTS = "velox_alerts_channel"
+        private const val WAKE_LOCK_TIMEOUT_MS = 10 * 60_000L
+        private const val WAKE_LOCK_RENEW_INTERVAL_MS = 8 * 60_000L
 
         fun startTask(context: Context, taskId: Long) {
             val intent = Intent(context, SniperForegroundService::class.java).apply {
