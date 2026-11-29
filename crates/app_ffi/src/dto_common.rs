@@ -363,3 +363,10 @@ impl From<ScheduleEntry> for FfiScheduleEntry {
         }
     }
 }
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct FfiSessionSecrets {
+    pub rail_cookies_json: Option<String>,
+    pub rail_mobile_tokens_json: Option<String>,
+    pub air_customer_token: Option<String>,
+}

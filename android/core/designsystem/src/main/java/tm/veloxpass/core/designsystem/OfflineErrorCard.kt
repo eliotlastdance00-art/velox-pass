@@ -108,6 +108,8 @@ fun resolveAppErrorCode(context: Context, code: AppErrorCode, arg: String? = nul
     AppErrorCode.OTP_ATTEMPTS_EXCEEDED -> context.getString(R.string.err_otp_attempts_exceeded)
     AppErrorCode.PAYMENT_FAILED -> context.getString(R.string.err_payment_failed)
     AppErrorCode.CANCELLED -> context.getString(R.string.err_cancelled)
+    AppErrorCode.VAULT_ENCRYPTION_UNAVAILABLE ->
+        context.getString(R.string.err_vault_encryption_unavailable)
 }
 
 fun parseErrorToken(rawMessage: String?): Pair<AppErrorCode, String?>? {

@@ -17,7 +17,9 @@ use crate::dto_payment::{
     FfiPaymentSessionInfo, FfiTicketPass,
 };
 use crate::dto_tasks::{FfiSniperTask, FfiSniperTaskConfig, FfiTaskOutcome};
-use crate::engine::{VeloxEngine, KV_AIR_CUSTOMER_TOKEN, KV_RAIL_COOKIES};
+use crate::engine::{
+    VeloxEngine, KV_AIR_CUSTOMER_TOKEN, KV_RAIL_COOKIES, KV_RAIL_MOBILE_TOKENS,
+};
 use crate::error::FfiError;
 
 #[uniffi::export(async_runtime = "tokio")]
@@ -86,22 +88,11 @@ impl VeloxEngine {
                     .verify_otp(&phone_digits, &secret_or_otp, loc)
                     .await
                     .map_err(|e| FfiError::from_domain(e, loc))?;
-                let cookies = self
-                    .rail_pool
-                    .export_cookies_json()
-                    .map_err(|e| FfiError::from_domain(e, loc))?;
-                self.storage
-                    .set_kv(KV_RAIL_COOKIES, &cookies)
-                    .map_err(|e| FfiError::from_domain(e, loc))?;
             }
             FfiTransportMode::Air => {
-                let tok = self
-                    .aviation
+                self.aviation
                     .verify_otp(&phone_digits, &secret_or_otp, loc)
                     .await
-                    .map_err(|e| FfiError::from_domain(e, loc))?;
-                self.storage
-                    .set_kv(KV_AIR_CUSTOMER_TOKEN, &tok)
                     .map_err(|e| FfiError::from_domain(e, loc))?;
             }
         }
@@ -117,6 +108,7 @@ impl VeloxEngine {
                     .await
                     .map_err(|e| FfiError::from_domain(e, loc))?;
                 let _ = self.storage.delete_kv(KV_RAIL_COOKIES);
+                let _ = self.storage.delete_kv(KV_RAIL_MOBILE_TOKENS);
             }
             FfiTransportMode::Air => {
                 self.aviation

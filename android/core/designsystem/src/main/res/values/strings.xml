@@ -371,4 +371,5 @@
     <string name="vault_pax_adult_badge">Adult</string>
     <string name="vault_pax_child_badge">Child</string>
     <string name="vault_pax_autofill_note">Saved passengers auto-fill during booking.</string>
+    <string name="err_vault_encryption_unavailable">Hardware-backed encrypted storage is unavailable; sensitive card or password data cannot be saved in plaintext.</string>
 </resources>

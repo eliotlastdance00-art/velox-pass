@@ -371,4 +371,5 @@
     <string name="vault_pax_adult_badge">Взр.</string>
     <string name="vault_pax_child_badge">Реб.</string>
     <string name="vault_pax_autofill_note">Пассажиры автоматически подставляются при бронировании.</string>
+    <string name="err_vault_encryption_unavailable">Аппаратное шифрование (Keystore) недоступно; сохранение карт и паролей в открытом виде заблокировано.</string>
 </resources>

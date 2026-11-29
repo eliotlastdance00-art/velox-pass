@@ -20,41 +20,72 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class SecureVault @Inject constructor(
-    @ApplicationContext context: Context,
+class SecureVault internal constructor(
+    encryptedPrefsOpener: () -> SharedPreferences,
+    fallbackPrefsOpener: () -> SharedPreferences,
 ) {
-    private val appContext = context.applicationContext
+    @Inject
+    constructor(@ApplicationContext context: Context) : this(
+        encryptedPrefsOpener = { openHardwareEncryptedPrefs(context.applicationContext) },
+        fallbackPrefsOpener = {
+            context.applicationContext.getSharedPreferences(FALLBACK_PREFS_NAME, Context.MODE_PRIVATE)
+        },
+    )
+
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
     }
 
     @Volatile
-    var isEncryptedStorageActive: Boolean = true
+    var isEncryptedStorageActive: Boolean = false
         private set
 
     @Volatile
     var storageWarning: String? = null
         private set
 
-    private val prefs: SharedPreferences by lazy { openEncryptedPrefs() }
+    // Volatile RAM-only fallback when hardware-backed Keystore encryption is unavailable.
+    // Sensitive credentials are never written to plaintext SharedPreferences XML on disk.
+    @Volatile
+    private var volatileAirPassword: String = ""
 
-    private fun openEncryptedPrefs(): SharedPreferences {
-        return runCatching {
-            val masterKey = MasterKey.Builder(appContext)
-                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-                .build()
-            EncryptedSharedPreferences.create(
-                appContext,
-                PREFS_NAME,
-                masterKey,
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-            )
+    @Volatile
+    private var volatileRailCookies: String? = null
+
+    @Volatile
+    private var volatileRailMobileTokens: String? = null
+
+    @Volatile
+    private var volatileAirCustomerToken: String? = null
+
+    private val prefs: SharedPreferences
+
+    init {
+        prefs = runCatching {
+            encryptedPrefsOpener().also {
+                isEncryptedStorageActive = true
+                storageWarning = null
+            }
         }.getOrElse { err ->
             isEncryptedStorageActive = false
-            storageWarning = "Encrypted vault fallback active: ${err.javaClass.simpleName}"
-            appContext.getSharedPreferences(FALLBACK_PREFS_NAME, Context.MODE_PRIVATE)
+            storageWarning =
+                "Encrypted vault unavailable (${err.javaClass.simpleName}); sensitive secrets blocked from plaintext storage"
+            fallbackPrefsOpener().also(::scrubSensitiveKeysFromFallback)
+        }
+    }
+
+    private fun scrubSensitiveKeysFromFallback(fallbackPrefs: SharedPreferences) {
+        val editor = fallbackPrefs.edit()
+        var changed = false
+        for (key in SENSITIVE_KEYS) {
+            if (fallbackPrefs.contains(key)) {
+                editor.remove(key)
+                changed = true
+            }
+        }
+        if (changed) {
+            editor.apply()
         }
     }
 
@@ -71,8 +102,78 @@ class SecureVault @Inject constructor(
     fun getAirPhone(): String = prefs.getString(KEY_AIR_PHONE, "") ?: ""
     fun setAirPhone(phone: String) = prefs.edit().putString(KEY_AIR_PHONE, phone).apply()
 
-    fun getAirPassword(): String = prefs.getString(KEY_AIR_PASSWORD, "") ?: ""
-    fun setAirPassword(password: String) = prefs.edit().putString(KEY_AIR_PASSWORD, password).apply()
+    fun getAirPassword(): String = if (isEncryptedStorageActive) {
+        prefs.getString(KEY_AIR_PASSWORD, "") ?: ""
+    } else {
+        volatileAirPassword
+    }
+
+    fun setAirPassword(password: String): Boolean {
+        if (!isEncryptedStorageActive) {
+            volatileAirPassword = password
+            prefs.edit().remove(KEY_AIR_PASSWORD).apply()
+            return false
+        }
+        prefs.edit().putString(KEY_AIR_PASSWORD, password).apply()
+        return true
+    }
+
+    fun getRailCookiesJson(): String? = if (isEncryptedStorageActive) {
+        prefs.getString(KEY_RAIL_COOKIES, null)?.takeIf { it.isNotBlank() }
+    } else {
+        volatileRailCookies?.takeIf { it.isNotBlank() }
+    }
+
+    fun setRailCookiesJson(value: String?): Boolean {
+        val clean = value?.takeIf { it.isNotBlank() && it.trim() != "[]" }
+        if (!isEncryptedStorageActive) {
+            volatileRailCookies = clean
+            prefs.edit().remove(KEY_RAIL_COOKIES).apply()
+            return false
+        }
+        prefs.edit().apply {
+            if (clean == null) remove(KEY_RAIL_COOKIES) else putString(KEY_RAIL_COOKIES, clean)
+        }.apply()
+        return true
+    }
+
+    fun getRailMobileTokensJson(): String? = if (isEncryptedStorageActive) {
+        prefs.getString(KEY_RAIL_MOBILE_TOKENS, null)?.takeIf { it.isNotBlank() }
+    } else {
+        volatileRailMobileTokens?.takeIf { it.isNotBlank() }
+    }
+
+    fun setRailMobileTokensJson(value: String?): Boolean {
+        val clean = value?.takeIf { it.isNotBlank() }
+        if (!isEncryptedStorageActive) {
+            volatileRailMobileTokens = clean
+            prefs.edit().remove(KEY_RAIL_MOBILE_TOKENS).apply()
+            return false
+        }
+        prefs.edit().apply {
+            if (clean == null) remove(KEY_RAIL_MOBILE_TOKENS) else putString(KEY_RAIL_MOBILE_TOKENS, clean)
+        }.apply()
+        return true
+    }
+
+    fun getAirCustomerToken(): String? = if (isEncryptedStorageActive) {
+        prefs.getString(KEY_AIR_CUSTOMER_TOKEN, null)?.takeIf { it.isNotBlank() }
+    } else {
+        volatileAirCustomerToken?.takeIf { it.isNotBlank() }
+    }
+
+    fun setAirCustomerToken(value: String?): Boolean {
+        val clean = value?.takeIf { it.isNotBlank() }
+        if (!isEncryptedStorageActive) {
+            volatileAirCustomerToken = clean
+            prefs.edit().remove(KEY_AIR_CUSTOMER_TOKEN).apply()
+            return false
+        }
+        prefs.edit().apply {
+            if (clean == null) remove(KEY_AIR_CUSTOMER_TOKEN) else putString(KEY_AIR_CUSTOMER_TOKEN, clean)
+        }.apply()
+        return true
+    }
 
     fun getAccountDisplayName(): String = prefs.getString(KEY_ACCOUNT_NAME, "") ?: ""
     fun setAccountDisplayName(name: String) = prefs.edit().putString(KEY_ACCOUNT_NAME, name.trim()).apply()
@@ -135,6 +236,7 @@ class SecureVault @Inject constructor(
     }
 
     fun getCards(): List<SavedCardProfile> {
+        if (!isEncryptedStorageActive) return emptyList()
         val raw = prefs.getString(KEY_CARDS, null) ?: return emptyList()
         return runCatching { json.decodeFromString<List<SavedCardProfile>>(raw) }
             .getOrDefault(emptyList())
@@ -142,17 +244,24 @@ class SecureVault @Inject constructor(
 
     fun getCardById(id: String): SavedCardProfile? = getCards().firstOrNull { it.id == id }
 
-    fun saveCards(cards: List<SavedCardProfile>) {
+    fun saveCards(cards: List<SavedCardProfile>): Boolean {
+        if (!isEncryptedStorageActive) {
+            prefs.edit().remove(KEY_CARDS).apply()
+            return false
+        }
         prefs.edit().putString(KEY_CARDS, json.encodeToString(cards)).apply()
+        return true
     }
 
-    fun upsertCard(card: SavedCardProfile) {
+    fun upsertCard(card: SavedCardProfile): Boolean {
+        if (!isEncryptedStorageActive) return false
         val list = getCards().filterNot { it.id == card.id } + card
-        saveCards(list)
+        return saveCards(list)
     }
 
-    fun deleteCard(cardId: String) {
-        saveCards(getCards().filterNot { it.id == cardId })
+    fun deleteCard(cardId: String): Boolean {
+        if (!isEncryptedStorageActive) return false
+        return saveCards(getCards().filterNot { it.id == cardId })
     }
 
     fun getSavedPassengers(): List<PassengerDraft> {
@@ -213,13 +322,16 @@ class SecureVault @Inject constructor(
             .apply()
     }
 
-    private companion object {
+    internal companion object {
         const val PREFS_NAME = "velox_secure_vault"
         const val FALLBACK_PREFS_NAME = "velox_vault_fallback"
         const val KEY_LANGUAGE = "lang"
         const val KEY_RAIL_PHONE = "rail_phone"
         const val KEY_AIR_PHONE = "air_phone"
         const val KEY_AIR_PASSWORD = "air_password"
+        const val KEY_RAIL_COOKIES = "rail_cookies_json"
+        const val KEY_RAIL_MOBILE_TOKENS = "rail_mobile_tokens_json"
+        const val KEY_AIR_CUSTOMER_TOKEN = "air_customer_token"
         const val KEY_ACCOUNT_NAME = "account_display_name"
         const val KEY_CONTACT_EMAIL = "contact_email"
         const val KEY_AUTO_OTP = "auto_otp"
@@ -237,5 +349,26 @@ class SecureVault @Inject constructor(
         const val KEY_RECENT_ROUTES = "recent_routes_json"
         const val KEY_CACHED_TICKETS_PREFIX = "cached_tickets_"
         const val KEY_CACHED_SCHEDULES_PREFIX = "cached_schedules_"
+
+        private val SENSITIVE_KEYS = listOf(
+            KEY_CARDS,
+            KEY_AIR_PASSWORD,
+            KEY_RAIL_COOKIES,
+            KEY_RAIL_MOBILE_TOKENS,
+            KEY_AIR_CUSTOMER_TOKEN,
+        )
+
+        private fun openHardwareEncryptedPrefs(appContext: Context): SharedPreferences {
+            val masterKey = MasterKey.Builder(appContext)
+                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                .build()
+            return EncryptedSharedPreferences.create(
+                appContext,
+                PREFS_NAME,
+                masterKey,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+            )
+        }
     }
 }

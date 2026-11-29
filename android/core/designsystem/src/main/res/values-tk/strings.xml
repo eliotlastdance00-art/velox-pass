@@ -371,4 +371,5 @@
     <string name="vault_pax_adult_badge">Uly</string>
     <string name="vault_pax_child_badge">Çaga</string>
     <string name="vault_pax_autofill_note">Bronlama wagtynda ýolagçylar awtomatiki doldurylar.</string>
+    <string name="err_vault_encryption_unavailable">Şifrlenen ammar (Android Keystore) elýeterli däl; kart ýa-da parol maglumatlary açyk görnüşde saklanyp bilinmez.</string>
 </resources>

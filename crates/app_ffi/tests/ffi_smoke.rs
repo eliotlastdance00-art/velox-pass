@@ -184,3 +184,25 @@ async fn resume_locked_payment_rejects_missing_and_pending_tasks() {
         velox_app_ffi::FfiError::InvalidForm { .. } | velox_app_ffi::FfiError::Protocol { .. }
     ));
 }
+
+#[allow(clippy::unwrap_used)]
+#[test]
+fn session_secrets_round_trip_without_plaintext_sqlite_kv() {
+    use velox_app_ffi::{FfiSessionSecrets, VeloxEngine};
+
+    let engine = VeloxEngine::new_in_memory(None, None).unwrap();
+    engine
+        .set_kv("air_customer_token".into(), "legacy-secret".into())
+        .unwrap();
+    engine.clear_legacy_kv_secrets();
+    assert!(engine.get_kv("air_customer_token".into()).unwrap().is_none());
+
+    engine.import_session_secrets(FfiSessionSecrets {
+        rail_cookies_json: None,
+        rail_mobile_tokens_json: None,
+        air_customer_token: Some("tok-123".into()),
+    });
+    let exported = engine.export_session_secrets();
+    assert_eq!(exported.air_customer_token.as_deref(), Some("tok-123"));
+    assert!(engine.get_kv("air_customer_token".into()).unwrap().is_none());
+}

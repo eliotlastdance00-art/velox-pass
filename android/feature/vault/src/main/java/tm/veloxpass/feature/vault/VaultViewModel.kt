@@ -205,7 +205,10 @@ class VaultViewModel @Inject constructor(
             cardholder = cardholder.trim().uppercase(),
             cvc = cvcDigits,
         )
-        vault.upsertCard(profile)
+        if (!vault.upsertCard(profile)) {
+            _uiState.update { it.copy(errorMessage = errorToken(AppErrorCode.VAULT_ENCRYPTION_UNAVAILABLE)) }
+            return false
+        }
         _uiState.update { it.copy(cards = vault.getCards(), errorMessage = null) }
         return true
     }

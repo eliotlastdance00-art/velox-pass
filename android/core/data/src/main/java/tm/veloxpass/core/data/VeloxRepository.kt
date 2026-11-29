@@ -32,6 +32,7 @@ import tm.veloxpass.core.model.VaultBankKind
 import tm.veloxpass.core.model.WagonLayoutDomain
 import tm.veloxpass.core.security.RedactionHelper
 import tm.veloxpass.core.security.SecureVault
+import uniffi.velox_app_ffi.FfiSessionSecrets
 import uniffi.velox_app_ffi.VeloxEngine
 import uniffi.velox_app_ffi.getAirports
 import uniffi.velox_app_ffi.getAllStations
@@ -63,6 +64,7 @@ class VeloxRepository @Inject constructor(
                 railwayBaseUrl = null,
                 aviationBaseUrl = null,
             ).also { eng ->
+                migrateAndHydrateSessionSecrets(eng)
                 eng.setCaptchaSolver(captchaBridge)
                 val state = configureLicense(eng)
                 _licenseState.value = state
@@ -182,7 +184,39 @@ class VeloxRepository @Inject constructor(
             _serverLatencyMs.value = elapsedMs
         }
         if (mode == TransportVertical.RAIL) _railAlive.value = alive else _airAlive.value = alive
+        engineRef?.let(::syncSessionSecretsToVault)
         return alive
+    }
+
+    private fun migrateAndHydrateSessionSecrets(eng: VeloxEngine) {
+        val legacy = eng.exportSessionSecrets()
+        val vaultRailCookies = vault.getRailCookiesJson()
+        val vaultMobileTokens = vault.getRailMobileTokensJson()
+        val vaultAirToken = vault.getAirCustomerToken()
+
+        val merged = FfiSessionSecrets(
+            railCookiesJson = vaultRailCookies ?: legacy.railCookiesJson,
+            railMobileTokensJson = vaultMobileTokens ?: legacy.railMobileTokensJson,
+            airCustomerToken = vaultAirToken ?: legacy.airCustomerToken,
+        )
+        eng.importSessionSecrets(merged)
+        if (vaultRailCookies == null && legacy.railCookiesJson != null) {
+            vault.setRailCookiesJson(legacy.railCookiesJson)
+        }
+        if (vaultMobileTokens == null && legacy.railMobileTokensJson != null) {
+            vault.setRailMobileTokensJson(legacy.railMobileTokensJson)
+        }
+        if (vaultAirToken == null && legacy.airCustomerToken != null) {
+            vault.setAirCustomerToken(legacy.airCustomerToken)
+        }
+        eng.clearLegacyKvSecrets()
+    }
+
+    private fun syncSessionSecretsToVault(eng: VeloxEngine) {
+        val secrets = eng.exportSessionSecrets()
+        vault.setRailCookiesJson(secrets.railCookiesJson)
+        vault.setRailMobileTokensJson(secrets.railMobileTokensJson)
+        vault.setAirCustomerToken(secrets.airCustomerToken)
     }
 
     suspend fun refreshAllSessions() {
@@ -199,7 +233,9 @@ class VeloxRepository @Inject constructor(
         phoneDigits: String,
         secretOrOtp: String,
     ): Result<Unit> = runFfiCatching {
-        requireEngine().verifyLogin(mode.toFfi(), phoneDigits, secretOrOtp, _language.value.toFfi())
+        val eng = requireEngine()
+        eng.verifyLogin(mode.toFfi(), phoneDigits, secretOrOtp, _language.value.toFfi())
+        syncSessionSecretsToVault(eng)
         if (mode == TransportVertical.RAIL) {
             vault.setRailPhone(phoneDigits)
             _railAlive.value = true
@@ -211,7 +247,9 @@ class VeloxRepository @Inject constructor(
     }
 
     suspend fun logout(mode: TransportVertical): Result<Unit> = runFfiCatching {
-        requireEngine().logout(mode.toFfi(), _language.value.toFfi())
+        val eng = requireEngine()
+        eng.logout(mode.toFfi(), _language.value.toFfi())
+        syncSessionSecretsToVault(eng)
         if (mode == TransportVertical.RAIL) _railAlive.value = false else _airAlive.value = false
     }
 
@@ -294,7 +332,12 @@ class VeloxRepository @Inject constructor(
         host: TaskRunnerHostBridge,
         sink: TaskRunnerEventSink,
     ): Result<Unit> = runFfiCatching {
-        requireEngine().runTask(taskId, host.toFfi(), sink.toFfi())
+        val eng = requireEngine()
+        try {
+            eng.runTask(taskId, host.toFfi(), sink.toFfi())
+        } finally {
+            syncSessionSecretsToVault(eng)
+        }
     }
 
     suspend fun resumeLockedPayment(
@@ -302,7 +345,12 @@ class VeloxRepository @Inject constructor(
         host: TaskRunnerHostBridge,
         sink: TaskRunnerEventSink,
     ): Result<Unit> = runFfiCatching {
-        requireEngine().resumeLockedPayment(taskId, host.toFfi(), sink.toFfi())
+        val eng = requireEngine()
+        try {
+            eng.resumeLockedPayment(taskId, host.toFfi(), sink.toFfi())
+        } finally {
+            syncSessionSecretsToVault(eng)
+        }
     }
 
     fun signalCancelTask(taskId: Long): Boolean = engineRef?.signalCancelTask(taskId) ?: false

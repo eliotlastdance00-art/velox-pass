@@ -1,12 +1,104 @@
 package tm.veloxpass.core.security
 
+import android.content.SharedPreferences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import tm.veloxpass.core.model.AlarmSoundPreset
+import tm.veloxpass.core.model.AppLanguage
+import tm.veloxpass.core.model.SavedCardProfile
 import tm.veloxpass.core.model.VaultBankKind
+import java.security.GeneralSecurityException
 
 class SecurityUnitTest {
+
+    private class InMemorySharedPreferences : SharedPreferences {
+        private val data = linkedMapOf<String, Any?>()
+
+        override fun getAll(): MutableMap<String, *> = data.toMutableMap()
+        override fun getString(key: String, defValue: String?): String? = data[key] as? String ?: defValue
+        @Suppress("UNCHECKED_CAST")
+        override fun getStringSet(key: String, defValues: MutableSet<String>?): MutableSet<String>? =
+            (data[key] as? Set<String>)?.toMutableSet() ?: defValues
+
+        override fun getInt(key: String, defValue: Int): Int = data[key] as? Int ?: defValue
+        override fun getLong(key: String, defValue: Long): Long = data[key] as? Long ?: defValue
+        override fun getFloat(key: String, defValue: Float): Float = data[key] as? Float ?: defValue
+        override fun getBoolean(key: String, defValue: Boolean): Boolean = data[key] as? Boolean ?: defValue
+        override fun contains(key: String): Boolean = data.containsKey(key)
+        override fun registerOnSharedPreferenceChangeListener(
+            listener: SharedPreferences.OnSharedPreferenceChangeListener?,
+        ) = Unit
+
+        override fun unregisterOnSharedPreferenceChangeListener(
+            listener: SharedPreferences.OnSharedPreferenceChangeListener?,
+        ) = Unit
+
+        override fun edit(): SharedPreferences.Editor = object : SharedPreferences.Editor {
+            private val pending = linkedMapOf<String, Any?>()
+            private var clearAll = false
+
+            override fun putString(key: String, value: String?): SharedPreferences.Editor = apply {
+                pending[key] = value
+            }
+
+            override fun putStringSet(key: String, values: MutableSet<String>?): SharedPreferences.Editor = apply {
+                pending[key] = values?.toSet()
+            }
+
+            override fun putInt(key: String, value: Int): SharedPreferences.Editor = apply {
+                pending[key] = value
+            }
+
+            override fun putLong(key: String, value: Long): SharedPreferences.Editor = apply {
+                pending[key] = value
+            }
+
+            override fun putFloat(key: String, value: Float): SharedPreferences.Editor = apply {
+                pending[key] = value
+            }
+
+            override fun putBoolean(key: String, value: Boolean): SharedPreferences.Editor = apply {
+                pending[key] = value
+            }
+
+            override fun remove(key: String): SharedPreferences.Editor = apply {
+                pending[key] = null
+            }
+
+            override fun clear(): SharedPreferences.Editor = apply {
+                clearAll = true
+                pending.clear()
+            }
+
+            override fun commit(): Boolean {
+                apply()
+                return true
+            }
+
+            override fun apply() {
+                if (clearAll) data.clear()
+                for ((k, v) in pending) {
+                    if (v == null) data.remove(k) else data[k] = v
+                }
+            }
+        }
+    }
+
+    private fun sampleCard(id: String = "c1"): SavedCardProfile = SavedCardProfile(
+        id = id,
+        label = "Altyn Asyr",
+        bank = VaultBankKind.ALTYN_ASYR,
+        pan = "9934123456789012",
+        month = "12",
+        year = "29",
+        cardholder = "AMAN MYRADOW",
+        cvc = "777",
+    )
+
     @Test
     fun redactionMasksSensitiveValues() {
         val raw = "pan=1234567890123456 Bearer secret_token_12345 password=mysecret " +
@@ -32,5 +124,79 @@ class SecurityUnitTest {
         assertEquals("654321", OtpCaptureBus.extractBankOtp(VaultBankKind.VISA, "Altyn Asyr", visaMsg))
         assertEquals(AlarmSoundPreset.CUSTOM, AlarmSoundPreset.fromId("custom"))
         assertEquals(AlarmSoundPreset.CYBER_PULSE, AlarmSoundPreset.fromId("unknown_id"))
+    }
+
+    @Test
+    fun encryptedVaultPersistsCardsPasswordsAndSessionTokens() {
+        val encrypted = InMemorySharedPreferences()
+        val fallback = InMemorySharedPreferences()
+        val vault = SecureVault(
+            encryptedPrefsOpener = { encrypted },
+            fallbackPrefsOpener = { fallback },
+        )
+
+        assertTrue(vault.isEncryptedStorageActive)
+        assertNull(vault.storageWarning)
+        assertTrue(vault.upsertCard(sampleCard()))
+        assertTrue(vault.setAirPassword("s3cr3t!"))
+        assertTrue(vault.setRailCookiesJson("[{\"name\":\"rws_access\"}]"))
+        assertTrue(vault.setAirCustomerToken("tok-air-1"))
+
+        assertEquals(1, vault.getCards().size)
+        assertEquals("s3cr3t!", vault.getAirPassword())
+        assertEquals("[{\"name\":\"rws_access\"}]", vault.getRailCookiesJson())
+        assertEquals("tok-air-1", vault.getAirCustomerToken())
+        assertTrue(fallback.all.isEmpty())
+    }
+
+    @Test
+    fun fallbackModeBlocksPlaintextDiskPersistenceAndPurgesLegacySecrets() {
+        val fallback = InMemorySharedPreferences()
+        // Pre-populate legacy plaintext secrets to verify scrub on startup.
+        fallback.edit()
+            .putString(SecureVault.KEY_CARDS, "[{\"pan\":\"1234\"}]")
+            .putString(SecureVault.KEY_AIR_PASSWORD, "old-plaintext-pass")
+            .putString(SecureVault.KEY_AIR_CUSTOMER_TOKEN, "old-plaintext-tok")
+            .apply()
+
+        val vault = SecureVault(
+            encryptedPrefsOpener = { throw GeneralSecurityException("Keystore locked") },
+            fallbackPrefsOpener = { fallback },
+        )
+
+        assertFalse(vault.isEncryptedStorageActive)
+        assertNotNull(vault.storageWarning)
+        assertFalse(fallback.contains(SecureVault.KEY_CARDS))
+        assertFalse(fallback.contains(SecureVault.KEY_AIR_PASSWORD))
+        assertFalse(fallback.contains(SecureVault.KEY_AIR_CUSTOMER_TOKEN))
+
+        // Cards must fail closed and never write PAN/CVC to plaintext prefs.
+        assertFalse(vault.upsertCard(sampleCard()))
+        assertFalse(vault.saveCards(listOf(sampleCard())))
+        assertTrue(vault.getCards().isEmpty())
+        assertFalse(fallback.contains(SecureVault.KEY_CARDS))
+
+        // Passwords and tokens stay in volatile RAM only, never in plaintext XML.
+        assertFalse(vault.setAirPassword("ram-only-pass"))
+        assertEquals("ram-only-pass", vault.getAirPassword())
+        assertFalse(fallback.contains(SecureVault.KEY_AIR_PASSWORD))
+
+        assertFalse(vault.setRailCookiesJson("[{\"name\":\"rws_access\"}]"))
+        assertFalse(vault.setAirCustomerToken("ram-only-tok"))
+        assertFalse(fallback.contains(SecureVault.KEY_RAIL_COOKIES))
+        assertFalse(fallback.contains(SecureVault.KEY_AIR_CUSTOMER_TOKEN))
+
+        // Non-sensitive UI settings continue working in fallback mode.
+        vault.setLanguage(AppLanguage.EN)
+        assertEquals(AppLanguage.EN, vault.getLanguage())
+
+        // Fresh SecureVault instance does not recover volatile RAM-only secrets.
+        val nextInstance = SecureVault(
+            encryptedPrefsOpener = { throw GeneralSecurityException("Keystore locked") },
+            fallbackPrefsOpener = { fallback },
+        )
+        assertEquals("", nextInstance.getAirPassword())
+        assertNull(nextInstance.getRailCookiesJson())
+        assertNull(nextInstance.getAirCustomerToken())
     }
 }

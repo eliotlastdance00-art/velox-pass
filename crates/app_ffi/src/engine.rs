@@ -19,7 +19,8 @@ use velox_provider_railway::RailTransportMode;
 
 use crate::callbacks::FfiCaptchaSolver;
 use crate::dto_common::{
-    FfiAirport, FfiLicenseRequest, FfiLicenseState, FfiLocale, FfiStation, FfiWagonLayout,
+    FfiAirport, FfiLicenseRequest, FfiLicenseState, FfiLocale, FfiSessionSecrets, FfiStation,
+    FfiWagonLayout,
 };
 use crate::dto_offers::FfiRailTransportMode;
 use crate::dto_tasks::FfiTaskLogEntry;
@@ -111,15 +112,6 @@ impl VeloxEngine {
         if let Ok(Some(mode_str)) = storage.get_kv(KV_RAIL_TRANSPORT_MODE) {
             railway.set_transport_mode(RailTransportMode::from_str_lossy(&mode_str));
         }
-        let storage_for_hook = Arc::clone(&storage);
-        railway.set_mobile_token_persist_hook(Some(Arc::new(move |maybe_json| match maybe_json {
-            Some(json) => {
-                let _ = storage_for_hook.set_kv(KV_RAIL_MOBILE_TOKENS, json);
-            }
-            None => {
-                let _ = storage_for_hook.delete_kv(KV_RAIL_MOBILE_TOKENS);
-            }
-        })));
 
         let mut air_cfg = AviationConfig::default();
         if let Some(url) = aviation_base_url {
@@ -261,6 +253,54 @@ impl VeloxEngine {
 
     pub fn has_rail_mobile_session(&self) -> bool {
         self.railway.has_mobile_session()
+    }
+
+    pub fn export_session_secrets(&self) -> FfiSessionSecrets {
+        let rail_cookies_json = self
+            .rail_pool
+            .export_cookies_json()
+            .ok()
+            .filter(|s| !s.trim().is_empty() && s.trim() != "[]");
+        let rail_mobile_tokens_json = self
+            .railway
+            .export_mobile_tokens_json()
+            .ok()
+            .flatten()
+            .filter(|s| !s.trim().is_empty());
+        let air_customer_token = self
+            .aviation
+            .client()
+            .customer_token()
+            .filter(|s| !s.trim().is_empty());
+        FfiSessionSecrets {
+            rail_cookies_json,
+            rail_mobile_tokens_json,
+            air_customer_token,
+        }
+    }
+
+    pub fn import_session_secrets(&self, secrets: FfiSessionSecrets) {
+        if let Some(cookies) = secrets.rail_cookies_json {
+            if !cookies.trim().is_empty() {
+                let _ = self.rail_pool.import_cookies_json(&cookies);
+            }
+        }
+        if let Some(tokens) = secrets.rail_mobile_tokens_json {
+            if !tokens.trim().is_empty() {
+                let _ = self.railway.import_mobile_tokens_json(&tokens);
+            }
+        }
+        if let Some(tok) = secrets.air_customer_token {
+            if !tok.trim().is_empty() {
+                self.aviation.set_customer_token(Some(tok));
+            }
+        }
+    }
+
+    pub fn clear_legacy_kv_secrets(&self) {
+        let _ = self.storage.delete_kv(KV_RAIL_COOKIES);
+        let _ = self.storage.delete_kv(KV_RAIL_MOBILE_TOKENS);
+        let _ = self.storage.delete_kv(KV_AIR_CUSTOMER_TOKEN);
     }
 
     pub fn get_rail_transport_mode(&self) -> FfiRailTransportMode {
