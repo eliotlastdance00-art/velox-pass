@@ -177,6 +177,7 @@ async fn mobile_api_auth_refresh_and_booking_flow_works() {
         departure_time_min: None,
         departure_time_max: None,
         extras_minimal: true,
+        split_compartment_fallback: true,
     });
     let passengers = vec![PassengerInput {
         name: "Maksat".into(),

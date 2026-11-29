@@ -219,6 +219,7 @@ async fn second_otp_attempt_succeeds_after_first_wrong_otp() {
             departure_time_min: None,
             departure_time_max: None,
             extras_minimal: true,
+            split_compartment_fallback: true,
         }),
         departure_time_min: None,
         departure_time_max: None,
