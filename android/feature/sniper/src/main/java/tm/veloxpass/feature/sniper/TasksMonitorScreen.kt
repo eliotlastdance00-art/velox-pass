@@ -1,7 +1,9 @@
 package tm.veloxpass.feature.sniper
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -19,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
@@ -26,18 +30,25 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.Payment
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -105,6 +116,7 @@ fun TasksMonitorScreen(
 
     var otpInput by remember { mutableStateOf("") }
     var deleteCandidate by remember { mutableStateOf<SniperTaskDomain?>(null) }
+    var showCompleted by remember { mutableStateOf(true) }
     var nowEpochSec by remember { mutableLongStateOf(System.currentTimeMillis() / 1000L) }
     var serverNowMs by remember { mutableLongStateOf(viewModel.currentServerNowMs()) }
 
@@ -164,15 +176,32 @@ fun TasksMonitorScreen(
     Scaffold(
         containerColor = CyberPalette.Obsidian,
         floatingActionButton = {
-            FloatingActionButton(
+            ExtendedFloatingActionButton(
                 onClick = onCreateNew,
                 containerColor = CyberPalette.Cyan,
                 contentColor = CyberPalette.Obsidian,
-            ) {
-                Icon(Icons.Outlined.Add, contentDescription = null)
-            }
+                shape = RoundedCornerShape(28.dp),
+                icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
+                text = {
+                    Text(
+                        text = stringResource(R.string.sniper_new_task),
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                },
+            )
         },
     ) { innerPadding ->
+        val activeTasks = remember(state.tasks) {
+            state.tasks.filter {
+                it.status != TaskStatusDomain.COMPLETED && it.status != TaskStatusDomain.CANCELLED
+            }
+        }
+        val completedTasks = remember(state.tasks) {
+            state.tasks.filter {
+                it.status == TaskStatusDomain.COMPLETED || it.status == TaskStatusDomain.CANCELLED
+            }
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -180,7 +209,7 @@ fun TasksMonitorScreen(
         ) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 88.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 92.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item {
@@ -206,6 +235,27 @@ fun TasksMonitorScreen(
                         }
                         IconButton(onClick = viewModel::refresh) {
                             Icon(Icons.Outlined.Refresh, contentDescription = null, tint = CyberPalette.Cyan)
+                        }
+                    }
+                }
+
+                if (state.tasks.isNotEmpty()) {
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.sniper_active_tasks_hdr, activeTasks.size),
+                                color = CyberPalette.TextSecondary,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            CyberStatusChip(
+                                label = "● ${stringResource(R.string.sniper_bot_online)}",
+                                color = CyberPalette.Emerald,
+                            )
                         }
                     }
                 }
@@ -256,183 +306,338 @@ fun TasksMonitorScreen(
                         }
                     }
                 } else {
-                    items(state.tasks, key = { it.id }) { task ->
+                    items(activeTasks, key = { it.id }) { task ->
                         val isRunning = runningIds.contains(task.id) || task.status == TaskStatusDomain.RUNNING
-                        val badgeColor = when (task.status) {
-                            TaskStatusDomain.COMPLETED, TaskStatusDomain.BOOKING_LOCKED -> CyberPalette.Emerald
-                            TaskStatusDomain.RUNNING, TaskStatusDomain.PAYING -> CyberPalette.Cyan
-                            TaskStatusDomain.FAILED -> CyberPalette.Coral
-                            else -> CyberPalette.Amber
-                        }
-                        CyberCard(
-                            modifier = Modifier.clickable { viewModel.openLogs(task) },
-                            borderColor = badgeColor.copy(alpha = 0.45f),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(
-                                    modifier = Modifier.weight(1f).padding(end = 8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                                ) {
-                                    Text(
-                                        text = task.name,
-                                        color = CyberPalette.TextPrimary,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    val datesShort = task.travelDates.joinToString(", ") { formatShortDate(it) }
-                                    val triggerTag = if (task.isMidnightRelease) {
-                                        stringResource(R.string.sniper_trigger_midnight_short)
-                                    } else {
-                                        stringResource(R.string.sniper_trigger_immediate_fmt, task.pollIntervalSec)
-                                    }
-                                    val paxText = stringResource(R.string.sniper_pax_count_fmt, task.passengers.size)
-                                    val policyText = localizedPaymentPolicy(task.paymentPolicyMode)
-                                    Text(
-                                        text = "$datesShort · $paxText · $triggerTag · $policyText",
-                                        color = CyberPalette.TextSecondary,
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                }
-                                CyberStatusChip(localizedTaskStatus(task.status), badgeColor)
-                            }
-                            task.lastError?.let { rawErr ->
-                                Text(
-                                    text = formatErrorBannerText(ctx, rawErr),
-                                    color = CyberPalette.Coral,
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                            }
-                            task.bookingHold?.let { hold ->
-                                val remSec = hold.expiresAtUnix?.let { (it - nowEpochSec).coerceAtLeast(0L) }
-                                val holdColor = if ((remSec ?: 999L) <= 60L) CyberPalette.Coral else CyberPalette.Emerald
-                                Text(
-                                    text = "${hold.summary.serviceNumber} · ${hold.summary.unitLabel} · ${formatDirhamAsTmt(hold.totalDirham)}",
-                                    color = holdColor,
-                                    fontFamily = FontFamily.Monospace,
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                                if (remSec != null && task.status == TaskStatusDomain.BOOKING_LOCKED) {
-                                    Text(
-                                        text = stringResource(R.string.sniper_hold_expires_in, formatCountdownMmSs(remSec)),
-                                        color = if (remSec <= 60L) CyberPalette.Coral else CyberPalette.Amber,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontWeight = FontWeight.Bold,
-                                        style = MaterialTheme.typography.labelSmall,
-                                    )
-                                }
-                            }
-
-                            Row(
+                        MonitorTaskCard(
+                            task = task,
+                            isRunning = isRunning,
+                            nowEpochSec = nowEpochSec,
+                            onOpenLogs = { viewModel.openLogs(task) },
+                            onStart = { viewModel.startTask(task.id) },
+                            onRetry = { viewModel.retryTask(task.id) },
+                            onStop = { viewModel.stopTask(task.id) },
+                            onOpenCheckout = onOpenCheckout,
+                            onOpenDetail = { onOpenDetail(task.id) },
+                            onRequestDelete = { deleteCandidate = task },
+                        )
+                    }
+                    if (completedTasks.isNotEmpty()) {
+                        item {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = CyberPalette.CardSurface,
+                                border = BorderStroke(1.dp, CyberPalette.Hairline),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(CyberPalette.ElevatedSurface.copy(alpha = 0.65f))
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
+                                    .clickable { showCompleted = !showCompleted },
                             ) {
                                 Row(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.weight(1f),
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Terminal,
-                                        contentDescription = null,
-                                        tint = CyberPalette.Cyan,
-                                        modifier = Modifier.size(14.dp),
-                                    )
                                     Text(
-                                        text = stringResource(R.string.sniper_tap_for_logs),
+                                        text = stringResource(R.string.sniper_completed_tasks_hdr, completedTasks.size),
                                         color = CyberPalette.TextSecondary,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Icon(
+                                        imageVector = if (showCompleted) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                                        contentDescription = null,
+                                        tint = CyberPalette.TextSecondary,
                                     )
                                 }
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                                    contentDescription = null,
-                                    tint = CyberPalette.Cyan,
-                                    modifier = Modifier.size(16.dp),
-                                )
                             }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.weight(1f),
-                                ) {
-                                    if (isRunning) {
-                                        OutlinedButton(onClick = { viewModel.stopTask(task.id) }) {
-                                            Text(
-                                                text = stringResource(R.string.sniper_stop),
-                                                color = CyberPalette.Coral,
-                                                maxLines = 1,
-                                                softWrap = false,
-                                            )
-                                        }
-                                    } else if (task.status == TaskStatusDomain.PENDING || task.status == TaskStatusDomain.FAILED || task.status == TaskStatusDomain.CANCELLED) {
-                                        OutlinedButton(onClick = {
-                                            if (task.status == TaskStatusDomain.PENDING) viewModel.startTask(task.id)
-                                            else viewModel.retryTask(task.id)
-                                        }) {
-                                            Text(
-                                                text = stringResource(if (task.status == TaskStatusDomain.PENDING) R.string.sniper_run else R.string.sniper_retry),
-                                                color = CyberPalette.Cyan,
-                                                maxLines = 1,
-                                                softWrap = false,
-                                            )
-                                        }
-                                    }
-                                    task.bookingHold?.let { hold ->
-                                        if (task.status == TaskStatusDomain.BOOKING_LOCKED) {
-                                            Button(
-                                                onClick = { onOpenCheckout(hold) },
-                                                colors = ButtonDefaults.buttonColors(containerColor = CyberPalette.Emerald),
-                                            ) {
-                                                Text(
-                                                    text = stringResource(R.string.sniper_pay),
-                                                    color = CyberPalette.Obsidian,
-                                                    fontWeight = FontWeight.Bold,
-                                                    maxLines = 1,
-                                                    softWrap = false,
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    IconButton(onClick = { onOpenDetail(task.id) }) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.MoreHoriz,
-                                            contentDescription = stringResource(R.string.sniper_details_btn),
-                                            tint = CyberPalette.TextSecondary,
-                                        )
-                                    }
-                                    if (!isRunning) {
-                                        IconButton(onClick = { deleteCandidate = task }) {
-                                            Icon(
-                                                imageVector = Icons.Outlined.DeleteOutline,
-                                                contentDescription = stringResource(R.string.btn_delete),
-                                                tint = CyberPalette.Coral,
-                                            )
-                                        }
-                                    }
-                                }
+                        }
+                        if (showCompleted) {
+                            items(completedTasks, key = { it.id }) { task ->
+                                MonitorTaskCard(
+                                    task = task,
+                                    isRunning = false,
+                                    nowEpochSec = nowEpochSec,
+                                    onOpenLogs = { viewModel.openLogs(task) },
+                                    onStart = { viewModel.startTask(task.id) },
+                                    onRetry = { viewModel.retryTask(task.id) },
+                                    onStop = { viewModel.stopTask(task.id) },
+                                    onOpenCheckout = onOpenCheckout,
+                                    onOpenDetail = { onOpenDetail(task.id) },
+                                    onRequestDelete = { deleteCandidate = task },
+                                )
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MonitorTaskCard(
+    task: SniperTaskDomain,
+    isRunning: Boolean,
+    nowEpochSec: Long,
+    onOpenLogs: () -> Unit,
+    onStart: () -> Unit,
+    onRetry: () -> Unit,
+    onStop: () -> Unit,
+    onOpenCheckout: (BookingHoldDomain) -> Unit,
+    onOpenDetail: () -> Unit,
+    onRequestDelete: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val badgeColor = when (task.status) {
+        TaskStatusDomain.COMPLETED, TaskStatusDomain.BOOKING_LOCKED -> CyberPalette.Emerald
+        TaskStatusDomain.RUNNING, TaskStatusDomain.PAYING -> CyberPalette.Cyan
+        TaskStatusDomain.FAILED -> CyberPalette.Coral
+        else -> CyberPalette.Amber
+    }
+    CyberCard(
+        modifier = Modifier.clickable(onClick = onOpenLogs),
+        borderColor = badgeColor.copy(alpha = 0.45f),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(badgeColor.copy(alpha = 0.14f))
+                        .padding(horizontal = 7.dp, vertical = 3.dp),
+                ) {
+                    Text(
+                        text = "#${task.id}",
+                        color = badgeColor,
+                        fontFamily = FontFamily.Monospace,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                Text(
+                    text = task.name,
+                    color = CyberPalette.TextPrimary,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            CyberStatusChip(localizedTaskStatus(task.status), badgeColor)
+        }
+
+        val datesShort = task.travelDates.joinToString(", ") { formatShortDate(it) }
+        val triggerTag = if (task.isMidnightRelease) {
+            stringResource(R.string.sniper_trigger_midnight_short)
+        } else {
+            stringResource(R.string.sniper_trigger_immediate_fmt, task.pollIntervalSec)
+        }
+        val paxText = stringResource(R.string.sniper_pax_count_fmt, task.passengers.size)
+        val policyText = localizedPaymentPolicy(task.paymentPolicyMode)
+        Text(
+            text = "$datesShort · $paxText · $triggerTag · $policyText",
+            color = CyberPalette.TextSecondary,
+            style = MaterialTheme.typography.bodySmall,
+        )
+
+        task.lastError?.let { rawErr ->
+            Text(
+                text = formatErrorBannerText(ctx, rawErr),
+                color = CyberPalette.Coral,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+
+        task.bookingHold?.let { hold ->
+            val remSec = hold.expiresAtUnix?.let { (it - nowEpochSec).coerceAtLeast(0L) }
+            val holdColor = if ((remSec ?: 999L) <= 60L) CyberPalette.Coral else CyberPalette.Amber
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = holdColor.copy(alpha = 0.12f),
+                border = BorderStroke(1.dp, holdColor.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(Icons.Outlined.Timer, contentDescription = null, tint = holdColor, modifier = Modifier.size(15.dp))
+                            Text(
+                                text = if (remSec != null && task.status == TaskStatusDomain.BOOKING_LOCKED) {
+                                    stringResource(R.string.sniper_hold_expires_in, formatCountdownMmSs(remSec))
+                                } else {
+                                    "${hold.summary.serviceNumber} · ${hold.summary.unitLabel}"
+                                },
+                                color = holdColor,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Text(
+                            text = formatDirhamAsTmt(hold.totalDirham),
+                            color = CyberPalette.Emerald,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                    if (remSec != null && task.status == TaskStatusDomain.BOOKING_LOCKED) {
+                        LinearProgressIndicator(
+                            progress = { (remSec / 900f).coerceIn(0.04f, 1f) },
+                            color = holdColor,
+                            trackColor = CyberPalette.Obsidian,
+                            modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)),
+                        )
+                    }
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .background(CyberPalette.ElevatedSurface.copy(alpha = 0.7f))
+                .padding(horizontal = 10.dp, vertical = 7.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Terminal,
+                    contentDescription = null,
+                    tint = CyberPalette.Cyan,
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(
+                    text = stringResource(R.string.sniper_tap_for_logs),
+                    color = CyberPalette.TextSecondary,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                contentDescription = null,
+                tint = CyberPalette.Cyan,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val hold = task.bookingHold
+            if (hold != null && task.status == TaskStatusDomain.BOOKING_LOCKED) {
+                Button(
+                    onClick = { onOpenCheckout(hold) },
+                    colors = ButtonDefaults.buttonColors(containerColor = CyberPalette.Emerald),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(Icons.Outlined.Payment, contentDescription = null, tint = CyberPalette.Obsidian, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.sniper_pay_bank_card),
+                        color = CyberPalette.Obsidian,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            } else if (isRunning) {
+                OutlinedButton(
+                    onClick = onStop,
+                    border = BorderStroke(1.dp, CyberPalette.Coral.copy(alpha = 0.55f)),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(Icons.Outlined.Pause, contentDescription = null, tint = CyberPalette.Coral, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.sniper_stop),
+                        color = CyberPalette.Coral,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            } else if (task.status == TaskStatusDomain.PENDING || task.status == TaskStatusDomain.FAILED || task.status == TaskStatusDomain.CANCELLED) {
+                OutlinedButton(
+                    onClick = { if (task.status == TaskStatusDomain.PENDING) onStart() else onRetry() },
+                    border = BorderStroke(1.dp, CyberPalette.Cyan.copy(alpha = 0.55f)),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(Icons.Outlined.PlayArrow, contentDescription = null, tint = CyberPalette.Cyan, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(if (task.status == TaskStatusDomain.PENDING) R.string.sniper_run else R.string.sniper_retry),
+                        color = CyberPalette.Cyan,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
+
+            IconButton(
+                onClick = onOpenDetail,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(CyberPalette.ElevatedSurface)
+                    .border(1.dp, CyberPalette.Hairline, RoundedCornerShape(10.dp)),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.MoreHoriz,
+                    contentDescription = stringResource(R.string.sniper_details_btn),
+                    tint = CyberPalette.TextSecondary,
+                )
+            }
+            if (!isRunning) {
+                IconButton(
+                    onClick = onRequestDelete,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(CyberPalette.Coral.copy(alpha = 0.1f))
+                        .border(1.dp, CyberPalette.Coral.copy(alpha = 0.35f), RoundedCornerShape(10.dp)),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.DeleteOutline,
+                        contentDescription = stringResource(R.string.btn_delete),
+                        tint = CyberPalette.Coral,
+                    )
                 }
             }
         }
@@ -601,6 +806,25 @@ private fun TaskLogsModalBottomSheet(
                 )
             }
 
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(CyberPalette.Emerald),
+                )
+                Text(
+                    text = stringResource(R.string.sniper_logs_stream_live),
+                    color = CyberPalette.TextSecondary,
+                    fontFamily = FontFamily.Monospace,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -625,26 +849,54 @@ private fun TaskLogsModalBottomSheet(
                 } else {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        contentPadding = PaddingValues(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         items(resolvedLogs, key = { it.first }) { (_, msg, flags) ->
                             val lower = msg.lowercase()
-                            val color = when {
-                                flags.first -> CyberPalette.Coral
+                            val (color, levelTag) = when {
+                                flags.first -> CyberPalette.Coral to "ERR"
                                 lower.contains("429") || lower.contains("warn") || lower.contains("cooldown") ||
-                                    lower.contains("çäklendirme") || lower.contains("пауза") -> CyberPalette.Amber
-                                flags.second -> CyberPalette.Emerald
+                                    lower.contains("çäklendirme") || lower.contains("пауза") -> CyberPalette.Amber to "WARN"
+                                flags.second -> CyberPalette.Emerald to "OK"
                                 lower.contains("00:00") || lower.contains("burst") || lower.contains("hüjüm") ||
-                                    lower.contains("импульс") -> CyberPalette.Cyan
-                                else -> CyberPalette.TextSecondary
+                                    lower.contains("импульс") -> CyberPalette.Cyan to "BURST"
+                                else -> CyberPalette.Cyan to "INFO"
                             }
-                            Text(
-                                text = "• $msg",
-                                color = color,
-                                fontFamily = FontFamily.Monospace,
-                                style = MaterialTheme.typography.bodySmall,
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = CyberPalette.CardSurface,
+                                border = BorderStroke(1.dp, color.copy(alpha = 0.28f)),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.Top,
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(color.copy(alpha = 0.16f))
+                                            .padding(horizontal = 5.dp, vertical = 2.dp),
+                                    ) {
+                                        Text(
+                                            text = levelTag,
+                                            color = color,
+                                            fontFamily = FontFamily.Monospace,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                    Text(
+                                        text = msg,
+                                        color = if (flags.first || flags.second) color else CyberPalette.TextPrimary,
+                                        fontFamily = FontFamily.Monospace,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
                         }
                     }
                 }

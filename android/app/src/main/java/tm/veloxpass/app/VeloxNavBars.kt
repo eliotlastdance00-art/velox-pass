@@ -1,8 +1,10 @@
 package tm.veloxpass.app
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -32,45 +34,51 @@ internal fun VeloxBottomNavBar(
     onNavigate: (TopRoute) -> Unit,
 ) {
     val taskBadgeCount = hudTelemetry.activeTasks + hudTelemetry.lockedTasks
-    NavigationBar(containerColor = CyberPalette.CardSurface) {
-        TopRoute.entries.forEach { dest ->
-            NavigationBarItem(
-                selected = currentRoute == dest.route,
-                onClick = { onNavigate(dest) },
-                icon = {
-                    if (dest == TopRoute.SNIPER && taskBadgeCount > 0) {
-                        BadgedBox(
-                            badge = {
-                                Badge(
-                                    containerColor = if (hudTelemetry.lockedTasks > 0) CyberPalette.Emerald else CyberPalette.Cyan,
-                                    contentColor = CyberPalette.Obsidian,
-                                ) {
-                                    Text("$taskBadgeCount")
-                                }
-                            },
-                        ) {
+    Column {
+        HorizontalDivider(color = CyberPalette.Hairline)
+        NavigationBar(
+            containerColor = CyberPalette.CardSurface,
+            tonalElevation = 0.dp,
+        ) {
+            TopRoute.entries.forEach { dest ->
+                NavigationBarItem(
+                    selected = currentRoute == dest.route,
+                    onClick = { onNavigate(dest) },
+                    icon = {
+                        if (dest == TopRoute.SNIPER && taskBadgeCount > 0) {
+                            BadgedBox(
+                                badge = {
+                                    Badge(
+                                        containerColor = if (hudTelemetry.lockedTasks > 0) CyberPalette.Emerald else CyberPalette.Cyan,
+                                        contentColor = CyberPalette.Obsidian,
+                                    ) {
+                                        Text("$taskBadgeCount")
+                                    }
+                                },
+                            ) {
+                                Icon(dest.icon, contentDescription = null, modifier = Modifier.size(22.dp))
+                            }
+                        } else {
                             Icon(dest.icon, contentDescription = null, modifier = Modifier.size(22.dp))
                         }
-                    } else {
-                        Icon(dest.icon, contentDescription = null, modifier = Modifier.size(22.dp))
-                    }
-                },
-                label = {
-                    Text(
-                        text = stringResource(dest.labelRes),
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = CyberPalette.Cyan,
-                    selectedTextColor = CyberPalette.Cyan,
-                    unselectedIconColor = CyberPalette.TextSecondary,
-                    unselectedTextColor = CyberPalette.TextSecondary,
-                    indicatorColor = CyberPalette.Cyan.copy(alpha = 0.14f),
-                ),
-            )
+                    },
+                    label = {
+                        Text(
+                            text = stringResource(dest.labelRes),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = CyberPalette.Cyan,
+                        selectedTextColor = CyberPalette.Cyan,
+                        unselectedIconColor = CyberPalette.TextSecondary,
+                        unselectedTextColor = CyberPalette.TextSecondary,
+                        indicatorColor = CyberPalette.Cyan.copy(alpha = 0.14f),
+                    ),
+                )
+            }
         }
     }
 }

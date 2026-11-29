@@ -6,17 +6,21 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AudioFile
@@ -24,14 +28,17 @@ import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.VolumeUp
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -193,53 +201,136 @@ internal fun VaultReadinessAndAlarmCards(
                 HorizontalDivider(color = CyberPalette.Hairline)
 
                 Text(
-                    text = stringResource(R.string.vault_alert_sound),
+                    text = stringResource(R.string.vault_alarm_sounds_hdr),
                     color = CyberPalette.TextSecondary,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
                 )
 
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    listOf(
-                        AlarmSoundPreset.CYBER_PULSE to stringResource(R.string.vault_alarm_cyber_pulse),
-                        AlarmSoundPreset.CHIME to stringResource(R.string.vault_alarm_chime),
-                        AlarmSoundPreset.RAIL_BELL to stringResource(R.string.vault_alarm_rail_bell),
-                        AlarmSoundPreset.SIREN to stringResource(R.string.vault_alarm_siren),
-                    ).forEach { (preset, label) ->
-                        FilterChip(
-                            selected = state.alarmPreset == preset,
-                            onClick = { vm.setAlarmPreset(preset) },
-                            label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        )
+                val presets = listOf(
+                    Triple(
+                        AlarmSoundPreset.CYBER_PULSE,
+                        stringResource(R.string.vault_alarm_cyber_pulse),
+                        stringResource(R.string.vault_alarm_cyber_sub),
+                    ),
+                    Triple(
+                        AlarmSoundPreset.CHIME,
+                        stringResource(R.string.vault_alarm_chime),
+                        stringResource(R.string.vault_alarm_chime_sub),
+                    ),
+                    Triple(
+                        AlarmSoundPreset.RAIL_BELL,
+                        stringResource(R.string.vault_alarm_rail_bell),
+                        stringResource(R.string.vault_alarm_rail_sub),
+                    ),
+                    Triple(
+                        AlarmSoundPreset.SIREN,
+                        stringResource(R.string.vault_alarm_siren),
+                        stringResource(R.string.vault_alarm_siren_sub),
+                    ),
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    presets.chunked(2).forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            rowItems.forEach { (preset, label, sub) ->
+                                val selected = state.alarmPreset == preset
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (selected) CyberPalette.Cyan.copy(alpha = 0.12f) else CyberPalette.ElevatedSurface,
+                                    border = BorderStroke(
+                                        width = if (selected) 1.5.dp else 1.dp,
+                                        color = if (selected) CyberPalette.Cyan else CyberPalette.Hairline,
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { vm.setAlarmPreset(preset) },
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(28.dp)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    if (selected) CyberPalette.Cyan else CyberPalette.CardSurface,
+                                                ),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.PlayArrow,
+                                                contentDescription = null,
+                                                tint = if (selected) CyberPalette.Obsidian else CyberPalette.TextSecondary,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = label,
+                                                color = if (selected) CyberPalette.Cyan else CyberPalette.TextPrimary,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = sub,
+                                                color = CyberPalette.TextSecondary,
+                                                fontFamily = FontFamily.Monospace,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
-                    if (!state.customAlarmUri.isNullOrBlank()) {
-                        FilterChip(
-                            selected = state.alarmPreset == AlarmSoundPreset.CUSTOM,
-                            onClick = { vm.setAlarmPreset(AlarmSoundPreset.CUSTOM) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Outlined.AudioFile,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            },
-                            label = {
-                                Text(
-                                    text = state.customAlarmLabel.ifBlank { stringResource(R.string.vault_alarm_custom_selected) },
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                        )
+                }
+
+                if (!state.customAlarmUri.isNullOrBlank()) {
+                    val customSelected = state.alarmPreset == AlarmSoundPreset.CUSTOM
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (customSelected) CyberPalette.Cyan.copy(alpha = 0.14f) else CyberPalette.ElevatedSurface,
+                        border = BorderStroke(1.dp, if (customSelected) CyberPalette.Cyan else CyberPalette.Hairline),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { vm.setAlarmPreset(AlarmSoundPreset.CUSTOM) },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.AudioFile,
+                                contentDescription = null,
+                                tint = CyberPalette.Cyan,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = state.customAlarmLabel.ifBlank { stringResource(R.string.vault_alarm_custom_selected) },
+                                color = CyberPalette.TextPrimary,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
 
                 OutlinedButton(
                     onClick = { audioPickerLauncher.launch(arrayOf("audio/*")) },
                     border = BorderStroke(1.dp, CyberPalette.Cyan.copy(alpha = 0.5f)),
+                    shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(
@@ -282,22 +373,27 @@ internal fun VaultReadinessAndAlarmCards(
                     Switch(checked = state.alarmVibrateEnabled, onCheckedChange = vm::setAlarmVibrateEnabled)
                 }
 
-                OutlinedButton(
+                Button(
                     onClick = vm::testAlarm,
-                    border = BorderStroke(1.dp, CyberPalette.Emerald.copy(alpha = 0.55f)),
-                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = CyberPalette.Cyan),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().height(46.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.VolumeUp,
                         contentDescription = null,
-                        tint = CyberPalette.Emerald,
+                        tint = CyberPalette.Obsidian,
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
                         text = stringResource(R.string.vault_test_siren),
-                        color = CyberPalette.Emerald,
+                        color = CyberPalette.Obsidian,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1,
+                        softWrap = false,
+                    )
+                }
                         overflow = TextOverflow.Ellipsis,
                     )
                 }

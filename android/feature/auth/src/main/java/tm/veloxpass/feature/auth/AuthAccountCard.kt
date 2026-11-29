@@ -2,6 +2,7 @@ package tm.veloxpass.feature.auth
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -148,6 +150,12 @@ fun AuthAccountCard(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                Text(
+                    text = stringResource(R.string.auth_terminal_mode),
+                    color = CyberPalette.TextSecondary,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                )
                 TransportModeSwitcher(
                     selected = state.mode,
                     railLabel = strings.railLabel,
@@ -266,29 +274,50 @@ private fun AuthCardHeader(
             Row(
                 modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(accent.copy(alpha = 0.14f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (isAlive && !cloak) {
-                        Text(
-                            text = initials,
-                            color = accent,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    } else {
-                        Icon(
-                            imageVector = if (mode == TransportVertical.RAIL) CyberIcons.Rail else CyberIcons.Air,
-                            contentDescription = null,
-                            tint = accent,
-                            modifier = Modifier.size(20.dp),
-                        )
+                Box(modifier = Modifier.size(50.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(accent.copy(alpha = 0.14f))
+                            .border(1.5.dp, accent.copy(alpha = 0.6f), RoundedCornerShape(14.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (isAlive && !cloak) {
+                            Text(
+                                text = initials,
+                                color = accent,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        } else {
+                            Icon(
+                                imageVector = if (mode == TransportVertical.RAIL) CyberIcons.Rail else CyberIcons.Air,
+                                contentDescription = null,
+                                tint = accent,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+                    if (isAlive) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .size(18.dp)
+                                .clip(CircleShape)
+                                .background(CyberPalette.Emerald)
+                                .border(2.dp, CyberPalette.CardSurface, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Check,
+                                contentDescription = null,
+                                tint = CyberPalette.Obsidian,
+                                modifier = Modifier.size(11.dp),
+                            )
+                        }
                     }
                 }
                 Column(modifier = Modifier.weight(1f)) {

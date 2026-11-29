@@ -2,6 +2,7 @@ package tm.veloxpass.feature.vault
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,9 +21,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -279,6 +282,26 @@ fun VaultScreen(
                         }
                     }
                 }
+                if (state.passengers.isNotEmpty()) {
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.vault_pax_saved_hdr, state.passengers.size),
+                                color = CyberPalette.TextSecondary,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            CyberStatusChip(
+                                label = "● ${stringResource(R.string.vault_pax_autofill_badge)}",
+                                color = CyberPalette.Cyan,
+                            )
+                        }
+                    }
+                }
                 items(state.passengers, key = { it.id }) { p ->
                     var editing by remember(p.id) { mutableStateOf(false) }
                     if (editing) {
@@ -292,7 +315,16 @@ fun VaultScreen(
                         .mapNotNull { it.trim().firstOrNull()?.uppercaseChar() }
                         .joinToString("")
                         .ifBlank { "P" }
-                    CyberCard {
+                    val isChild = p.tariff.equals("child", ignoreCase = true) ||
+                        p.tariff.equals("infant", ignoreCase = true)
+                    val tierColor = if (isChild) CyberPalette.Amber else CyberPalette.Emerald
+                    val tierLabel = stringResource(
+                        if (isChild) R.string.vault_pax_child_badge else R.string.vault_pax_adult_badge,
+                    )
+                    val docDisplay = listOf(p.identityPrefix, if (cloak) "••••" else p.identityNumber)
+                        .filter { it.isNotBlank() }
+                        .joinToString(" ")
+                    CyberCard(borderColor = CyberPalette.Hairline) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -305,9 +337,10 @@ fun VaultScreen(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(38.dp)
+                                        .size(42.dp)
                                         .clip(CircleShape)
-                                        .background(CyberPalette.Cyan.copy(alpha = 0.14f)),
+                                        .background(CyberPalette.Cyan.copy(alpha = 0.14f))
+                                        .border(1.dp, CyberPalette.Cyan.copy(alpha = 0.4f), CircleShape),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
@@ -317,24 +350,26 @@ fun VaultScreen(
                                         fontWeight = FontWeight.Bold,
                                     )
                                 }
-                                Column(modifier = Modifier.weight(1f)) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Text(
+                                            text = if (cloak) stringResource(R.string.tickets_passenger_hidden) else "${p.name} ${p.surname}",
+                                            color = CyberPalette.TextPrimary,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false),
+                                        )
+                                        CyberStatusChip(label = tierLabel, color = tierColor)
+                                    }
                                     Text(
-                                        text = if (cloak) stringResource(R.string.tickets_passenger_hidden) else "${p.name} ${p.surname}",
-                                        color = CyberPalette.TextPrimary,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    val docDisplay = listOf(p.identityPrefix, if (cloak) "••••" else p.identityNumber)
-                                        .filter { it.isNotBlank() }
-                                        .joinToString(" ")
-                                    Text(
-                                        text = "${p.dobIso} · $docDisplay",
+                                        text = p.dobIso,
                                         color = CyberPalette.TextSecondary,
                                         fontFamily = FontFamily.Monospace,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.labelSmall,
                                     )
                                 }
                             }
@@ -354,6 +389,60 @@ fun VaultScreen(
                                     )
                                 }
                             }
+                        }
+                        if (docDisplay.isNotBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = CyberPalette.ElevatedSurface,
+                                border = BorderStroke(1.dp, CyberPalette.Hairline),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Badge,
+                                        contentDescription = null,
+                                        tint = CyberPalette.Cyan,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Text(
+                                        text = docDisplay,
+                                        color = CyberPalette.TextPrimary,
+                                        fontFamily = FontFamily.Monospace,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = CyberPalette.CardSurface,
+                        border = BorderStroke(1.dp, CyberPalette.Hairline),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Info,
+                                contentDescription = null,
+                                tint = CyberPalette.Cyan,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.vault_pax_autofill_note),
+                                color = CyberPalette.TextSecondary,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
                         }
                     }
                 }

@@ -2,8 +2,11 @@ package tm.veloxpass.feature.sniper
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -16,6 +19,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Hotel
+import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material.icons.outlined.Train
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -40,9 +46,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import tm.veloxpass.core.designsystem.CyberCard
@@ -230,23 +238,116 @@ fun StepTriggerPaymentContent(
                     color = CyberPalette.TextSecondary,
                     style = MaterialTheme.typography.labelSmall,
                 )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    listOf(
-                        3L to stringResource(R.string.sniper_plazkart),
-                        2L to stringResource(R.string.sniper_coupe),
-                        4L to stringResource(R.string.sniper_lux),
-                        5L to "VIP",
-                    ).forEach { (code, label) ->
-                        val priorityIdx = state.railWagonTypes.indexOf(code)
-                        val chipText = if (priorityIdx >= 0) "#${priorityIdx + 1} $label" else label
-                        FilterChip(
-                            selected = priorityIdx >= 0,
-                            onClick = { vm.toggleRailWagonType(code) },
-                            label = { Text(chipText, maxLines = 1, softWrap = false) },
-                        )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    data class WagonOption(val code: Long, val title: String, val desc: String, val vip: Boolean)
+                    val options = listOf(
+                        WagonOption(3L, stringResource(R.string.sniper_plazkart), stringResource(R.string.sniper_wagon_plazkart_desc), false),
+                        WagonOption(2L, stringResource(R.string.sniper_coupe), stringResource(R.string.sniper_wagon_coupe_desc), false),
+                        WagonOption(4L, stringResource(R.string.sniper_lux), stringResource(R.string.sniper_wagon_sw_desc), true),
+                        WagonOption(5L, "VIP", stringResource(R.string.sniper_wagon_vip_desc), true),
+                    )
+                    options.forEach { opt ->
+                        val priorityIdx = state.railWagonTypes.indexOf(opt.code)
+                        val selected = priorityIdx >= 0
+                        val accent = when {
+                            opt.vip -> CyberPalette.Amber
+                            selected -> CyberPalette.Cyan
+                            else -> CyberPalette.Hairline
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = when {
+                                selected && opt.vip -> CyberPalette.Amber.copy(alpha = 0.14f)
+                                selected -> CyberPalette.Cyan.copy(alpha = 0.12f)
+                                opt.vip -> CyberPalette.Amber.copy(alpha = 0.06f)
+                                else -> CyberPalette.ElevatedSurface
+                            },
+                            border = BorderStroke(
+                                width = if (selected) 1.5.dp else 1.dp,
+                                color = if (selected) accent else accent.copy(alpha = if (opt.vip) 0.45f else 1f),
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { vm.toggleRailWagonType(opt.code) },
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .background((if (opt.vip) CyberPalette.Amber else CyberPalette.Cyan).copy(alpha = 0.14f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = when {
+                                            opt.vip -> Icons.Outlined.Star
+                                            opt.code == 2L -> Icons.Outlined.Hotel
+                                            else -> Icons.Outlined.Train
+                                        },
+                                        contentDescription = null,
+                                        tint = if (opt.vip) CyberPalette.Amber else CyberPalette.Cyan,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Text(
+                                            text = opt.title,
+                                            color = if (opt.vip && selected) CyberPalette.Amber else CyberPalette.TextPrimary,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        if (opt.vip) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(4.dp))
+                                                    .background(CyberPalette.Amber.copy(alpha = 0.2f))
+                                                    .padding(horizontal = 5.dp, vertical = 1.dp),
+                                            ) {
+                                                Text(
+                                                    text = "★ VIP",
+                                                    color = CyberPalette.Amber,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Text(
+                                        text = opt.desc,
+                                        color = CyberPalette.TextSecondary,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                if (selected) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(7.dp))
+                                            .background(if (opt.vip) CyberPalette.Amber else CyberPalette.Cyan)
+                                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    ) {
+                                        Text(
+                                            text = "#${priorityIdx + 1}",
+                                            color = CyberPalette.Obsidian,
+                                            fontFamily = FontFamily.Monospace,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 HorizontalDivider(color = CyberPalette.Hairline)
@@ -254,18 +355,48 @@ fun StepTriggerPaymentContent(
                     text = stringResource(R.string.sniper_berth_title),
                     color = CyberPalette.TextSecondary,
                     style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(CyberPalette.ElevatedSurface)
+                        .border(1.dp, CyberPalette.Hairline, RoundedCornerShape(11.dp))
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     listOf(
                         BerthPreferenceDomain.ANY to stringResource(R.string.sniper_berth_any),
                         BerthPreferenceDomain.LOWER_PREFERRED to stringResource(R.string.sniper_berth_lower_pref),
                         BerthPreferenceDomain.LOWER_ONLY to stringResource(R.string.sniper_berth_lower_only),
                     ).forEach { (pref, label) ->
-                        FilterChip(
-                            selected = state.railBerthPref == pref,
-                            onClick = { vm.setBerthPref(pref) },
-                            label = { Text(label) },
-                        )
+                        val active = state.railBerthPref == pref
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (active) CyberPalette.Cyan.copy(alpha = 0.16f) else Color.Transparent)
+                                .then(
+                                    if (active) {
+                                        Modifier.border(1.dp, CyberPalette.Cyan.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                                    } else {
+                                        Modifier
+                                    },
+                                )
+                                .clickable { vm.setBerthPref(pref) }
+                                .padding(vertical = 8.dp, horizontal = 4.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = label,
+                                color = if (active) CyberPalette.Cyan else CyberPalette.TextSecondary,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             } else {

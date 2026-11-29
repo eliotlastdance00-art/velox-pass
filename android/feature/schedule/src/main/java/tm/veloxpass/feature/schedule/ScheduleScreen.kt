@@ -1,28 +1,36 @@
 package tm.veloxpass.feature.schedule
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -39,10 +47,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -150,62 +162,205 @@ fun ScheduleScreen(
         }
 
         item {
-            CyberCard {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(CyberPalette.ElevatedSurface)
+                    .border(1.dp, CyberPalette.Hairline, RoundedCornerShape(11.dp))
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                TabPill(
+                    label = strings.availabilityTab,
+                    selected = state.tab == ScheduleTabKind.AVAILABILITY,
+                    onClick = { viewModel.selectTab(ScheduleTabKind.AVAILABILITY) },
+                    modifier = Modifier.weight(1f),
+                )
+                TabPill(
+                    label = strings.timetableTab,
+                    selected = state.tab == ScheduleTabKind.TIMETABLE,
+                    onClick = { viewModel.selectTab(ScheduleTabKind.TIMETABLE) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+
+        item {
+            CyberCard(borderColor = CyberPalette.Hairline) {
+                // Vertical glowing timeline rail (NIREDEN -> NIRÄ) + circular swap button
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    LocationChipButton(
-                        title = strings.originLabel,
-                        value = state.originLabel,
-                        code = state.originId,
-                        onClick = { viewModel.openPicker(PickerTarget.ORIGIN) },
-                        modifier = Modifier.weight(1f),
-                    )
-                    IconButton(onClick = viewModel::swapLocations) {
-                        Icon(CyberIcons.Swap, contentDescription = "Swap", tint = CyberPalette.Cyan)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.height(92.dp).padding(vertical = 8.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(CyberPalette.Cyan),
+                        )
+                        Canvas(modifier = Modifier.weight(1f).width(2.dp).padding(vertical = 4.dp)) {
+                            drawLine(
+                                color = CyberPalette.Hairline,
+                                start = Offset(size.width / 2f, 0f),
+                                end = Offset(size.width / 2f, size.height),
+                                strokeWidth = 3f,
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f),
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(CyberPalette.Emerald),
+                        )
                     }
-                    LocationChipButton(
-                        title = strings.destinationLabel,
-                        value = state.destinationLabel,
-                        code = state.destinationId,
-                        onClick = { viewModel.openPicker(PickerTarget.DESTINATION) },
-                        modifier = Modifier.weight(1f),
-                    )
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { viewModel.openPicker(PickerTarget.ORIGIN) }
+                                .padding(vertical = 6.dp, horizontal = 4.dp),
+                        ) {
+                            Text(
+                                text = strings.originLabel.uppercase(),
+                                color = CyberPalette.TextSecondary,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = state.originLabel.ifBlank { state.originId },
+                                    color = CyberPalette.TextPrimary,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (state.mode == TransportVertical.AIR && state.originId.isNotBlank()) {
+                                    Text(
+                                        text = state.originId,
+                                        color = CyberPalette.Cyan,
+                                        fontFamily = FontFamily.Monospace,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(color = CyberPalette.Hairline, modifier = Modifier.padding(vertical = 4.dp))
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { viewModel.openPicker(PickerTarget.DESTINATION) }
+                                .padding(vertical = 6.dp, horizontal = 4.dp),
+                        ) {
+                            Text(
+                                text = strings.destinationLabel.uppercase(),
+                                color = CyberPalette.TextSecondary,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = state.destinationLabel.ifBlank { state.destinationId },
+                                    color = CyberPalette.TextPrimary,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (state.mode == TransportVertical.AIR && state.destinationId.isNotBlank()) {
+                                    Text(
+                                        text = state.destinationId,
+                                        color = CyberPalette.Emerald,
+                                        fontFamily = FontFamily.Monospace,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    IconButton(
+                        onClick = viewModel::swapLocations,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(CyberPalette.ElevatedSurface)
+                            .border(1.dp, CyberPalette.Cyan.copy(alpha = 0.35f), CircleShape),
+                    ) {
+                        Icon(CyberIcons.Swap, contentDescription = null, tint = CyberPalette.Cyan, modifier = Modifier.size(20.dp))
+                    }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                // Calendar row
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = CyberPalette.ElevatedSurface,
+                    border = BorderStroke(1.dp, CyberPalette.Hairline),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showDatePicker = true },
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = CyberPalette.ElevatedSurface,
-                        border = BorderStroke(1.dp, CyberPalette.Cyan.copy(alpha = 0.45f)),
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable { showDatePicker = true },
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(CyberPalette.Cyan.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    Icons.Outlined.CalendarMonth,
+                                    contentDescription = null,
+                                    tint = CyberPalette.Cyan,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                             Text(
                                 text = formatDisplayDateWithWeekday(state.travelDateIso, language),
                                 color = CyberPalette.TextPrimary,
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.Bold,
                             )
-                            Icon(
-                                Icons.Outlined.CalendarMonth,
-                                contentDescription = null,
-                                tint = CyberPalette.Cyan,
-                                modifier = Modifier.size(18.dp),
-                            )
                         }
+                        Text(
+                            text = "${stringResource(R.string.schedule_change_btn)} ▾",
+                            color = CyberPalette.Cyan,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
                     }
                 }
 
@@ -216,43 +371,36 @@ fun ScheduleScreen(
                     onSelectDate = viewModel::updateDate,
                 )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Button(
+                    onClick = viewModel::search,
+                    enabled = !state.loading,
+                    colors = ButtonDefaults.buttonColors(containerColor = CyberPalette.Cyan),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
                 ) {
-                    TabPill(
-                        label = strings.availabilityTab,
-                        selected = state.tab == ScheduleTabKind.AVAILABILITY,
-                        onClick = { viewModel.selectTab(ScheduleTabKind.AVAILABILITY) },
-                        modifier = Modifier.weight(1f),
+                    Icon(
+                        imageVector = Icons.Outlined.Search,
+                        contentDescription = null,
+                        tint = CyberPalette.Obsidian,
+                        modifier = Modifier.size(18.dp),
                     )
-                    TabPill(
-                        label = strings.timetableTab,
-                        selected = state.tab == ScheduleTabKind.TIMETABLE,
-                        onClick = { viewModel.selectTab(ScheduleTabKind.TIMETABLE) },
-                        modifier = Modifier.weight(1f),
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = strings.searchBtn,
+                        color = CyberPalette.Obsidian,
+                        fontWeight = FontWeight.Bold,
                     )
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                OutlinedButton(
+                    onClick = { onCreateSniperFromSchedule(viewModel.buildPrefill()) },
+                    border = BorderStroke(1.dp, CyberPalette.Emerald.copy(alpha = 0.5f)),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().height(44.dp),
                 ) {
-                    Button(
-                        onClick = viewModel::search,
-                        enabled = !state.loading,
-                        colors = ButtonDefaults.buttonColors(containerColor = CyberPalette.Cyan),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(strings.searchBtn, color = CyberPalette.Obsidian, fontWeight = FontWeight.Bold)
-                    }
-                    OutlinedButton(
-                        onClick = { onCreateSniperFromSchedule(viewModel.buildPrefill()) },
-                    ) {
-                        Icon(CyberIcons.Bolt, contentDescription = null, tint = CyberPalette.Emerald, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(strings.snipeBtn, color = CyberPalette.Emerald)
-                    }
+                    Icon(CyberIcons.Bolt, contentDescription = null, tint = CyberPalette.Emerald, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(strings.snipeBtn, color = CyberPalette.Emerald, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
