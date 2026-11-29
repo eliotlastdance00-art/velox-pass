@@ -7,6 +7,8 @@ import android.content.Intent
 import android.os.Build
 import dagger.hilt.android.qualifiers.ApplicationContext
 import tm.veloxpass.core.model.PassengerRules
+import tm.veloxpass.core.model.SniperTaskDomain
+import tm.veloxpass.core.model.TaskStatusDomain
 import tm.veloxpass.core.model.TransportVertical
 import java.time.Instant
 import java.time.LocalDate
@@ -16,10 +18,77 @@ import java.time.ZonedDateTime
 import javax.inject.Inject
 import javax.inject.Singleton
 
+data class ScheduledTaskAlarmPlan(
+    val taskId: Long,
+    val wakeupAtMs: Long,
+    val preMidnightHealthAtMs: Long? = null,
+)
+
 /** Pure JVM schedule math shared between [ExactTaskAlarmScheduler] and unit tests. */
 object AlarmScheduleCalculator {
     const val PREWARM_LEAD_SECONDS: Long = 90L
+    const val ACTION_BOOT_COMPLETED = "android.intent.action.BOOT_COMPLETED"
+    const val ACTION_MY_PACKAGE_REPLACED = "android.intent.action.MY_PACKAGE_REPLACED"
+    const val ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED =
+        "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"
+    const val ACTION_TIME_CHANGED = "android.intent.action.TIME_SET"
+    const val ACTION_TIMEZONE_CHANGED = "android.intent.action.TIMEZONE_CHANGED"
+
+    private val rescheduleActions: Set<String> = setOf(
+        ACTION_BOOT_COMPLETED,
+        ACTION_MY_PACKAGE_REPLACED,
+        ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED,
+        ACTION_TIME_CHANGED,
+        ACTION_TIMEZONE_CHANGED,
+    )
+
     private val ashgabatZone: ZoneId = ZoneId.of("Asia/Ashgabat")
+
+    fun isRescheduleAction(action: String?): Boolean = action != null && action in rescheduleActions
+
+    fun planRescheduleAlarms(
+        tasks: List<SniperTaskDomain>,
+        nowEpochMs: Long = System.currentTimeMillis(),
+    ): List<ScheduledTaskAlarmPlan> =
+        tasks
+            .asSequence()
+            .filter { it.status == TaskStatusDomain.PENDING }
+            .mapNotNull { task ->
+                val scheduledAt = task.scheduledRunAtRfc3339?.takeIf { it.isNotBlank() }
+                when {
+                    scheduledAt != null -> {
+                        val wakeupMs = computeScheduledAtEpochMs(scheduledAt, nowEpochMs)
+                            ?: return@mapNotNull null
+                        ScheduledTaskAlarmPlan(
+                            taskId = task.id,
+                            wakeupAtMs = wakeupMs,
+                            preMidnightHealthAtMs = null,
+                        )
+                    }
+                    task.isMidnightRelease && task.travelDates.isNotEmpty() -> {
+                        val wakeupMs = computeMidnightReleaseEpochMs(
+                            mode = task.mode,
+                            travelDates = task.travelDates,
+                            prewarmLeadSeconds = PREWARM_LEAD_SECONDS,
+                            nowEpochMs = nowEpochMs,
+                        ) ?: return@mapNotNull null
+                        val healthMs = computePreMidnightTimeEpochMs(
+                            mode = task.mode,
+                            travelDates = task.travelDates,
+                            hour = 23,
+                            minute = 30,
+                            nowEpochMs = nowEpochMs,
+                        )
+                        ScheduledTaskAlarmPlan(
+                            taskId = task.id,
+                            wakeupAtMs = wakeupMs,
+                            preMidnightHealthAtMs = healthMs,
+                        )
+                    }
+                    else -> null
+                }
+            }
+            .toList()
 
     fun releaseLeadDays(mode: TransportVertical): Long = when (mode) {
         TransportVertical.RAIL -> 14L
@@ -177,6 +246,38 @@ class ExactTaskAlarmScheduler @Inject constructor(
         ) ?: return
         alarmManager.cancel(pi)
         pi.cancel()
+    }
+
+    fun reschedulePendingTasks(
+        tasks: List<SniperTaskDomain>,
+        receiverClass: Class<*>,
+        wakeupAction: String,
+        preMidnightHealthAction: String,
+        extraTaskIdKey: String,
+        healthRequestCodeOffset: Int,
+        nowEpochMs: Long = System.currentTimeMillis(),
+    ): Int {
+        val plans = AlarmScheduleCalculator.planRescheduleAlarms(tasks, nowEpochMs)
+        plans.forEach { plan ->
+            scheduleExactWakeup(
+                taskId = plan.taskId,
+                triggerAtMs = plan.wakeupAtMs,
+                receiverClass = receiverClass,
+                action = wakeupAction,
+                extraTaskIdKey = extraTaskIdKey,
+            )
+            plan.preMidnightHealthAtMs?.let { healthMs ->
+                scheduleExactWakeup(
+                    taskId = plan.taskId,
+                    triggerAtMs = healthMs,
+                    receiverClass = receiverClass,
+                    action = preMidnightHealthAction,
+                    extraTaskIdKey = extraTaskIdKey,
+                    requestCodeOffset = healthRequestCodeOffset,
+                )
+            }
+        }
+        return plans.size
     }
 
     companion object {

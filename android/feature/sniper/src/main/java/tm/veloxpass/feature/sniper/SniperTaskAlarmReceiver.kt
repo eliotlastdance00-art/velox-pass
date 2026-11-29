@@ -11,10 +11,10 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import tm.veloxpass.core.data.AlarmScheduleCalculator
 import tm.veloxpass.core.data.ExactTaskAlarmScheduler
 import tm.veloxpass.core.data.VeloxRepository
 import tm.veloxpass.core.designsystem.R as DesignR
-import tm.veloxpass.core.model.TaskStatusDomain
 import tm.veloxpass.core.model.TransportVertical
 import javax.inject.Inject
 
@@ -25,74 +25,51 @@ class SniperTaskAlarmReceiver : BroadcastReceiver() {
     @Inject lateinit var alarmScheduler: ExactTaskAlarmScheduler
 
     override fun onReceive(context: Context, intent: Intent?) {
-        when (intent?.action) {
-            ACTION_MIDNIGHT_WAKEUP -> {
+        val action = intent?.action ?: return
+        when {
+            action == ACTION_MIDNIGHT_WAKEUP -> {
                 val taskId = intent.getLongExtra(SniperForegroundService.EXTRA_TASK_ID, -1L)
                 if (taskId > 0L) {
                     SniperForegroundService.startTask(context, taskId)
                 }
             }
-            ACTION_PRE_MIDNIGHT_HEALTH -> {
+            action == ACTION_PRE_MIDNIGHT_HEALTH -> {
                 val taskId = intent.getLongExtra(SniperForegroundService.EXTRA_TASK_ID, -1L)
                 val pendingResult = goAsync()
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
-                        repo.initEngineAsync()
-                        val mode = if (taskId > 0L) {
-                            repo.getTask(taskId).getOrNull()?.mode ?: TransportVertical.RAIL
-                        } else {
-                            TransportVertical.RAIL
-                        }
-                        val alive = repo.checkSession(mode)
-                        if (!alive) {
-                            notifyHealthWarning(context, mode)
+                        runCatching {
+                            repo.initEngineAsync()
+                            val mode = if (taskId > 0L) {
+                                repo.getTask(taskId).getOrNull()?.mode ?: TransportVertical.RAIL
+                            } else {
+                                TransportVertical.RAIL
+                            }
+                            val alive = repo.checkSession(mode)
+                            if (!alive) {
+                                notifyHealthWarning(context, mode)
+                            }
                         }
                     } finally {
                         pendingResult.finish()
                     }
                 }
             }
-            Intent.ACTION_BOOT_COMPLETED,
-            Intent.ACTION_MY_PACKAGE_REPLACED,
-            -> {
+            AlarmScheduleCalculator.isRescheduleAction(action) -> {
                 val pendingResult = goAsync()
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
-                        repo.initEngineAsync()
-                        val tasks = repo.listTasks().getOrDefault(emptyList())
-                        tasks.filter { it.status == TaskStatusDomain.PENDING }.forEach { task ->
-                            val wakeupMs = when {
-                                !task.scheduledRunAtRfc3339.isNullOrBlank() ->
-                                    alarmScheduler.computeScheduledAtEpochMs(task.scheduledRunAtRfc3339.orEmpty())
-                                task.isMidnightRelease && task.travelDates.isNotEmpty() ->
-                                    alarmScheduler.computeMidnightReleaseEpochMs(
-                                        mode = task.mode,
-                                        travelDates = task.travelDates,
-                                        prewarmLeadSeconds = ExactTaskAlarmScheduler.PREWARM_LEAD_SECONDS,
-                                    )
-                                else -> null
-                            } ?: return@forEach
-
-                            alarmScheduler.scheduleExactWakeup(
-                                taskId = task.id,
-                                triggerAtMs = wakeupMs,
+                        runCatching {
+                            repo.initEngineAsync()
+                            val tasks = repo.listTasks().getOrDefault(emptyList())
+                            alarmScheduler.reschedulePendingTasks(
+                                tasks = tasks,
                                 receiverClass = SniperTaskAlarmReceiver::class.java,
-                                action = ACTION_MIDNIGHT_WAKEUP,
+                                wakeupAction = ACTION_MIDNIGHT_WAKEUP,
+                                preMidnightHealthAction = ACTION_PRE_MIDNIGHT_HEALTH,
                                 extraTaskIdKey = SniperForegroundService.EXTRA_TASK_ID,
+                                healthRequestCodeOffset = HEALTH_OFFSET,
                             )
-                            if (task.isMidnightRelease && task.travelDates.isNotEmpty()) {
-                                alarmScheduler.computePreMidnightTimeEpochMs(task.mode, task.travelDates, 23, 30)
-                                    ?.let { healthMs ->
-                                        alarmScheduler.scheduleExactWakeup(
-                                            taskId = task.id,
-                                            triggerAtMs = healthMs,
-                                            receiverClass = SniperTaskAlarmReceiver::class.java,
-                                            action = ACTION_PRE_MIDNIGHT_HEALTH,
-                                            extraTaskIdKey = SniperForegroundService.EXTRA_TASK_ID,
-                                            requestCodeOffset = HEALTH_OFFSET,
-                                        )
-                                    }
-                            }
                         }
                     } finally {
                         pendingResult.finish()
