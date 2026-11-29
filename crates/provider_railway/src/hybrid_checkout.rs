@@ -62,7 +62,7 @@ pub async fn search_hybrid_availability(
                 .web_client
                 .pool()
                 .governor()
-                .record_rate_limited(retry_after_sec)
+                .record_rate_limited_for(RequestPriority::Normal, retry_after_sec)
                 .await;
             return Err(DomainError::RateLimited {
                 retry_after_sec: Some(wait_s),

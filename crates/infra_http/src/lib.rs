@@ -29,16 +29,29 @@ pub enum RequestPriority {
 }
 
 #[derive(Debug)]
-struct RateGovernorState {
+struct LaneState {
     next_slot: Instant,
     cooldown_until: Option<Instant>,
     consecutive_429: u32,
 }
 
-/// Shared traffic governor across all background tasks and UI calls sharing one IP.
+impl LaneState {
+    fn new(now: Instant) -> Self {
+        Self {
+            next_slot: now,
+            cooldown_until: None,
+            consecutive_429: 0,
+        }
+    }
+}
+
+/// Shared traffic governor across all background tasks and UI calls sharing one IP,
+/// with isolated cooldown and spacing lanes for `Normal` polling vs `High`-priority checkout.
 pub struct RateGovernor {
-    state: AsyncMutex<RateGovernorState>,
-    cooldown_until_epoch_ms: AtomicI64,
+    high: AsyncMutex<LaneState>,
+    normal: AsyncMutex<LaneState>,
+    high_cooldown_until_epoch_ms: AtomicI64,
+    normal_cooldown_until_epoch_ms: AtomicI64,
 }
 
 impl Default for RateGovernor {
@@ -49,18 +62,30 @@ impl Default for RateGovernor {
 
 impl RateGovernor {
     pub fn new() -> Self {
+        let now = Instant::now();
         Self {
-            state: AsyncMutex::new(RateGovernorState {
-                next_slot: Instant::now(),
-                cooldown_until: None,
-                consecutive_429: 0,
-            }),
-            cooldown_until_epoch_ms: AtomicI64::new(0),
+            high: AsyncMutex::new(LaneState::new(now)),
+            normal: AsyncMutex::new(LaneState::new(now)),
+            high_cooldown_until_epoch_ms: AtomicI64::new(0),
+            normal_cooldown_until_epoch_ms: AtomicI64::new(0),
+        }
+    }
+
+    fn lane(&self, priority: RequestPriority) -> (&AsyncMutex<LaneState>, &AtomicI64) {
+        match priority {
+            RequestPriority::High => (&self.high, &self.high_cooldown_until_epoch_ms),
+            RequestPriority::Normal => (&self.normal, &self.normal_cooldown_until_epoch_ms),
         }
     }
 
     pub fn cooldown_remaining_sec(&self) -> u64 {
-        let until = self.cooldown_until_epoch_ms.load(Ordering::Relaxed);
+        self.cooldown_remaining_sec_for(RequestPriority::High)
+            .max(self.cooldown_remaining_sec_for(RequestPriority::Normal))
+    }
+
+    pub fn cooldown_remaining_sec_for(&self, priority: RequestPriority) -> u64 {
+        let (_, epoch_atom) = self.lane(priority);
+        let until = epoch_atom.load(Ordering::Relaxed);
         let now = Utc::now().timestamp_millis();
         if until > now {
             ((until - now + 999) / 1000) as u64
@@ -70,8 +95,9 @@ impl RateGovernor {
     }
 
     pub async fn acquire(&self, priority: RequestPriority) -> Result<(), DomainError> {
+        let (lane_mutex, epoch_atom) = self.lane(priority);
         let wait_until = {
-            let mut st = self.state.lock().await;
+            let mut st = lane_mutex.lock().await;
             let now = Instant::now();
             if let Some(until) = st.cooldown_until {
                 if until > now {
@@ -81,7 +107,7 @@ impl RateGovernor {
                     });
                 }
                 st.cooldown_until = None;
-                self.cooldown_until_epoch_ms.store(0, Ordering::Relaxed);
+                epoch_atom.store(0, Ordering::Relaxed);
             }
 
             let slot = st.next_slot.max(now);
@@ -101,7 +127,7 @@ impl RateGovernor {
             tokio::time::sleep_until(wait_until).await;
         }
 
-        let rem = self.cooldown_remaining_sec();
+        let rem = self.cooldown_remaining_sec_for(priority);
         if rem > 0 {
             return Err(DomainError::RateLimited {
                 retry_after_sec: Some(rem),
@@ -111,7 +137,12 @@ impl RateGovernor {
     }
 
     pub async fn record_success(&self) {
-        let mut st = self.state.lock().await;
+        self.record_success_for(RequestPriority::Normal).await;
+    }
+
+    pub async fn record_success_for(&self, priority: RequestPriority) {
+        let (lane_mutex, epoch_atom) = self.lane(priority);
+        let mut st = lane_mutex.lock().await;
         st.consecutive_429 = 0;
         if st.cooldown_until.take().is_some() {
             // Only clear an active 429 cooldown; never erase normal request spacing in `next_slot`.
@@ -120,11 +151,20 @@ impl RateGovernor {
                 st.next_slot = now;
             }
         }
-        self.cooldown_until_epoch_ms.store(0, Ordering::Relaxed);
+        epoch_atom.store(0, Ordering::Relaxed);
     }
 
     pub async fn record_rate_limited(&self, retry_after_header_sec: Option<u64>) -> u64 {
-        let mut st = self.state.lock().await;
+        self.record_rate_limited_for(RequestPriority::Normal, retry_after_header_sec).await
+    }
+
+    pub async fn record_rate_limited_for(
+        &self,
+        priority: RequestPriority,
+        retry_after_header_sec: Option<u64>,
+    ) -> u64 {
+        let (lane_mutex, epoch_atom) = self.lane(priority);
+        let mut st = lane_mutex.lock().await;
         st.consecutive_429 = st.consecutive_429.saturating_add(1);
         let base_s = match st.consecutive_429 {
             1 => 45,
@@ -148,8 +188,7 @@ impl RateGovernor {
 
         let remaining_s = effective_until.duration_since(now).as_secs().max(1);
         let epoch_ms = Utc::now().timestamp_millis() + (remaining_s as i64 * 1000);
-        self.cooldown_until_epoch_ms
-            .store(epoch_ms, Ordering::Relaxed);
+        epoch_atom.store(epoch_ms, Ordering::Relaxed);
         remaining_s
     }
 }
@@ -363,12 +402,13 @@ mod tests {
     async fn governor_enforces_cooldown_and_resets_on_success() {
         let gov = RateGovernor::new();
         gov.acquire(RequestPriority::High).await.unwrap();
-        let wait_s = gov.record_rate_limited(Some(35)).await;
+        let wait_s = gov.record_rate_limited_for(RequestPriority::High, Some(35)).await;
         assert!(wait_s >= 35);
         let err = gov.acquire(RequestPriority::High).await.unwrap_err();
         assert!(matches!(err, DomainError::RateLimited { .. }));
 
-        gov.record_success().await;
+        gov.record_success_for(RequestPriority::High).await;
+        assert_eq!(gov.cooldown_remaining_sec_for(RequestPriority::High), 0);
         assert_eq!(gov.cooldown_remaining_sec(), 0);
         gov.acquire(RequestPriority::High).await.unwrap();
     }
@@ -377,10 +417,91 @@ mod tests {
     async fn record_success_preserves_normal_request_spacing() {
         let gov = RateGovernor::new();
         gov.acquire(RequestPriority::Normal).await.unwrap();
-        gov.record_success().await;
+        gov.record_success_for(RequestPriority::Normal).await;
         let t0 = Instant::now();
         gov.acquire(RequestPriority::Normal).await.unwrap();
         assert!(t0.elapsed() >= Duration::from_millis(NORMAL_MIN_GAP_MS - 50));
+    }
+
+    #[tokio::test]
+    async fn normal_429_cooldown_does_not_block_high_priority_checkout() {
+        let gov = RateGovernor::new();
+        let wait_s = gov.record_rate_limited_for(RequestPriority::Normal, Some(40)).await;
+        assert!(wait_s >= 40);
+        assert!(gov.cooldown_remaining_sec_for(RequestPriority::Normal) > 0);
+        assert_eq!(gov.cooldown_remaining_sec_for(RequestPriority::High), 0);
+        assert!(gov.cooldown_remaining_sec() > 0);
+
+        let normal_err = gov.acquire(RequestPriority::Normal).await.unwrap_err();
+        assert!(matches!(normal_err, DomainError::RateLimited { .. }));
+
+        // Interactive High-priority checkout/booking/OTP must still succeed immediately.
+        gov.acquire(RequestPriority::High).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn high_429_cooldown_protects_high_lane_without_blocking_normal_lane() {
+        let gov = RateGovernor::new();
+        let wait_s = gov.record_rate_limited_for(RequestPriority::High, Some(40)).await;
+        assert!(wait_s >= 40);
+        assert!(gov.cooldown_remaining_sec_for(RequestPriority::High) > 0);
+        assert_eq!(gov.cooldown_remaining_sec_for(RequestPriority::Normal), 0);
+
+        let high_err = gov.acquire(RequestPriority::High).await.unwrap_err();
+        assert!(matches!(high_err, DomainError::RateLimited { .. }));
+
+        // Normal lane remains unaffected by High lane's 429 cooldown.
+        gov.acquire(RequestPriority::Normal).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn high_success_does_not_clear_active_normal_cooldown() {
+        let gov = RateGovernor::new();
+        gov.record_rate_limited_for(RequestPriority::Normal, Some(40)).await;
+
+        gov.acquire(RequestPriority::High).await.unwrap();
+        gov.record_success_for(RequestPriority::High).await;
+
+        assert!(gov.cooldown_remaining_sec_for(RequestPriority::Normal) > 0);
+        let normal_err = gov.acquire(RequestPriority::Normal).await.unwrap_err();
+        assert!(matches!(normal_err, DomainError::RateLimited { .. }));
+    }
+
+    #[tokio::test]
+    async fn normal_spacing_does_not_delay_high_priority_acquisition() {
+        let gov = RateGovernor::new();
+        gov.acquire(RequestPriority::Normal).await.unwrap();
+
+        let t0 = Instant::now();
+        gov.acquire(RequestPriority::High).await.unwrap();
+        assert!(
+            t0.elapsed() < Duration::from_millis(250),
+            "High lane waited on Normal lane spacing: {:?}",
+            t0.elapsed()
+        );
+    }
+
+    #[tokio::test]
+    async fn high_priority_preserves_its_own_min_gap() {
+        let gov = RateGovernor::new();
+        gov.acquire(RequestPriority::High).await.unwrap();
+        let t0 = Instant::now();
+        gov.acquire(RequestPriority::High).await.unwrap();
+        assert!(t0.elapsed() >= Duration::from_millis(HIGH_MIN_GAP_MS - 50));
+    }
+
+    #[tokio::test]
+    async fn concurrent_normal_429_does_not_abort_sleeping_high_acquire() {
+        let gov = Arc::new(RateGovernor::new());
+        gov.acquire(RequestPriority::High).await.unwrap();
+
+        let gov_bg = Arc::clone(&gov);
+        let high_task = tokio::spawn(async move { gov_bg.acquire(RequestPriority::High).await });
+
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        gov.record_rate_limited_for(RequestPriority::Normal, Some(45)).await;
+
+        high_task.await.unwrap().unwrap();
     }
 
     #[test]

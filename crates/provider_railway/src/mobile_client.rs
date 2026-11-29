@@ -229,7 +229,7 @@ impl RailwayMobileClient {
             .map_err(|e| DomainError::Protocol(format!("Mobile API {path} read failed: {e}")))?;
 
         if status.as_u16() == 429 {
-            let wait_s = self.governor.record_rate_limited(retry_hdr).await;
+            let wait_s = self.governor.record_rate_limited_for(priority, retry_hdr).await;
             return Err(DomainError::RateLimited {
                 retry_after_sec: Some(wait_s),
             });
@@ -238,7 +238,7 @@ impl RailwayMobileClient {
         if let Ok(env) = serde_json::from_str::<MobileApiEnvelope<R>>(&text) {
             if env.success {
                 if let Some(data) = env.data {
-                    self.governor.record_success().await;
+                    self.governor.record_success_for(priority).await;
                     return Ok(data);
                 }
             }
@@ -246,7 +246,7 @@ impl RailwayMobileClient {
                 let wait = err.retry_after.or(retry_hdr);
                 let mapped = map_railway_server_code(&err.id, wait);
                 if matches!(mapped, DomainError::RateLimited { .. }) {
-                    let wait_s = self.governor.record_rate_limited(wait).await;
+                    let wait_s = self.governor.record_rate_limited_for(priority, wait).await;
                     return Err(DomainError::RateLimited {
                         retry_after_sec: Some(wait_s),
                     });
@@ -263,7 +263,7 @@ impl RailwayMobileClient {
             if trimmed.starts_with('{') || trimmed.starts_with('[') {
                 return Err(DomainError::SessionExpired);
             }
-            let wait_s = self.governor.record_rate_limited(retry_hdr).await;
+            let wait_s = self.governor.record_rate_limited_for(priority, retry_hdr).await;
             return Err(DomainError::RateLimited {
                 retry_after_sec: Some(wait_s),
             });

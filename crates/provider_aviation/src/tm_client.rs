@@ -180,13 +180,22 @@ impl TmClient {
             .map_err(|e| DomainError::Protocol(format!("api auth read failed: {e}")))?;
         if !(200..300).contains(&status) {
             if status == 429 || status == 450 {
-                let wait_s = self.pool.governor().record_rate_limited(retry_hdr).await;
+                let wait_s = self
+                    .pool
+                    .governor()
+                    .record_rate_limited_for(RequestPriority::High, retry_hdr)
+                    .await;
                 return Err(DomainError::RateLimited {
                     retry_after_sec: Some(wait_s),
                 });
             }
             return Err(map_tm_http_error(status, &text, retry_hdr));
         }
+
+        self.pool
+            .governor()
+            .record_success_for(RequestPriority::High)
+            .await;
 
         let env: ApiTokenEnvelope = serde_json::from_str(&text)
             .map_err(|e| DomainError::Protocol(format!("api auth decode failed: {e}")))?;
@@ -251,12 +260,16 @@ impl TmClient {
                 .map_err(|e| DomainError::Protocol(format!("TM response {path} failed: {e}")))?;
 
             if (200..300).contains(&status) {
-                self.pool.governor().record_success().await;
+                self.pool.governor().record_success_for(priority).await;
                 return Ok(text);
             }
 
             if status == 429 || status == 450 {
-                let wait_s = self.pool.governor().record_rate_limited(retry_hdr).await;
+                let wait_s = self
+                    .pool
+                    .governor()
+                    .record_rate_limited_for(priority, retry_hdr)
+                    .await;
                 return Err(DomainError::RateLimited {
                     retry_after_sec: Some(wait_s),
                 });

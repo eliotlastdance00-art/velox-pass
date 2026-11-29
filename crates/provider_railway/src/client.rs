@@ -87,12 +87,16 @@ impl RailwayClient {
             .map_err(|e| DomainError::Protocol(format!("read {url} failed: {e}")))?;
 
         if status.as_u16() == 429 {
-            let wait_s = self.pool.governor().record_rate_limited(retry_hdr).await;
+            let wait_s = self
+                .pool
+                .governor()
+                .record_rate_limited_for(priority, retry_hdr)
+                .await;
             return Err(DomainError::RateLimited {
                 retry_after_sec: Some(wait_s),
             });
         }
-        self.pool.governor().record_success().await;
+        self.pool.governor().record_success_for(priority).await;
         Ok((final_url, body))
     }
 
@@ -213,7 +217,11 @@ impl RailwayClient {
                 .map_err(|e| DomainError::Protocol(format!("action read failed: {e}")))?;
 
             if status.as_u16() == 429 {
-                let wait_s = self.pool.governor().record_rate_limited(retry_hdr).await;
+                let wait_s = self
+                    .pool
+                    .governor()
+                    .record_rate_limited_for(priority, retry_hdr)
+                    .await;
                 return Err(DomainError::RateLimited {
                     retry_after_sec: Some(wait_s),
                 });
@@ -226,21 +234,21 @@ impl RailwayClient {
 
             match parse_action_response(&text) {
                 Ok(parsed) => {
-                    self.pool.governor().record_success().await;
+                    self.pool.governor().record_success_for(priority).await;
                     return Ok(parsed);
                 }
                 Err(DomainError::RateLimited { retry_after_sec }) => {
                     let wait_s = self
                         .pool
                         .governor()
-                        .record_rate_limited(retry_after_sec.or(retry_hdr))
+                        .record_rate_limited_for(priority, retry_after_sec.or(retry_hdr))
                         .await;
                     return Err(DomainError::RateLimited {
                         retry_after_sec: Some(wait_s),
                     });
                 }
                 Err(other) => {
-                    self.pool.governor().record_success().await;
+                    self.pool.governor().record_success_for(priority).await;
                     return Err(other);
                 }
             }
@@ -309,7 +317,11 @@ impl RailwayClient {
         }
         let status = resp.status();
         if status.as_u16() == 429 {
-            let wait_s = self.pool.governor().record_rate_limited(retry_hdr).await;
+            let wait_s = self
+                .pool
+                .governor()
+                .record_rate_limited_for(RequestPriority::Normal, retry_hdr)
+                .await;
             return Err(DomainError::RateLimited {
                 retry_after_sec: Some(wait_s),
             });
@@ -322,7 +334,10 @@ impl RailwayClient {
                 "pdf download failed with HTTP {status}"
             )));
         }
-        self.pool.governor().record_success().await;
+        self.pool
+            .governor()
+            .record_success_for(RequestPriority::Normal)
+            .await;
 
         let bytes = resp
             .bytes()
