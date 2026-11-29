@@ -134,7 +134,7 @@ mod tests {
 
     use async_trait::async_trait;
     use tokio::sync::Notify;
-    use velox_domain::model::offer::{BookingCriteria, TripOffer};
+    use velox_domain::model::offer::{BookingCriteria, OfferDetails, RailOfferDetails, TripOffer};
     use velox_domain::model::passenger::{ContactInfo, PassengerInput};
     use velox_domain::model::ticket::{BookingHold, TicketPass};
     use velox_domain::model::transport::{LocationId, RouteQuery, ScheduleEntry};
@@ -194,7 +194,10 @@ mod tests {
                 arrival_time: "08:30".into(),
                 min_price_dirham: 5_000,
                 available_count: 4,
-                metadata_json: "{}".into(),
+                details: OfferDetails::Rail(RailOfferDetails {
+                    checkout_path: "/booking/1".into(),
+                    wagon_classes: vec!["Kupe".into()],
+                }),
             }])
         }
 

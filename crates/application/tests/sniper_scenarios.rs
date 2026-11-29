@@ -1529,7 +1529,10 @@ async fn concurrent_sniper_tasks_and_search_service_coalesce_identical_queries()
                 arrival_time: "08:30".into(),
                 min_price_dirham: 5_000,
                 available_count: 4,
-                metadata_json: "{}".into(),
+                details: OfferDetails::Rail(RailOfferDetails {
+                    checkout_path: "/booking/1".into(),
+                    wagon_classes: vec!["Kupe".into()],
+                }),
             }])
         }
         async fn evaluate_offer(
@@ -1634,13 +1637,19 @@ async fn concurrent_sniper_tasks_and_search_service_coalesce_identical_queries()
 
     let h1 = runner.run_task(
         t1.id,
-        Arc::new(FakeHost::default()),
+        Arc::new(FakeHost {
+            relogin_calls: AtomicUsize::new(0),
+            provider_to_refresh: None,
+        }),
         Arc::new(NoopEventSink),
         CancellationToken::new(),
     );
     let h2 = runner.run_task(
         t2.id,
-        Arc::new(FakeHost::default()),
+        Arc::new(FakeHost {
+            relogin_calls: AtomicUsize::new(0),
+            provider_to_refresh: None,
+        }),
         Arc::new(NoopEventSink),
         CancellationToken::new(),
     );
