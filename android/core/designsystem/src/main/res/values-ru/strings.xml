@@ -344,6 +344,7 @@
     <string name="schedule_upper_short">верх.</string>
     <string name="sniper_active_tasks_hdr">АКТИВНЫЕ ЗАДАЧИ (%1$d)</string>
     <string name="sniper_bot_online">БОТ ОНЛАЙН</string>
+    <string name="sniper_new_task">НОВАЯ ЗАДАЧА</string>
     <string name="sniper_pay_bank_card">ОПЛАТА · КАРТА</string>
     <string name="sniper_completed_tasks_hdr">Завершённые задачи (%1$d)</string>
     <string name="sniper_logs_stream_live">Поток логов</string>

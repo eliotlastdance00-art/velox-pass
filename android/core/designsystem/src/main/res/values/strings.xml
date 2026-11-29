@@ -344,6 +344,7 @@
     <string name="schedule_upper_short">up</string>
     <string name="sniper_active_tasks_hdr">ACTIVE TASKS (%1$d)</string>
     <string name="sniper_bot_online">BOT ONLINE</string>
+    <string name="sniper_new_task">NEW TASK</string>
     <string name="sniper_pay_bank_card">PAY · BANK/CARD</string>
     <string name="sniper_completed_tasks_hdr">Completed tasks (%1$d)</string>
     <string name="sniper_logs_stream_live">Live log stream</string>

@@ -344,6 +344,7 @@
     <string name="schedule_upper_short">ýokary</string>
     <string name="sniper_active_tasks_hdr">IŞJEŇ TABŞYRYKLAR (%1$d)</string>
     <string name="sniper_bot_online">BOT ONLINE</string>
+    <string name="sniper_new_task">TÄZE TABŞYRYK</string>
     <string name="sniper_pay_bank_card">TÖLE · BANK/KART</string>
     <string name="sniper_completed_tasks_hdr">Tamamlanan tabşyryklar (%1$d)</string>
     <string name="sniper_logs_stream_live">Awtomat log akymy</string>
