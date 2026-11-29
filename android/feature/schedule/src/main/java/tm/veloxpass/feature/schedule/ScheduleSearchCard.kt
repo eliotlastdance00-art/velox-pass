@@ -45,14 +45,16 @@ import tm.veloxpass.core.designsystem.CyberIcons
 import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.designsystem.formatDisplayDateWithWeekday
+import tm.veloxpass.core.model.AppLanguage
 import tm.veloxpass.core.model.TransportVertical
+import java.time.LocalDate
 
 @Composable
 internal fun ScheduleSearchCard(
     state: ScheduleUiState,
     strings: ScheduleStrings,
-    language: String,
-    todayIso: String,
+    language: AppLanguage,
+    todayIso: LocalDate,
     onOpenOriginPicker: () -> Unit,
     onOpenDestinationPicker: () -> Unit,
     onSwapLocations: () -> Unit,
