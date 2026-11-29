@@ -12,11 +12,17 @@ use velox_security::{
 use crate::dto_common::{FfiLicenseRequest, FfiLicenseState, FfiLicenseStatus};
 use crate::error::FfiError;
 
+const fn is_truthy_env(val: Option<&str>) -> bool {
+    match val {
+        Some(s) => matches!(s.as_bytes(), b"1" | b"true" | b"TRUE"),
+        None => false,
+    }
+}
+
 /// Disabled by default during internal testing; automatically enabled when
 /// `VELOX_ENFORCE_LICENSE=1|true` or `VELOX_STRICT_RELEASE=1|true` is set at compile time.
-pub const LICENSE_ENFORCEMENT_ENABLED: bool =
-    matches!(option_env!("VELOX_ENFORCE_LICENSE"), Some("1" | "true" | "TRUE"))
-        || matches!(option_env!("VELOX_STRICT_RELEASE"), Some("1" | "true" | "TRUE"));
+pub const LICENSE_ENFORCEMENT_ENABLED: bool = is_truthy_env(option_env!("VELOX_ENFORCE_LICENSE"))
+    || is_truthy_env(option_env!("VELOX_STRICT_RELEASE"));
 
 pub struct LicenseGuard {
     storage: Arc<SqliteTaskRepository>,
