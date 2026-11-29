@@ -275,7 +275,7 @@ internal fun VaultReadinessAndAlarmCards(
                                             )
                                             Text(
                                                 text = sub,
-                                                color = CyberPalette.TextTertiary,
+                                                color = CyberPalette.TextMuted,
                                                 fontFamily = FontFamily.Monospace,
                                                 style = MaterialTheme.typography.labelSmall,
                                                 maxLines = 1,
