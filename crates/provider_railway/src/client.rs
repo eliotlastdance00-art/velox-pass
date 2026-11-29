@@ -1,4 +1,5 @@
 use std::sync::{Arc, RwLock};
+use std::time::Instant;
 
 use reqwest::header::{HeaderMap, HeaderValue, ACCEPT, CONTENT_TYPE, ORIGIN, REFERER};
 use serde::de::DeserializeOwned;
@@ -70,11 +71,12 @@ impl RailwayClient {
         if rsc_headers {
             req = req.header("RSC", "1").header(ACCEPT, "text/x-component");
         }
+        let req_started = Instant::now();
         let resp = req
             .send()
             .await
             .map_err(|e| DomainError::Protocol(format!("GET {url} failed: {e}")))?;
-        self.pool.update_clock_offset(resp.headers());
+        self.pool.update_clock_offset_with_rtt(resp.headers(), req_started.elapsed());
         let retry_hdr = parse_retry_after_header(resp.headers());
         let status = resp.status();
         let final_url = resp.url().to_string();
@@ -169,6 +171,7 @@ impl RailwayClient {
                     .map_err(|e| DomainError::Protocol(e.to_string()))?,
             );
 
+            let req_started = Instant::now();
             let resp = self
                 .pool
                 .http()
@@ -179,7 +182,7 @@ impl RailwayClient {
                 .await
                 .map_err(|e| DomainError::Protocol(format!("action POST failed: {e}")))?;
 
-            self.pool.update_clock_offset(resp.headers());
+            self.pool.update_clock_offset_with_rtt(resp.headers(), req_started.elapsed());
             let retry_hdr = parse_retry_after_header(resp.headers());
 
             let not_found = resp
@@ -286,6 +289,7 @@ impl RailwayClient {
             .governor()
             .acquire(RequestPriority::Normal)
             .await?;
+        let req_started = Instant::now();
         let resp = self
             .pool
             .http()
@@ -293,7 +297,7 @@ impl RailwayClient {
             .send()
             .await
             .map_err(|e| DomainError::Protocol(format!("pdf download failed: {e}")))?;
-        self.pool.update_clock_offset(resp.headers());
+        self.pool.update_clock_offset_with_rtt(resp.headers(), req_started.elapsed());
         let retry_hdr = parse_retry_after_header(resp.headers());
 
         let final_url = resp.url().to_string();

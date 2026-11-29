@@ -1,4 +1,5 @@
 use std::sync::{Arc, RwLock};
+use std::time::Instant;
 
 use reqwest::header::{
     HeaderMap, HeaderValue, ACCEPT_LANGUAGE, AUTHORIZATION, CONTENT_TYPE, USER_AGENT,
@@ -159,6 +160,7 @@ impl TmClient {
             login: &self.config.api_login,
             password: &self.config.api_secret,
         };
+        let req_started = Instant::now();
         let resp = self
             .pool
             .http()
@@ -168,7 +170,7 @@ impl TmClient {
             .send()
             .await
             .map_err(|e| DomainError::Protocol(format!("api auth login failed: {e}")))?;
-        self.pool.update_clock_offset(resp.headers());
+        self.pool.update_clock_offset_with_rtt(resp.headers(), req_started.elapsed());
         let retry_hdr = parse_retry_after_header(resp.headers());
         let status = resp.status().as_u16();
         let text = resp
@@ -233,11 +235,12 @@ impl TmClient {
                 }
             };
 
+            let req_started = Instant::now();
             let resp = req
                 .send()
                 .await
                 .map_err(|e| DomainError::Protocol(format!("TM request {path} failed: {e}")))?;
-            self.pool.update_clock_offset(resp.headers());
+            self.pool.update_clock_offset_with_rtt(resp.headers(), req_started.elapsed());
             let retry_hdr = parse_retry_after_header(resp.headers());
             let status = resp.status().as_u16();
             let text = resp

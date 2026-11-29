@@ -1,4 +1,5 @@
 use std::sync::{Arc, RwLock};
+use std::time::Instant;
 
 use rand::Rng;
 use reqwest::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, USER_AGENT};
@@ -213,11 +214,12 @@ impl RailwayMobileClient {
             req = req.json(payload);
         }
 
+        let req_started = Instant::now();
         let resp = req
             .send()
             .await
             .map_err(|e| DomainError::Protocol(format!("Mobile API {path} failed: {e}")))?;
-        self.pool.update_clock_offset(resp.headers());
+        self.pool.update_clock_offset_with_rtt(resp.headers(), req_started.elapsed());
         let retry_hdr = parse_retry_after_header(resp.headers());
         let status = resp.status();
         let text = resp

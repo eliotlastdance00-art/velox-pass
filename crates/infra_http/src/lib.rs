@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,6 +16,9 @@ use velox_domain::ports::Clock;
 
 const NORMAL_MIN_GAP_MS: u64 = 1_400;
 const HIGH_MIN_GAP_MS: u64 = 600;
+const H2_INITIAL_WINDOW_BYTES: u32 = 65_535;
+const MAX_CLOCK_SAMPLE_RTT_MS: i64 = 5_000;
+const CLOCK_EWMA_JUMP_THRESHOLD_MS: i64 = 2_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RequestPriority {
@@ -166,6 +169,30 @@ pub struct HttpSessionPool {
     cookie_store: Arc<CookieStoreMutex>,
     governor: Arc<RateGovernor>,
     server_offset_ms: Arc<AtomicI64>,
+    clock_synced: Arc<AtomicBool>,
+    last_rtt_ms: Arc<AtomicI64>,
+}
+
+/// Computes an RTT-compensated server clock offset (`server_now - local_now`) from a 1-second
+/// truncated HTTP `Date` header, applying EWMA smoothing when the sample is within 2 seconds of
+/// the previous estimate.
+pub fn compute_rtt_compensated_offset_ms(
+    server_header_epoch_ms: i64,
+    local_now_ms: i64,
+    rtt_ms: i64,
+    previous_offset_ms: Option<i64>,
+) -> i64 {
+    let clamped_rtt = rtt_ms.clamp(0, MAX_CLOCK_SAMPLE_RTT_MS);
+    // HTTP Date headers truncate sub-second precision; +500ms centers the expected emission time.
+    let estimated_server_now_ms = server_header_epoch_ms + 500 + (clamped_rtt / 2);
+    let raw_offset = estimated_server_now_ms - local_now_ms;
+
+    match previous_offset_ms {
+        Some(prev) if (raw_offset - prev).abs() < CLOCK_EWMA_JUMP_THRESHOLD_MS => {
+            (prev * 3 + raw_offset) / 4
+        }
+        _ => raw_offset,
+    }
 }
 
 impl HttpSessionPool {
@@ -188,9 +215,13 @@ impl HttpSessionPool {
             .user_agent("Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36")
             .timeout(Duration::from_secs(20))
             .connect_timeout(Duration::from_secs(10))
+            .tcp_nodelay(true)
             .tcp_keepalive(Some(Duration::from_secs(30)))
             .pool_idle_timeout(Some(Duration::from_secs(90)))
             .pool_max_idle_per_host(8)
+            .http2_initial_stream_window_size(H2_INITIAL_WINDOW_BYTES)
+            .http2_initial_connection_window_size(H2_INITIAL_WINDOW_BYTES)
+            .http2_adaptive_window(false)
             .http2_keep_alive_interval(Some(Duration::from_secs(20)))
             .http2_keep_alive_timeout(Duration::from_secs(10))
             .http2_keep_alive_while_idle(true)
@@ -202,6 +233,8 @@ impl HttpSessionPool {
             cookie_store,
             governor: Arc::new(RateGovernor::new()),
             server_offset_ms: Arc::new(AtomicI64::new(0)),
+            clock_synced: Arc::new(AtomicBool::new(false)),
+            last_rtt_ms: Arc::new(AtomicI64::new(-1)),
         })
     }
 
@@ -217,13 +250,44 @@ impl HttpSessionPool {
         self.server_offset_ms.load(Ordering::Relaxed)
     }
 
+    pub fn last_rtt_ms(&self) -> Option<u64> {
+        let raw = self.last_rtt_ms.load(Ordering::Relaxed);
+        if raw >= 0 {
+            Some(raw as u64)
+        } else {
+            None
+        }
+    }
+
     pub fn update_clock_offset(&self, headers: &HeaderMap) {
+        self.update_clock_offset_with_rtt(headers, Duration::ZERO);
+    }
+
+    pub fn update_clock_offset_with_rtt(&self, headers: &HeaderMap, rtt: Duration) {
+        let rtt_ms = i64::try_from(rtt.as_millis()).unwrap_or(i64::MAX);
+        if rtt > Duration::ZERO {
+            self.last_rtt_ms.store(rtt_ms, Ordering::Relaxed);
+        }
+        if rtt_ms > MAX_CLOCK_SAMPLE_RTT_MS {
+            return;
+        }
         let Some(date_val) = headers.get(DATE).and_then(|v| v.to_str().ok()) else {
             return;
         };
         if let Ok(server_dt) = DateTime::parse_from_rfc2822(date_val) {
-            let offset = server_dt.timestamp_millis() - Utc::now().timestamp_millis();
+            let previous = if self.clock_synced.load(Ordering::Relaxed) {
+                Some(self.server_offset_ms.load(Ordering::Relaxed))
+            } else {
+                None
+            };
+            let offset = compute_rtt_compensated_offset_ms(
+                server_dt.timestamp_millis(),
+                Utc::now().timestamp_millis(),
+                rtt_ms,
+                previous,
+            );
             self.server_offset_ms.store(offset, Ordering::Relaxed);
+            self.clock_synced.store(true, Ordering::Relaxed);
         }
     }
 
@@ -317,5 +381,65 @@ mod tests {
         let t0 = Instant::now();
         gov.acquire(RequestPriority::Normal).await.unwrap();
         assert!(t0.elapsed() >= Duration::from_millis(NORMAL_MIN_GAP_MS - 50));
+    }
+
+    #[test]
+    fn rtt_clock_offset_compensates_half_rtt_and_half_second_truncation() {
+        // Server header truncated to 1_700_000_000_000ms, local clock matches at +560ms, RTT=120ms.
+        // Estimated server now = 1_700_000_000_000 + 500 + 60 = 1_700_000_000_560 => offset = 0ms.
+        let offset =
+            compute_rtt_compensated_offset_ms(1_700_000_000_000, 1_700_000_000_560, 120, None);
+        assert_eq!(offset, 0);
+    }
+
+    #[test]
+    fn rtt_clock_offset_smooths_small_jitter_and_snaps_on_large_jump() {
+        // Previous offset = +400ms, new raw sample = +800ms (delta < 2000ms):
+        // EWMA = (400 * 3 + 800) / 4 = +500ms.
+        let prev = Some(400);
+        let smoothed =
+            compute_rtt_compensated_offset_ms(1_700_000_000_000, 1_699_999_999_750, 100, prev);
+        assert_eq!(smoothed, 500);
+
+        // Large jump (>= 2000ms) snaps immediately without lag.
+        let jumped =
+            compute_rtt_compensated_offset_ms(1_700_000_010_000, 1_700_000_000_500, 0, prev);
+        assert_eq!(jumped, 10_000);
+    }
+
+    #[test]
+    fn update_clock_offset_with_rtt_updates_offset_and_rejects_slow_outliers() {
+        let pool = HttpSessionPool::new().unwrap();
+        assert_eq!(pool.last_rtt_ms(), None);
+
+        let now_plus_10s = (Utc::now() + TimeDelta::seconds(10)).to_rfc2822();
+        let mut headers = HeaderMap::new();
+        headers.insert(DATE, now_plus_10s.parse().unwrap());
+
+        pool.update_clock_offset_with_rtt(&headers, Duration::from_millis(84));
+        assert_eq!(pool.last_rtt_ms(), Some(84));
+        let synced_offset = pool.server_clock_offset_ms();
+        assert!(
+            (8_500..=12_000).contains(&synced_offset),
+            "expected ~10s positive offset, got {synced_offset}"
+        );
+
+        // A stalled 9s outlier updates last_rtt_ms telemetry but must NOT corrupt server_offset_ms.
+        let bad_date = (Utc::now() - TimeDelta::seconds(120)).to_rfc2822();
+        let mut bad_headers = HeaderMap::new();
+        bad_headers.insert(DATE, bad_date.parse().unwrap());
+        pool.update_clock_offset_with_rtt(&bad_headers, Duration::from_millis(9_000));
+        assert_eq!(pool.last_rtt_ms(), Some(9_000));
+        assert_eq!(pool.server_clock_offset_ms(), synced_offset);
+    }
+
+    #[test]
+    fn update_clock_offset_ignores_missing_or_invalid_date_header() {
+        let pool = HttpSessionPool::new().unwrap();
+        let mut headers = HeaderMap::new();
+        headers.insert(DATE, "not-a-valid-http-date".parse().unwrap());
+        pool.update_clock_offset_with_rtt(&headers, Duration::from_millis(50));
+        assert_eq!(pool.last_rtt_ms(), Some(50));
+        assert_eq!(pool.server_clock_offset_ms(), 0);
     }
 }
