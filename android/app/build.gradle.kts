@@ -1,3 +1,6 @@
+import org.gradle.api.GradleException
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -5,6 +8,39 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt.android)
 }
+
+val keystoreProps = Properties().apply {
+    val propFile = rootProject.file("keystore.properties")
+    if (propFile.isFile) {
+        propFile.inputStream().use(::load)
+    }
+}
+
+fun resolveSigningProp(propKey: String, envKey: String): String? =
+    keystoreProps.getProperty(propKey)?.trim()?.takeIf { it.isNotEmpty() }
+        ?: System.getenv(envKey)?.trim()?.takeIf { it.isNotEmpty() }
+
+val strictRelease: Boolean =
+    providers.gradleProperty("veloxStrictRelease").orNull.equals("true", ignoreCase = true) ||
+        System.getenv("VELOX_STRICT_RELEASE").equals("true", ignoreCase = true)
+
+val enforceLicenseGate: Boolean = strictRelease ||
+    providers.gradleProperty("veloxEnforceLicense").orNull.equals("true", ignoreCase = true) ||
+    System.getenv("VELOX_ENFORCE_LICENSE").equals("true", ignoreCase = true)
+
+val releaseStorePath = resolveSigningProp("storeFile", "VELOX_KEYSTORE_PATH")
+val releaseStorePassword = resolveSigningProp("storePassword", "VELOX_KEYSTORE_PASSWORD")
+val releaseKeyAlias = resolveSigningProp("keyAlias", "VELOX_KEY_ALIAS")
+val releaseKeyPassword = resolveSigningProp("keyPassword", "VELOX_KEY_PASSWORD")
+val releaseStoreFile = releaseStorePath?.let { path ->
+    val direct = file(path)
+    if (direct.isFile) direct else rootProject.file(path)
+}
+val hasReleaseSigning = releaseStoreFile != null &&
+    releaseStoreFile.isFile &&
+    releaseStorePassword != null &&
+    releaseKeyAlias != null &&
+    releaseKeyPassword != null
 
 android {
     namespace = "tm.veloxpass.app"
@@ -17,8 +53,21 @@ android {
         versionCode = 1
         versionName = "1.0.0"
 
+        buildConfigField("boolean", "LICENSE_GATE_ENABLED", enforceLicenseGate.toString())
+
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = releaseStoreFile
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
         }
     }
 
@@ -30,7 +79,20 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = when {
+                hasReleaseSigning -> signingConfigs.getByName("release")
+                strictRelease -> throw GradleException(
+                    "Strict release build requires release signing config " +
+                        "(android/keystore.properties or VELOX_KEYSTORE_* env vars).",
+                )
+                else -> {
+                    logger.warn(
+                        "VeloxPass: release keystore not configured; " +
+                            "falling back to debug signingConfig for internal build.",
+                    )
+                    signingConfigs.getByName("debug")
+                }
+            }
         }
         debug {
             isMinifyEnabled = false

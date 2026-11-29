@@ -12,8 +12,11 @@ use velox_security::{
 use crate::dto_common::{FfiLicenseRequest, FfiLicenseState, FfiLicenseStatus};
 use crate::error::FfiError;
 
-/// Temporarily disabled during internal testing; flip to `true` before public release.
-pub const LICENSE_ENFORCEMENT_ENABLED: bool = false;
+/// Disabled by default during internal testing; automatically enabled when
+/// `VELOX_ENFORCE_LICENSE=1|true` or `VELOX_STRICT_RELEASE=1|true` is set at compile time.
+pub const LICENSE_ENFORCEMENT_ENABLED: bool =
+    matches!(option_env!("VELOX_ENFORCE_LICENSE"), Some("1" | "true" | "TRUE"))
+        || matches!(option_env!("VELOX_STRICT_RELEASE"), Some("1" | "true" | "TRUE"));
 
 pub struct LicenseGuard {
     storage: Arc<SqliteTaskRepository>,
@@ -165,15 +168,14 @@ impl LicenseGuard {
     }
 
     pub fn ensure_licensed(&self) -> Result<(), FfiError> {
-        if !LICENSE_ENFORCEMENT_ENABLED {
+        self.ensure_licensed_with(LICENSE_ENFORCEMENT_ENABLED)
+    }
+
+    fn ensure_licensed_with(&self, enforced: bool) -> Result<(), FfiError> {
+        if !enforced {
             return Ok(());
         }
-        let has_identity = self.identity.lock().is_some();
-        #[cfg(test)]
-        if !has_identity {
-            return Ok(());
-        }
-        if !has_identity {
+        if self.identity.lock().is_none() {
             return Err(FfiError::Protocol {
                 detail: "Device license not initialized".to_string(),
             });
@@ -186,5 +188,29 @@ impl LicenseGuard {
                 detail: format!("Device license inactive ({:?})", st.status),
             })
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn strict_enforcement_rejects_uninitialized_or_unregistered_device() {
+        let storage = Arc::new(SqliteTaskRepository::open_in_memory().unwrap());
+        let pool = Arc::new(HttpSessionPool::new().unwrap());
+        let guard = LicenseGuard::new(storage, pool);
+
+        assert!(guard.ensure_licensed_with(false).is_ok());
+        assert!(guard.ensure_licensed_with(true).is_err());
+
+        guard.configure(
+            "android-id-1".into(),
+            "Pixel".into(),
+            "35".into(),
+            "1.0.0".into(),
+        );
+        assert!(guard.ensure_licensed_with(true).is_err());
     }
 }

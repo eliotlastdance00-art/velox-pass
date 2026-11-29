@@ -11,6 +11,8 @@ android/**/build/
 android/app/src/main/jniLibs/
 android/core/data/src/main/java/uniffi/
 local.properties
+keystore.properties
+android/keystore.properties
 *.apk
 *.aab
 *.keystore

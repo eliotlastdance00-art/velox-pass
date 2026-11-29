@@ -3,8 +3,13 @@ package tm.veloxpass.core.model
 import kotlinx.serialization.Serializable
 
 object AppFeatures {
-    /** Temporarily disabled until public release; set to `true` to restore device activation gate. */
-    const val LICENSE_GATE_ENABLED: Boolean = false
+    /**
+     * Controlled at app startup from `BuildConfig.LICENSE_GATE_ENABLED`.
+     * Defaults to `false` for internal builds; set `VELOX_ENFORCE_LICENSE=true`
+     * or `VELOX_STRICT_RELEASE=true` for public release builds.
+     */
+    @Volatile
+    var LICENSE_GATE_ENABLED: Boolean = false
 }
 
 data class StationItem(
