@@ -15,6 +15,10 @@ use crate::rsc_parser::{is_login_redirect, parse_checkout_payload};
 
 pub const DEFAULT_RAILWAY_BASE_URL: &str = "https://railway.gov.tm";
 
+fn is_auth_failure_status(status: reqwest::StatusCode) -> bool {
+    status.as_u16() == 401 || status.as_u16() == 403
+}
+
 /// Low-level HTTP / Next.js Server Action transport for `railway.gov.tm`.
 pub struct RailwayClient {
     base_url: String,
@@ -106,7 +110,10 @@ impl RailwayClient {
         page_path: &str,
     ) -> Result<usize, DomainError> {
         let url = self.localized_url(locale, page_path);
-        let (_, html) = self.get_text(&url, RequestPriority::Normal, false).await?;
+        let (final_url, html) = self.get_text(&url, RequestPriority::Normal, false).await?;
+        if is_login_redirect(&final_url, &html) {
+            return Err(DomainError::SessionExpired);
+        }
         let chunks = extract_chunk_paths(&html);
         let mut updated_total = 0;
 
@@ -190,6 +197,22 @@ impl RailwayClient {
             self.pool
                 .update_clock_offset_with_rtt(resp.headers(), req_started.elapsed());
             let retry_hdr = parse_retry_after_header(resp.headers());
+            let final_url = resp.url().to_string();
+            let redirect_target = resp
+                .headers()
+                .get("x-nextjs-redirect")
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_string);
+            let status = resp.status();
+
+            if is_login_redirect(&final_url, "")
+                || redirect_target
+                    .as_deref()
+                    .is_some_and(|target| is_login_redirect(target, ""))
+                || is_auth_failure_status(status)
+            {
+                return Err(DomainError::SessionExpired);
+            }
 
             let not_found = resp
                 .headers()
@@ -197,12 +220,11 @@ impl RailwayClient {
                 .and_then(|v| v.to_str().ok())
                 == Some("1");
             if not_found && attempt == 0 {
-                if let Err(err @ DomainError::RateLimited { .. }) =
-                    self.refresh_actions_from_page(locale, page_path).await
-                {
-                    return Err(err);
+                match self.refresh_actions_from_page(locale, page_path).await {
+                    Err(err @ DomainError::RateLimited { .. })
+                    | Err(err @ DomainError::SessionExpired) => return Err(err),
+                    Ok(_) | Err(_) => continue,
                 }
-                continue;
             }
             if not_found {
                 return Err(DomainError::Protocol(format!(
@@ -210,11 +232,14 @@ impl RailwayClient {
                 )));
             }
 
-            let status = resp.status();
             let text = resp
                 .text()
                 .await
                 .map_err(|e| DomainError::Protocol(format!("action read failed: {e}")))?;
+
+            if is_login_redirect(&final_url, &text) {
+                return Err(DomainError::SessionExpired);
+            }
 
             if status.as_u16() == 429 {
                 let wait_s = self
@@ -327,7 +352,7 @@ impl RailwayClient {
             });
         }
         if !status.is_success() {
-            if status.as_u16() == 401 || status.as_u16() == 403 {
+            if is_auth_failure_status(status) {
                 return Err(DomainError::SessionExpired);
             }
             return Err(DomainError::Protocol(format!(
