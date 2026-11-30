@@ -31,7 +31,6 @@ import tm.veloxpass.core.designsystem.R as DesignR
 import tm.veloxpass.core.designsystem.SecureScreenEffect
 import tm.veloxpass.core.designsystem.StealthCommandHudDrawer
 import tm.veloxpass.core.designsystem.VeloxBrandHeader
-import tm.veloxpass.core.model.AppFeatures
 import tm.veloxpass.core.model.LicenseStatusKind
 import tm.veloxpass.feature.auth.AuthAccountCard
 import tm.veloxpass.feature.auth.AuthStrings
@@ -71,7 +70,7 @@ fun VeloxRootScreen(vm: MainViewModel) {
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
 
-    val licenseCleared = !AppFeatures.LICENSE_GATE_ENABLED || license.status == LicenseStatusKind.ACTIVE
+    val licenseCleared = !vm.licenseGateEnabled || license.status == LicenseStatusKind.ACTIVE
 
     LaunchedEffect(activeHold?.holdId, licenseCleared) {
         if (activeHold != null && licenseCleared && currentRoute != "checkout") {
@@ -146,7 +145,7 @@ fun VeloxRootScreen(vm: MainViewModel) {
             return@CompositionLocalProvider
         }
 
-        if (AppFeatures.LICENSE_GATE_ENABLED && license.status != LicenseStatusKind.ACTIVE) {
+        if (vm.licenseGateEnabled && license.status != LicenseStatusKind.ACTIVE) {
             LicenseGateScreen(
                 license = license,
                 checking = licenseChecking,

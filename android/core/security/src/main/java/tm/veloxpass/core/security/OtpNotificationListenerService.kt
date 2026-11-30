@@ -10,12 +10,12 @@ import javax.inject.Inject
 class OtpNotificationListenerService : NotificationListenerService() {
 
     @Inject
-    lateinit var vault: SecureVault
+    lateinit var settings: SettingsStore
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         if (sbn == null) return
         if (!OtpCaptureBus.hasActiveWindow()) return
-        if (!vault.isAutoOtpEnabled()) return
+        if (!settings.isAutoOtpEnabled()) return
 
         val extras = sbn.notification?.extras ?: return
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()

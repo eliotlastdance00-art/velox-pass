@@ -18,7 +18,7 @@ import tm.veloxpass.core.data.SniperServiceController
 import tm.veloxpass.core.data.VeloxRepository
 import tm.veloxpass.core.data.classifyFfiError
 import tm.veloxpass.core.designsystem.HudTelemetry
-import tm.veloxpass.core.model.AppFeatures
+import tm.veloxpass.core.model.AppFeatureConfig
 import tm.veloxpass.core.model.AppLanguage
 import tm.veloxpass.core.model.BookingHoldDomain
 import tm.veloxpass.core.model.CaptchaPromptRequest
@@ -28,7 +28,7 @@ import tm.veloxpass.core.model.PaymentPolicyKind
 import tm.veloxpass.core.model.SchedulePrefill
 import tm.veloxpass.core.model.TaskStatusDomain
 import tm.veloxpass.core.security.PermissionStatusHelper
-import tm.veloxpass.core.security.SecureVault
+import tm.veloxpass.core.security.SettingsStore
 import tm.veloxpass.core.security.TicketAlarmPlayer
 import javax.inject.Inject
 
@@ -36,9 +36,12 @@ import javax.inject.Inject
 class MainViewModel @Inject constructor(
     @ApplicationContext private val appContext: Context,
     private val repo: VeloxRepository,
-    private val vault: SecureVault,
+    private val settings: SettingsStore,
+    private val featureConfig: AppFeatureConfig,
     private val sniperController: SniperServiceController,
 ) : ViewModel() {
+
+    val licenseGateEnabled: Boolean get() = featureConfig.licenseGateEnabled
 
     val language: StateFlow<AppLanguage> = repo.language
     val ghostCloak: StateFlow<Boolean> = repo.ghostCloak
@@ -75,7 +78,7 @@ class MainViewModel @Inject constructor(
     init {
         refreshStartup()
         viewModelScope.launch(Dispatchers.IO) {
-            val needOnboarding = !vault.isPermissionsOnboardingAcked() &&
+            val needOnboarding = !settings.isPermissionsOnboardingAcked() &&
                 !PermissionStatusHelper.evaluate(appContext).allCoreReady
             _showPermissionsOnboarding.value = needOnboarding
         }
@@ -119,7 +122,7 @@ class MainViewModel @Inject constructor(
     }
 
     private suspend fun queryTaskCounts(): Pair<Int, Int> {
-        val licenseReady = !AppFeatures.LICENSE_GATE_ENABLED ||
+        val licenseReady = !featureConfig.licenseGateEnabled ||
             repo.licenseState.value.status == LicenseStatusKind.ACTIVE
         val tasks = if (repo.startupError.value == null && licenseReady) {
             repo.listTasks().getOrDefault(emptyList())
@@ -154,7 +157,7 @@ class MainViewModel @Inject constructor(
                 _licenseChecking.value = false
                 return@launch
             }
-            if (!AppFeatures.LICENSE_GATE_ENABLED) {
+            if (!featureConfig.licenseGateEnabled) {
                 _licenseChecking.value = false
                 repo.refreshAllSessions()
                 return@launch
@@ -200,7 +203,7 @@ class MainViewModel @Inject constructor(
         if (TicketAlarmPlayer.isPlaying.value) {
             TicketAlarmPlayer.stopAlarm(appContext)
         } else {
-            TicketAlarmPlayer.playTestSound(appContext, vault)
+            TicketAlarmPlayer.playTestSound(appContext, settings)
         }
     }
 
@@ -215,7 +218,7 @@ class MainViewModel @Inject constructor(
     }
 
     fun dismissPermissionsOnboarding() {
-        vault.setPermissionsOnboardingAcked(true)
+        settings.setPermissionsOnboardingAcked(true)
         _showPermissionsOnboarding.value = false
     }
 

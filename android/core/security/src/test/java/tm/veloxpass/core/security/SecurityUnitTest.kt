@@ -186,10 +186,6 @@ class SecurityUnitTest {
         assertFalse(fallback.contains(SecureVault.KEY_RAIL_COOKIES))
         assertFalse(fallback.contains(SecureVault.KEY_AIR_CUSTOMER_TOKEN))
 
-        // Non-sensitive UI settings continue working in fallback mode.
-        vault.setLanguage(AppLanguage.EN)
-        assertEquals(AppLanguage.EN, vault.getLanguage())
-
         // Fresh SecureVault instance does not recover volatile RAM-only secrets.
         val nextInstance = SecureVault(
             encryptedPrefsOpener = { throw GeneralSecurityException("Keystore locked") },
@@ -198,5 +194,30 @@ class SecurityUnitTest {
         assertEquals("", nextInstance.getAirPassword())
         assertNull(nextInstance.getRailCookiesJson())
         assertNull(nextInstance.getAirCustomerToken())
+    }
+
+    @Test
+    fun settingsStorePersistsPreferencesAndMigratesLegacyFallbackSettings() {
+        val settingsPrefs = InMemorySharedPreferences()
+        val legacyFallback = InMemorySharedPreferences()
+        legacyFallback.edit()
+            .putString(SettingsStore.KEY_LANGUAGE, AppLanguage.EN.tag)
+            .putBoolean(SettingsStore.KEY_GHOST_CLOAK, true)
+            .putString(SettingsStore.KEY_ALARM_PRESET, AlarmSoundPreset.RAIL_BELL.id)
+            .apply()
+
+        val store = SettingsStore(
+            prefsOpener = { settingsPrefs },
+            legacyFallbackPrefsOpener = { legacyFallback },
+        )
+
+        assertEquals(AppLanguage.EN, store.getLanguage())
+        assertTrue(store.isGhostCloakEnabled())
+        assertEquals(AlarmSoundPreset.RAIL_BELL, store.getAlarmPreset())
+
+        store.setLanguage(AppLanguage.RU)
+        store.setAutoOtpEnabled(false)
+        assertEquals(AppLanguage.RU, store.getLanguage())
+        assertFalse(store.isAutoOtpEnabled())
     }
 }

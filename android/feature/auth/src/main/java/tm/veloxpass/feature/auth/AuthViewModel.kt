@@ -17,6 +17,7 @@ import tm.veloxpass.core.model.AppErrorCode
 import tm.veloxpass.core.model.TransportVertical
 import tm.veloxpass.core.security.OtpCaptureBus
 import tm.veloxpass.core.security.SecureVault
+import tm.veloxpass.core.security.SettingsStore
 import javax.inject.Inject
 
 enum class AuthStatusKind {
@@ -45,11 +46,12 @@ data class AuthUiState(
 class AuthViewModel @Inject constructor(
     private val repo: VeloxRepository,
     private val vault: SecureVault,
+    private val settings: SettingsStore,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
         AuthUiState(
-            displayName = resolveInitialDisplayName(vault),
+            displayName = resolveInitialDisplayName(),
             railPhone = vault.getRailPhone(),
             airPhone = vault.getAirPhone(),
             airPassword = vault.getAirPassword(),
@@ -62,8 +64,8 @@ class AuthViewModel @Inject constructor(
 
     private var otpListenJob: Job? = null
 
-    private fun resolveInitialDisplayName(vault: SecureVault): String {
-        val explicit = vault.getAccountDisplayName()
+    private fun resolveInitialDisplayName(): String {
+        val explicit = settings.getAccountDisplayName()
         if (explicit.isNotBlank()) return explicit
         return vault.getSavedPassengers().firstOrNull()
             ?.let { "${it.name} ${it.surname}".trim() }
@@ -72,7 +74,7 @@ class AuthViewModel @Inject constructor(
 
     fun updateDisplayName(name: String) {
         val clean = name.trim().take(60)
-        vault.setAccountDisplayName(clean)
+        settings.setAccountDisplayName(clean)
         _uiState.update { it.copy(displayName = clean) }
     }
 
@@ -137,7 +139,7 @@ class AuthViewModel @Inject constructor(
 
     private fun startOtpAutoCapture(normalizedPhone: String) {
         otpListenJob?.cancel()
-        if (!vault.isAutoOtpEnabled()) return
+        if (!settings.isAutoOtpEnabled()) return
         otpListenJob = viewModelScope.launch(Dispatchers.Default) {
             val captured = OtpCaptureBus.awaitLoginOtp(timeoutMs = 120_000L)
             if (!captured.isNullOrBlank()) {

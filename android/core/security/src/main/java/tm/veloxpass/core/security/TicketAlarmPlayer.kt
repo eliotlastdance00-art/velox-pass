@@ -41,12 +41,12 @@ object TicketAlarmPlayer {
     private var activeVibrator: Vibrator? = null
 
     @Synchronized
-    fun startAlarm(context: Context, vault: SecureVault, isPurchase: Boolean) {
-        if (!vault.isAlarmSoundEnabled()) return
-        val preset = vault.getAlarmPreset()
-        val customUri = vault.getCustomAlarmUri()
+    fun startAlarm(context: Context, settings: SettingsStore, isPurchase: Boolean) {
+        if (!settings.isAlarmSoundEnabled()) return
+        val preset = settings.getAlarmPreset()
+        val customUri = settings.getCustomAlarmUri()
         val durationMs = if (isPurchase) 15_000L else 8_000L
-        val vibrate = vault.isAlarmVibrateEnabled()
+        val vibrate = settings.isAlarmVibrateEnabled()
         playInternal(context.applicationContext, preset, customUri, durationMs, 800L, vibrate)
     }
 
@@ -56,14 +56,14 @@ object TicketAlarmPlayer {
     }
 
     @Synchronized
-    fun playTestSound(context: Context, vault: SecureVault) {
+    fun playTestSound(context: Context, settings: SettingsStore) {
         playInternal(
             appContext = context.applicationContext,
-            preset = vault.getAlarmPreset(),
-            customUri = vault.getCustomAlarmUri(),
+            preset = settings.getAlarmPreset(),
+            customUri = settings.getCustomAlarmUri(),
             durationMs = 4_500L,
             intervalMs = 800L,
-            vibrate = vault.isAlarmVibrateEnabled(),
+            vibrate = settings.isAlarmVibrateEnabled(),
         )
     }
 

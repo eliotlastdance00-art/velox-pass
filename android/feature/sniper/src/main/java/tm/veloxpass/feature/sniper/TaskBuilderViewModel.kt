@@ -22,7 +22,6 @@ import tm.veloxpass.core.model.AppLanguage
 import tm.veloxpass.core.model.BerthPreferenceDomain
 import tm.veloxpass.core.model.PassengerDraft
 import tm.veloxpass.core.model.PassengerGroupRecord
-import tm.veloxpass.core.model.PassengerRules
 import tm.veloxpass.core.model.PaymentPolicyKind
 import tm.veloxpass.core.model.RecentRouteRecord
 import tm.veloxpass.core.model.SchedulePrefill
@@ -31,9 +30,9 @@ import tm.veloxpass.core.model.TransportVertical
 import tm.veloxpass.core.model.VaultBankKind
 import tm.veloxpass.core.model.WagonLayoutDomain
 import tm.veloxpass.core.security.SecureVault
+import tm.veloxpass.core.security.SettingsStore
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.UUID
 import javax.inject.Inject
@@ -43,6 +42,7 @@ class TaskBuilderViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val repo: VeloxRepository,
     private val vault: SecureVault,
+    private val settings: SettingsStore,
     private val alarmScheduler: ExactTaskAlarmScheduler,
 ) : ViewModel() {
 
@@ -55,15 +55,6 @@ class TaskBuilderViewModel @Inject constructor(
 
     fun currentServerNowMs(): Long = repo.estimatedServerNowMs()
 
-    private fun normalizePassengerTariff(p: PassengerDraft, mode: TransportVertical): PassengerDraft {
-        val autoChild = PassengerRules.isChildForMode(p.dobIso, mode)
-        return if (autoChild != null) {
-            p.copy(tariff = if (autoChild) "child" else "adult")
-        } else {
-            p
-        }
-    }
-
     private fun initialState(): TaskBuilderUiState {
         val cards = vault.getCards()
         val savedP = vault.getSavedPassengers()
@@ -71,7 +62,7 @@ class TaskBuilderViewModel @Inject constructor(
         val phone = vault.getRailPhone().ifBlank { vault.getAirPhone() }
         val rail = TaskBuilderHelper.defaultRailRoute(stations, repo.language.value)
         val initialPassengers = if (savedP.isNotEmpty()) {
-            listOf(normalizePassengerTariff(savedP.first(), TransportVertical.RAIL))
+            listOf(TaskBuilderPrefillMapper.normalizePassengerTariff(savedP.first(), TransportVertical.RAIL))
         } else {
             listOf(PassengerDraft(id = UUID.randomUUID().toString()))
         }
@@ -80,7 +71,7 @@ class TaskBuilderViewModel @Inject constructor(
             originLabel = rail[1],
             destinationId = rail[2],
             destinationLabel = rail[3],
-            recentRoutes = vault.getRecentRoutes(),
+            recentRoutes = settings.getRecentRoutes(),
             savedPassengers = savedP,
             passengerGroups = groups,
             passengers = initialPassengers,
@@ -93,75 +84,11 @@ class TaskBuilderViewModel @Inject constructor(
 
     fun applyPrefill(prefill: SchedulePrefill) {
         _uiState.update { st ->
-            val modePhone = if (prefill.mode == TransportVertical.AIR) {
-                vault.getAirPhone().ifBlank { st.contactPhone }
-            } else {
-                vault.getRailPhone().ifBlank { st.contactPhone }
-            }
-            val nextPassengers = if (prefill.passengers.isNotEmpty()) {
-                prefill.passengers.map { normalizePassengerTariff(it, prefill.mode) }
-            } else {
-                st.passengers.map { normalizePassengerTariff(it, prefill.mode) }
-            }
-            val parsedSched = prefill.scheduledRunAtRfc3339?.let { rfc ->
-                runCatching {
-                    Instant.parse(rfc.trim()).atZone(TaskBuilderHelper.ASHGABAT_ZONE)
-                }.getOrNull()
-            }
-            val triggerChoice = when {
-                prefill.isMidnightRelease -> TriggerChoice.MIDNIGHT_RELEASE
-                parsedSched != null -> TriggerChoice.SCHEDULED_AT
-                else -> if (prefill.isClone) TriggerChoice.IMMEDIATE else st.triggerChoice
-            }
-            val budgetText = prefill.maxTotalDirham?.takeIf { it > 0L }?.let { dirham ->
-                if (dirham % 100L == 0L) (dirham / 100L).toString()
-                else "${dirham / 100L}.${(dirham % 100L).toString().padStart(2, '0')}"
-            } ?: if (prefill.isClone) "" else st.maxTotalTmtText
-
-            st.copy(
-                step = 0,
-                mode = prefill.mode,
-                originId = prefill.originId.ifBlank { st.originId },
-                originLabel = prefill.originLabel.ifBlank { st.originLabel },
-                destinationId = prefill.destinationId.ifBlank { st.destinationId },
-                destinationLabel = prefill.destinationLabel.ifBlank { st.destinationLabel },
-                travelDateIso = prefill.travelDateIso.ifBlank { st.travelDateIso },
-                extraDates = if (prefill.isClone) prefill.extraDates else emptyList(),
-                returnDateIso = prefill.returnDateIso.ifBlank { if (prefill.isClone) "" else st.returnDateIso },
-                serviceFilter = prefill.serviceNumber,
-                prefillDepartureTime = prefill.departureTime.trim(),
-                passengers = nextPassengers,
-                contactPhone = prefill.contactPhone.ifBlank { modePhone },
-                contactEmail = prefill.contactEmail.ifBlank { st.contactEmail },
-                railWagonTypes = prefill.railWagonTypes.ifEmpty { st.railWagonTypes },
-                allowedWagonNumbersText = if (prefill.allowedWagonNumbers.isNotEmpty()) {
-                    prefill.allowedWagonNumbers.joinToString(", ")
-                } else if (prefill.isClone) {
-                    ""
-                } else {
-                    st.allowedWagonNumbersText
-                },
-                railBerthPref = if (prefill.isClone || prefill.railWagonTypes.isNotEmpty()) prefill.railBerthPref else st.railBerthPref,
-                railSameCompartment = if (prefill.isClone || prefill.railWagonTypes.isNotEmpty()) prefill.railSameCompartment else st.railSameCompartment,
-                preferMiddleCompartments = if (prefill.isClone || prefill.railWagonTypes.isNotEmpty()) prefill.preferMiddleCompartments else st.preferMiddleCompartments,
-                extrasMinimal = if (prefill.isClone) prefill.extrasMinimal else st.extrasMinimal,
-                airCabinPriority = prefill.airCabins.ifEmpty { st.airCabinPriority },
-                airDirectOnly = if (prefill.isClone) prefill.airDirectOnly else st.airDirectOnly,
-                airRequireBaggage = if (prefill.isClone) prefill.airRequireBaggage else st.airRequireBaggage,
-                airRefundableOnly = if (prefill.isClone) prefill.airRefundableOnly else st.airRefundableOnly,
-                departureTimeMin = if (prefill.isClone) prefill.departureTimeMin else st.departureTimeMin,
-                departureTimeMax = if (prefill.isClone) prefill.departureTimeMax else st.departureTimeMax,
-                maxTotalTmtText = budgetText,
-                bank = if (prefill.isClone || prefill.autoPayCardId.isNotBlank()) prefill.preferredBank else st.bank,
-                triggerChoice = triggerChoice,
-                scheduledDateIso = parsedSched?.toLocalDate()?.toString() ?: st.scheduledDateIso,
-                scheduledTimeHm = parsedSched?.format(DateTimeFormatter.ofPattern("HH:mm")) ?: st.scheduledTimeHm,
-                pollIntervalSec = if (prefill.isClone) prefill.pollIntervalSec.coerceIn(3L, 300L) else st.pollIntervalSec,
-                midnightWindowSec = if (prefill.isClone) prefill.midnightWindowSec else st.midnightWindowSec,
-                paymentChoice = if (prefill.isClone || prefill.autoPayCardId.isNotBlank()) prefill.paymentPolicyMode else st.paymentChoice,
-                selectedCardId = prefill.autoPayCardId.ifBlank { st.selectedCardId },
-                dryRun = if (prefill.isClone) prefill.dryRun else st.dryRun,
-                errorMessage = null,
+            TaskBuilderPrefillMapper.applyPrefill(
+                st = st,
+                prefill = prefill,
+                railPhone = vault.getRailPhone(),
+                airPhone = vault.getAirPhone(),
             )
         }
     }
@@ -216,7 +143,7 @@ class TaskBuilderViewModel @Inject constructor(
                 originLabel = route[1],
                 destinationId = route[2],
                 destinationLabel = route[3],
-                passengers = st.passengers.map { normalizePassengerTariff(it, mode) },
+                passengers = st.passengers.map { TaskBuilderPrefillMapper.normalizePassengerTariff(it, mode) },
                 contactPhone = phone.ifBlank { st.contactPhone },
                 errorMessage = null,
             )
@@ -231,7 +158,7 @@ class TaskBuilderViewModel @Inject constructor(
                 originLabel = route.originLabel,
                 destinationId = route.destinationId,
                 destinationLabel = route.destinationLabel,
-                passengers = st.passengers.map { normalizePassengerTariff(it, route.mode) },
+                passengers = st.passengers.map { TaskBuilderPrefillMapper.normalizePassengerTariff(it, route.mode) },
                 errorMessage = null,
             )
         }
@@ -295,7 +222,7 @@ class TaskBuilderViewModel @Inject constructor(
             val updated = st.passengers.toMutableList()
             if (index in updated.indices) {
                 val next = transform(updated[index])
-                updated[index] = normalizePassengerTariff(next, st.mode)
+                updated[index] = TaskBuilderPrefillMapper.normalizePassengerTariff(next, st.mode)
             }
             st.copy(passengers = updated, errorMessage = null)
         }
@@ -304,7 +231,7 @@ class TaskBuilderViewModel @Inject constructor(
     fun addPassengerFromTemplate(template: PassengerDraft) {
         _uiState.update { st ->
             if (st.passengers.size >= 5) return@update st
-            val copy = normalizePassengerTariff(
+            val copy = TaskBuilderPrefillMapper.normalizePassengerTariff(
                 template.copy(id = UUID.randomUUID().toString()),
                 st.mode,
             )
@@ -315,33 +242,13 @@ class TaskBuilderViewModel @Inject constructor(
     fun savePassengerToVault(index: Int): Boolean {
         val st = _uiState.value
         val p = st.passengers.getOrNull(index) ?: return false
-        val needsPrefix = p.identityType != "birth_certificate"
-        if (p.name.isBlank() || p.surname.isBlank() || p.identityNumber.isBlank() ||
-            (needsPrefix && p.identityPrefix.isBlank()) ||
-            !PassengerRules.isDobValid(p.dobIso, todayAshgabat())
-        ) {
+        val clean = TaskBuilderPassengerManager.validateAndSanitizeForVault(p, todayAshgabat()) ?: run {
             _uiState.update { it.copy(errorMessage = errorToken(AppErrorCode.PASSENGER_INCOMPLETE)) }
             return false
         }
-        val normDob = PassengerRules.normalizeToIsoDate(p.dobIso) ?: p.dobIso
-        val clean = p.copy(
-            id = p.id.ifBlank { UUID.randomUUID().toString() },
-            name = p.name.trim(),
-            surname = p.surname.trim(),
-            dobIso = normDob,
-            identityPrefix = if (needsPrefix) p.identityPrefix.trim() else "",
-            identityNumber = p.identityNumber.trim(),
-            passportExpiryIso = PassengerRules.normalizeToIsoDate(p.passportExpiryIso).orEmpty(),
-        )
-        val existing = vault.getSavedPassengers().toMutableList()
-        val matchIdx = existing.indexOfFirst {
-            it.identityNumber.equals(clean.identityNumber, ignoreCase = true) &&
-                it.name.equals(clean.name, ignoreCase = true)
-        }
-        if (matchIdx >= 0) existing[matchIdx] = clean.copy(id = existing[matchIdx].id)
-        else existing.add(clean)
-        vault.savePassengers(existing)
-        _uiState.update { it.copy(savedPassengers = existing, errorMessage = null) }
+        val updated = TaskBuilderPassengerManager.upsertPassengerList(vault.getSavedPassengers(), clean)
+        vault.savePassengers(updated)
+        _uiState.update { it.copy(savedPassengers = updated, errorMessage = null) }
         return true
     }
 
@@ -350,16 +257,12 @@ class TaskBuilderViewModel @Inject constructor(
             _uiState.update { it.copy(syncingCloudPassengers = true, errorMessage = null) }
             repo.listRailSavedPassengers()
                 .onSuccess { cloudList ->
-                    val existing = vault.getSavedPassengers().toMutableList()
-                    cloudList.forEach { cp ->
-                        val dup = existing.any {
-                            it.identityNumber.equals(cp.identityNumber, ignoreCase = true) &&
-                                it.name.equals(cp.name, ignoreCase = true)
-                        }
-                        if (!dup) existing.add(cp)
-                    }
-                    vault.savePassengers(existing)
-                    _uiState.update { it.copy(syncingCloudPassengers = false, savedPassengers = existing) }
+                    val merged = TaskBuilderPassengerManager.mergeCloudPassengers(
+                        vault.getSavedPassengers(),
+                        cloudList,
+                    )
+                    vault.savePassengers(merged)
+                    _uiState.update { it.copy(syncingCloudPassengers = false, savedPassengers = merged) }
                 }
                 .onFailure { err ->
                     _uiState.update {
@@ -370,23 +273,14 @@ class TaskBuilderViewModel @Inject constructor(
     }
 
     fun saveCurrentAsGroup(groupName: String) {
-        val clean = groupName.trim()
-        if (clean.isBlank()) return
-        val st = _uiState.value
-        val existing = vault.getSavedPassengers().toMutableList()
-        val ids = mutableListOf<String>()
-        st.passengers.forEach { p ->
-            if (p.name.isBlank() || p.identityNumber.isBlank()) return@forEach
-            val normDob = PassengerRules.normalizeToIsoDate(p.dobIso) ?: p.dobIso
-            val match = existing.firstOrNull { it.identityNumber.equals(p.identityNumber, ignoreCase = true) }
-            val savedId = match?.id ?: p.id.ifBlank { UUID.randomUUID().toString() }
-            if (match == null) existing.add(p.copy(id = savedId, dobIso = normDob))
-            ids.add(savedId)
-        }
-        if (ids.isEmpty()) return
-        vault.savePassengers(existing)
-        vault.upsertPassengerGroup(PassengerGroupRecord(UUID.randomUUID().toString(), clean, ids))
-        _uiState.update { it.copy(savedPassengers = existing, passengerGroups = vault.getPassengerGroups()) }
+        val (updated, group) = TaskBuilderPassengerManager.prepareGroupSave(
+            existing = vault.getSavedPassengers(),
+            passengers = _uiState.value.passengers,
+            groupName = groupName,
+        ) ?: return
+        vault.savePassengers(updated)
+        vault.upsertPassengerGroup(group)
+        _uiState.update { it.copy(savedPassengers = updated, passengerGroups = vault.getPassengerGroups()) }
     }
 
     fun applyPassengerGroup(group: PassengerGroupRecord) {
@@ -394,7 +288,7 @@ class TaskBuilderViewModel @Inject constructor(
         val mode = _uiState.value.mode
         val loaded = group.passengerIds.mapNotNull { byId[it] }
             .take(5)
-            .map { normalizePassengerTariff(it, mode) }
+            .map { TaskBuilderPrefillMapper.normalizePassengerTariff(it, mode) }
         if (loaded.isNotEmpty()) _uiState.update { it.copy(passengers = loaded, errorMessage = null) }
     }
 
@@ -434,6 +328,7 @@ class TaskBuilderViewModel @Inject constructor(
     fun setExtrasMinimal(v: Boolean) = _uiState.update { it.copy(extrasMinimal = v) }
     fun updateTimeMin(v: String) = _uiState.update { it.copy(departureTimeMin = v, errorMessage = null) }
     fun updateTimeMax(v: String) = _uiState.update { it.copy(departureTimeMax = v, errorMessage = null) }
+
     fun updateMaxBudgetTmt(v: String) {
         val filtered = buildString {
             var seenDot = false
@@ -514,7 +409,7 @@ class TaskBuilderViewModel @Inject constructor(
             return
         }
         vault.setContactEmail(st.contactEmail)
-        vault.pushRecentRoute(RecentRouteRecord(st.mode, st.originId, st.originLabel, st.destinationId, st.destinationLabel))
+        settings.pushRecentRoute(RecentRouteRecord(st.mode, st.originId, st.originLabel, st.destinationId, st.destinationLabel))
 
         val request = TaskBuilderHelper.buildRequest(st, phone, scheduledRfc)
         viewModelScope.launch {

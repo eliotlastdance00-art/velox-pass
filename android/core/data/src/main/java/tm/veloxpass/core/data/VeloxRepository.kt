@@ -6,6 +6,7 @@ import android.os.Build
 import android.provider.Settings
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,6 +33,7 @@ import tm.veloxpass.core.model.VaultBankKind
 import tm.veloxpass.core.model.WagonLayoutDomain
 import tm.veloxpass.core.security.RedactionHelper
 import tm.veloxpass.core.security.SecureVault
+import tm.veloxpass.core.security.SettingsStore
 import uniffi.velox_app_ffi.FfiSessionSecrets
 import uniffi.velox_app_ffi.VeloxEngine
 import uniffi.velox_app_ffi.getAirports
@@ -47,6 +49,7 @@ import javax.inject.Singleton
 class VeloxRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val vault: SecureVault,
+    private val settings: SettingsStore,
     val captchaBridge: DynamicCaptchaBridge,
 ) {
     private val engineLock = Any()
@@ -97,8 +100,8 @@ class VeloxRepository @Inject constructor(
 
     suspend fun initEngineAsync(): Result<LicenseUiState> = withContext(Dispatchers.IO) {
         runCatching {
-            _language.value = vault.getLanguage()
-            _ghostCloak.value = vault.isGhostCloakEnabled()
+            _language.value = settings.getLanguage()
+            _ghostCloak.value = settings.isGhostCloakEnabled()
             val eng = requireEngine()
             val state = eng.getLicenseState().toUi()
             _licenseState.value = state
@@ -110,13 +113,13 @@ class VeloxRepository @Inject constructor(
     }
 
     fun setLanguage(lang: AppLanguage) {
-        vault.setLanguage(lang)
+        settings.setLanguage(lang)
         _language.value = lang
     }
 
     fun toggleGhostCloak() {
         val next = !_ghostCloak.value
-        vault.setGhostCloakEnabled(next)
+        settings.setGhostCloakEnabled(next)
         _ghostCloak.value = next
     }
 
@@ -156,6 +159,8 @@ class VeloxRepository @Inject constructor(
     fun estimatedServerNowMs(): Long = engineRef?.estimatedServerNowMs() ?: System.currentTimeMillis()
 
     fun hasRailAuthCookies(): Boolean = engineRef?.hasRailAuthCookies() == true
+
+    fun hasRailMobileSession(): Boolean = engineRef?.hasRailMobileSession() == true
 
     fun normalizePhoneNumber(raw: String): Result<String> = runCatching { normalizePhone(raw) }
 
@@ -253,6 +258,23 @@ class VeloxRepository @Inject constructor(
         if (mode == TransportVertical.RAIL) _railAlive.value = false else _airAlive.value = false
     }
 
+    suspend fun requestRailMobileOtp(phoneDigits: String): Result<Unit> = runFfiCatching {
+        requireEngine().requestRailMobileOtp(phoneDigits, _language.value.toFfi())
+    }
+
+    suspend fun verifyRailMobileOtp(phoneDigits: String, otp: String): Result<Unit> = runFfiCatching {
+        val eng = requireEngine()
+        eng.verifyRailMobileOtp(phoneDigits, otp, _language.value.toFfi())
+        syncSessionSecretsToVault(eng)
+        vault.setRailPhone(phoneDigits)
+    }
+
+    suspend fun logoutRailMobile(): Result<Unit> = runFfiCatching {
+        val eng = requireEngine()
+        eng.logoutRailMobile(_language.value.toFfi())
+        syncSessionSecretsToVault(eng)
+    }
+
     suspend fun searchSchedules(
         mode: TransportVertical,
         origin: String,
@@ -333,10 +355,12 @@ class VeloxRepository @Inject constructor(
         sink: TaskRunnerEventSink,
     ): Result<Unit> = runFfiCatching {
         val eng = requireEngine()
-        try {
-            eng.runTask(taskId, host.toFfi(), sink.toFfi())
-        } finally {
-            syncSessionSecretsToVault(eng)
+        coroutineScope {
+            try {
+                eng.runTask(taskId, host.toFfi(this), sink.toFfi())
+            } finally {
+                syncSessionSecretsToVault(eng)
+            }
         }
     }
 
@@ -346,10 +370,12 @@ class VeloxRepository @Inject constructor(
         sink: TaskRunnerEventSink,
     ): Result<Unit> = runFfiCatching {
         val eng = requireEngine()
-        try {
-            eng.resumeLockedPayment(taskId, host.toFfi(), sink.toFfi())
-        } finally {
-            syncSessionSecretsToVault(eng)
+        coroutineScope {
+            try {
+                eng.resumeLockedPayment(taskId, host.toFfi(this), sink.toFfi())
+            } finally {
+                syncSessionSecretsToVault(eng)
+            }
         }
     }
 

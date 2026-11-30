@@ -26,7 +26,7 @@ import tm.veloxpass.core.model.SchedulePrefill
 import tm.veloxpass.core.model.StationItem
 import tm.veloxpass.core.model.TransportVertical
 import tm.veloxpass.core.model.TripOfferDomain
-import tm.veloxpass.core.security.SecureVault
+import tm.veloxpass.core.security.SettingsStore
 import java.time.LocalDate
 import java.time.ZoneId
 import javax.inject.Inject
@@ -74,7 +74,7 @@ enum class PickerTarget {
 @HiltViewModel
 class ScheduleViewModel @Inject constructor(
     private val repo: VeloxRepository,
-    private val vault: SecureVault,
+    private val settings: SettingsStore,
 ) : ViewModel() {
 
     private val ashgabatZone = ZoneId.of("Asia/Ashgabat")
@@ -103,7 +103,7 @@ class ScheduleViewModel @Inject constructor(
     private data class Quad(val a: String, val b: String, val c: String, val d: String)
 
     private fun createInitialState(): ScheduleUiState {
-        val recent = vault.getRecentRoutes()
+        val recent = settings.getRecentRoutes()
         val firstRail = recent.firstOrNull { it.mode == TransportVertical.RAIL }
         return if (firstRail != null) {
             ScheduleUiState(
@@ -130,7 +130,7 @@ class ScheduleViewModel @Inject constructor(
     fun selectMode(mode: TransportVertical) {
         if (_uiState.value.mode == mode) return
         radarJob?.cancel()
-        val recent = vault.getRecentRoutes()
+        val recent = settings.getRecentRoutes()
         val saved = recent.firstOrNull { it.mode == mode }
         if (saved != null) {
             _uiState.update {
@@ -363,7 +363,7 @@ class ScheduleViewModel @Inject constructor(
             return
         }
         cancelRadarScan()
-        vault.pushRecentRoute(
+        settings.pushRecentRoute(
             RecentRouteRecord(
                 mode = s.mode,
                 originId = s.originId,
@@ -377,7 +377,7 @@ class ScheduleViewModel @Inject constructor(
                 loading = true,
                 hasSearched = true,
                 errorMessage = null,
-                recentRoutes = vault.getRecentRoutes(),
+                recentRoutes = settings.getRecentRoutes(),
             )
         }
         viewModelScope.launch {
@@ -414,12 +414,12 @@ class ScheduleViewModel @Inject constructor(
                     destination = s.destinationId,
                     departureDate = s.travelDateIso,
                 ).onSuccess { list ->
-                    vault.saveCachedSchedules(routeKey, list)
+                    settings.saveCachedSchedules(routeKey, list)
                     _uiState.update {
                         it.copy(loading = false, schedules = list, isCachedOffline = false)
                     }
                 }.onFailure { err ->
-                    val cached = vault.getCachedSchedules(routeKey)
+                    val cached = settings.getCachedSchedules(routeKey)
                     _uiState.update {
                         it.copy(
                             loading = false,

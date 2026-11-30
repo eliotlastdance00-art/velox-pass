@@ -2,15 +2,9 @@ package tm.veloxpass.core.model
 
 import kotlinx.serialization.Serializable
 
-object AppFeatures {
-    /**
-     * Controlled at app startup from `BuildConfig.LICENSE_GATE_ENABLED`.
-     * Defaults to `false` for internal builds; set `VELOX_ENFORCE_LICENSE=true`
-     * or `VELOX_STRICT_RELEASE=true` for public release builds.
-     */
-    @Volatile
-    var LICENSE_GATE_ENABLED: Boolean = false
-}
+data class AppFeatureConfig(
+    val licenseGateEnabled: Boolean = false,
+)
 
 data class StationItem(
     val id: Long,

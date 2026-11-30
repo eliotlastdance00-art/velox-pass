@@ -20,7 +20,7 @@ import tm.veloxpass.core.model.SchedulePrefill
 import tm.veloxpass.core.model.StationItem
 import tm.veloxpass.core.model.TicketPassDomain
 import tm.veloxpass.core.model.TransportVertical
-import tm.veloxpass.core.security.SecureVault
+import tm.veloxpass.core.security.SettingsStore
 import java.io.File
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -60,7 +60,7 @@ data class TicketsUiState(
 class TicketsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val repo: VeloxRepository,
-    private val vault: SecureVault,
+    private val settings: SettingsStore,
 ) : ViewModel() {
 
     private val ashgabatZone = ZoneId.of("Asia/Ashgabat")
@@ -68,7 +68,7 @@ class TicketsViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(
         TicketsUiState(
-            tickets = vault.getCachedTickets(TransportVertical.RAIL),
+            tickets = settings.getCachedTickets(TransportVertical.RAIL),
         ),
     )
     val uiState: StateFlow<TicketsUiState> = _uiState.asStateFlow()
@@ -79,7 +79,7 @@ class TicketsViewModel @Inject constructor(
 
     fun selectMode(mode: TransportVertical) {
         if (_uiState.value.mode == mode) return
-        val cached = vault.getCachedTickets(mode)
+        val cached = settings.getCachedTickets(mode)
         _uiState.update {
             it.copy(
                 mode = mode,
@@ -106,7 +106,7 @@ class TicketsViewModel @Inject constructor(
             _uiState.update { it.copy(loading = true, errorMessage = null) }
             repo.listTickets(mode)
                 .onSuccess { list ->
-                    vault.saveCachedTickets(mode, list)
+                    settings.saveCachedTickets(mode, list)
                     _uiState.update {
                         it.copy(loading = false, tickets = list, isCachedOffline = false)
                     }
@@ -115,7 +115,7 @@ class TicketsViewModel @Inject constructor(
                     }
                 }
                 .onFailure { err ->
-                    val cached = _uiState.value.tickets.ifEmpty { vault.getCachedTickets(mode) }
+                    val cached = _uiState.value.tickets.ifEmpty { settings.getCachedTickets(mode) }
                     _uiState.update {
                         it.copy(
                             loading = false,

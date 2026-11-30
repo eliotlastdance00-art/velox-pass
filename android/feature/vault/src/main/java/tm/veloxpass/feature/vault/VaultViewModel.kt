@@ -18,6 +18,7 @@ import tm.veloxpass.core.data.classifyFfiError
 import tm.veloxpass.core.designsystem.errorToken
 import tm.veloxpass.core.model.AlarmSoundPreset
 import tm.veloxpass.core.model.AppErrorCode
+import tm.veloxpass.core.model.AppFeatureConfig
 import tm.veloxpass.core.model.LicenseUiState
 import tm.veloxpass.core.model.PassengerDraft
 import tm.veloxpass.core.model.PassengerRules
@@ -26,6 +27,7 @@ import tm.veloxpass.core.model.VaultBankKind
 import tm.veloxpass.core.security.PermissionStatusHelper
 import tm.veloxpass.core.security.ReadinessStatus
 import tm.veloxpass.core.security.SecureVault
+import tm.veloxpass.core.security.SettingsStore
 import tm.veloxpass.core.security.TicketAlarmPlayer
 import java.util.UUID
 import javax.inject.Inject
@@ -64,19 +66,23 @@ class VaultViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val repo: VeloxRepository,
     private val vault: SecureVault,
+    private val settings: SettingsStore,
+    private val featureConfig: AppFeatureConfig,
 ) : ViewModel() {
+
+    val licenseGateEnabled: Boolean get() = featureConfig.licenseGateEnabled
 
     private val _uiState = MutableStateFlow(
         VaultUiState(
             cards = vault.getCards(),
             passengers = vault.getSavedPassengers(),
-            autoOtpEnabled = vault.isAutoOtpEnabled(),
-            biometricEnabled = vault.isBiometricRequiredForCards(),
-            alarmPreset = vault.getAlarmPreset(),
-            customAlarmUri = vault.getCustomAlarmUri(),
-            customAlarmLabel = vault.getCustomAlarmLabel(),
-            alarmSoundEnabled = vault.isAlarmSoundEnabled(),
-            alarmVibrateEnabled = vault.isAlarmVibrateEnabled(),
+            autoOtpEnabled = settings.isAutoOtpEnabled(),
+            biometricEnabled = settings.isBiometricRequiredForCards(),
+            alarmPreset = settings.getAlarmPreset(),
+            customAlarmUri = settings.getCustomAlarmUri(),
+            customAlarmLabel = settings.getCustomAlarmLabel(),
+            alarmSoundEnabled = settings.isAlarmSoundEnabled(),
+            alarmVibrateEnabled = settings.isAlarmVibrateEnabled(),
             readiness = PermissionStatusHelper.evaluate(context),
         ),
     )
@@ -93,20 +99,20 @@ class VaultViewModel @Inject constructor(
     }
 
     fun setAutoOtp(enabled: Boolean) {
-        vault.setAutoOtpEnabled(enabled)
+        settings.setAutoOtpEnabled(enabled)
         _uiState.update { it.copy(autoOtpEnabled = enabled) }
         refreshReadiness()
     }
 
     fun setBiometric(enabled: Boolean) {
-        vault.setBiometricRequiredForCards(enabled)
+        settings.setBiometricRequiredForCards(enabled)
         _uiState.update { it.copy(biometricEnabled = enabled) }
     }
 
     fun setAlarmPreset(preset: AlarmSoundPreset) {
-        vault.setAlarmPreset(preset)
+        settings.setAlarmPreset(preset)
         _uiState.update { it.copy(alarmPreset = preset) }
-        TicketAlarmPlayer.playQuickPreview(context, preset, vault.getCustomAlarmUri())
+        TicketAlarmPlayer.playQuickPreview(context, preset, settings.getCustomAlarmUri())
     }
 
     fun setCustomAlarmSound(uri: Uri) {
@@ -118,9 +124,9 @@ class VaultViewModel @Inject constructor(
         }
         val label = resolveAudioDisplayName(uri)
         val uriString = uri.toString()
-        vault.setCustomAlarmUri(uriString)
-        vault.setCustomAlarmLabel(label)
-        vault.setAlarmPreset(AlarmSoundPreset.CUSTOM)
+        settings.setCustomAlarmUri(uriString)
+        settings.setCustomAlarmLabel(label)
+        settings.setAlarmPreset(AlarmSoundPreset.CUSTOM)
         _uiState.update {
             it.copy(
                 alarmPreset = AlarmSoundPreset.CUSTOM,
@@ -148,18 +154,18 @@ class VaultViewModel @Inject constructor(
     }
 
     fun setAlarmSoundEnabled(enabled: Boolean) {
-        vault.setAlarmSoundEnabled(enabled)
+        settings.setAlarmSoundEnabled(enabled)
         _uiState.update { it.copy(alarmSoundEnabled = enabled) }
     }
 
     fun setAlarmVibrateEnabled(enabled: Boolean) {
-        vault.setAlarmVibrateEnabled(enabled)
+        settings.setAlarmVibrateEnabled(enabled)
         _uiState.update { it.copy(alarmVibrateEnabled = enabled) }
     }
 
     fun testAlarm() {
         if (TicketAlarmPlayer.isPlaying.value) TicketAlarmPlayer.stopAlarm(context)
-        else TicketAlarmPlayer.playTestSound(context, vault)
+        else TicketAlarmPlayer.playTestSound(context, settings)
     }
 
     fun toggleRevealCard(cardId: String) {

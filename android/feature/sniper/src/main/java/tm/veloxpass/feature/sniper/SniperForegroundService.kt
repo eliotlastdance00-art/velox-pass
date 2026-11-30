@@ -25,25 +25,21 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import tm.veloxpass.core.data.SniperEventBus
 import tm.veloxpass.core.data.SniperLiveEvent
 import tm.veloxpass.core.data.TaskRunnerEventSink
-import tm.veloxpass.core.data.TaskRunnerHostBridge
 import tm.veloxpass.core.data.VeloxRepository
 import tm.veloxpass.core.data.classifyFfiError
 import tm.veloxpass.core.designsystem.R as DesignR
 import tm.veloxpass.core.model.AlarmSoundPreset
-import tm.veloxpass.core.model.AppLanguage
 import tm.veloxpass.core.model.BookingHoldDomain
-import tm.veloxpass.core.model.SavedCardProfile
 import tm.veloxpass.core.model.TaskStatusDomain
-import tm.veloxpass.core.model.TransportVertical
 import tm.veloxpass.core.model.VaultBankKind
 import tm.veloxpass.core.security.OtpCaptureBus
 import tm.veloxpass.core.security.OtpQuickReplyReceiver
 import tm.veloxpass.core.security.RedactionHelper
 import tm.veloxpass.core.security.SecureVault
+import tm.veloxpass.core.security.SettingsStore
 import tm.veloxpass.core.security.StopAlarmReceiver
 import tm.veloxpass.core.security.TicketAlarmPlayer
 import java.util.concurrent.ConcurrentHashMap
@@ -54,6 +50,7 @@ class SniperForegroundService : Service() {
 
     @Inject lateinit var repo: VeloxRepository
     @Inject lateinit var vault: SecureVault
+    @Inject lateinit var settings: SettingsStore
 
     private val serviceJob = SupervisorJob()
     private val serviceScope = CoroutineScope(serviceJob + Dispatchers.IO)
@@ -106,7 +103,11 @@ class SniperForegroundService : Service() {
 
         val job = serviceScope.launch(start = CoroutineStart.LAZY) {
             try {
-                val host = buildCheckoutHost()
+                val host = SniperCheckoutHostBridge(
+                    repo = repo,
+                    vault = vault,
+                    onOtpPromptRequested = ::notifyOtpQuickReply,
+                )
                 val sink = buildEventSink()
                 val res = if (resumeLocked) {
                     repo.resumeLockedPayment(taskId, host, sink)
@@ -193,41 +194,6 @@ class SniperForegroundService : Service() {
         nm.notify(NOTIF_ID_SERVICE, buildOngoingNotification(count))
     }
 
-    private fun buildCheckoutHost(): TaskRunnerHostBridge = object : TaskRunnerHostBridge {
-        override fun loadCard(cardProfileId: String): SavedCardProfile {
-            return vault.getCardById(cardProfileId)
-                ?: throw IllegalStateException("Card '$cardProfileId' not found in SecureVault")
-        }
-
-        override fun awaitBankOtp(
-            taskId: Long,
-            bank: VaultBankKind,
-            maskedPhone: String?,
-            timeoutSec: Long,
-        ): String {
-            SniperEventBus.setAwaitingOtp(taskId)
-            notifyOtpQuickReply(taskId, bank, maskedPhone)
-            val code = runBlocking {
-                OtpCaptureBus.awaitBankOtp(taskId, bank, timeoutSec * 1000L)
-            }
-            SniperEventBus.setAwaitingOtp(null)
-            return code ?: throw IllegalStateException("Bank 3DS OTP timed out")
-        }
-
-        override fun attemptAutoRelogin(taskId: Long, language: AppLanguage): Boolean {
-            return runBlocking {
-                val task = repo.getTask(taskId).getOrNull() ?: return@runBlocking false
-                if (task.mode != TransportVertical.AIR) {
-                    return@runBlocking false
-                }
-                val phone = vault.getAirPhone()
-                val password = vault.getAirPassword()
-                if (phone.isBlank() || password.isBlank()) return@runBlocking false
-                repo.verifyLogin(TransportVertical.AIR, phone, password).isSuccess
-            }
-        }
-    }
-
     private fun buildEventSink(): TaskRunnerEventSink = object : TaskRunnerEventSink {
         override fun onLog(taskId: Long, message: String) {
             SniperEventBus.emit(SniperLiveEvent.LogAdded(taskId, RedactionHelper.redact(message)))
@@ -236,7 +202,7 @@ class SniperForegroundService : Service() {
         override fun onStatusChanged(taskId: Long, status: TaskStatusDomain) {
             SniperEventBus.emit(SniperLiveEvent.StatusChanged(taskId, status))
             if (status == TaskStatusDomain.COMPLETED) {
-                TicketAlarmPlayer.startAlarm(this@SniperForegroundService, vault, isPurchase = true)
+                TicketAlarmPlayer.startAlarm(this@SniperForegroundService, settings, isPurchase = true)
                 notifyUrgent(
                     getString(DesignR.string.notif_ticket_purchased_title),
                     getString(DesignR.string.notif_ticket_purchased_body_fmt, taskId),
@@ -246,7 +212,7 @@ class SniperForegroundService : Service() {
 
         override fun onBookingLocked(taskId: Long, hold: BookingHoldDomain) {
             SniperEventBus.emit(SniperLiveEvent.BookingLocked(taskId, hold))
-            TicketAlarmPlayer.startAlarm(this@SniperForegroundService, vault, isPurchase = false)
+            TicketAlarmPlayer.startAlarm(this@SniperForegroundService, settings, isPurchase = false)
             notifyUrgent(
                 "VeloxPass · #${hold.summary.serviceNumber}",
                 "${hold.summary.origin} → ${hold.summary.destination} (${hold.summary.unitLabel})",
@@ -310,8 +276,8 @@ class SniperForegroundService : Service() {
 
     private fun resolveAlertChannelId(nm: NotificationManager): String {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return CHANNEL_ALERTS
-        val customUriStr = vault.getCustomAlarmUri()
-        if (vault.getAlarmPreset() != AlarmSoundPreset.CUSTOM || customUriStr.isNullOrBlank()) {
+        val customUriStr = settings.getCustomAlarmUri()
+        if (settings.getAlarmPreset() != AlarmSoundPreset.CUSTOM || customUriStr.isNullOrBlank()) {
             return CHANNEL_ALERTS
         }
         val customId = "${CHANNEL_ALERTS}_custom_${customUriStr.hashCode().toUInt()}"
@@ -327,7 +293,7 @@ class SniperForegroundService : Service() {
                 NotificationManager.IMPORTANCE_HIGH,
             ).apply {
                 setSound(uri, attrs)
-                enableVibration(vault.isAlarmVibrateEnabled())
+                enableVibration(settings.isAlarmVibrateEnabled())
             }
             nm.createNotificationChannel(ch)
         }

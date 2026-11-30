@@ -1,5 +1,9 @@
 package tm.veloxpass.core.data
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import tm.veloxpass.core.model.AppLanguage
 import tm.veloxpass.core.model.BookingHoldDomain
 import tm.veloxpass.core.model.SavedCardProfile
@@ -14,11 +18,19 @@ import uniffi.velox_app_ffi.FfiLocale
 import uniffi.velox_app_ffi.FfiLogLevel
 import uniffi.velox_app_ffi.FfiTaskEventListener
 import uniffi.velox_app_ffi.FfiTaskStatus
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 
 interface TaskRunnerHostBridge {
     fun loadCard(cardProfileId: String): SavedCardProfile
-    fun awaitBankOtp(taskId: Long, bank: VaultBankKind, maskedPhone: String?, timeoutSec: Long): String
-    fun attemptAutoRelogin(taskId: Long, language: AppLanguage): Boolean
+    suspend fun awaitBankOtp(
+        taskId: Long,
+        bank: VaultBankKind,
+        maskedPhone: String?,
+        timeoutSec: Long,
+    ): String
+
+    suspend fun attemptAutoRelogin(taskId: Long, language: AppLanguage): Boolean
 }
 
 interface TaskRunnerEventSink {
@@ -28,7 +40,7 @@ interface TaskRunnerEventSink {
     fun onAcsFallback(taskId: Long, bank: VaultBankKind, actionUrl: String)
 }
 
-internal fun TaskRunnerHostBridge.toFfi(): FfiCheckoutHost = object : FfiCheckoutHost {
+internal fun TaskRunnerHostBridge.toFfi(scope: CoroutineScope): FfiCheckoutHost = object : FfiCheckoutHost {
     override fun loadCard(cardProfileId: String): FfiCardCredentials {
         return runCatching { this@toFfi.loadCard(cardProfileId).toFfiCredentials() }
             .getOrElse { err ->
@@ -42,17 +54,47 @@ internal fun TaskRunnerHostBridge.toFfi(): FfiCheckoutHost = object : FfiCheckou
         maskedPhone: String?,
         timeoutSec: ULong,
     ): String {
+        val future = CompletableFuture<String>()
+        val job = scope.launch(Dispatchers.IO) {
+            try {
+                future.complete(
+                    this@toFfi.awaitBankOtp(taskId, bank.toVault(), maskedPhone, timeoutSec.toLong()),
+                )
+            } catch (ce: CancellationException) {
+                future.cancel(true)
+                throw ce
+            } catch (t: Throwable) {
+                future.completeExceptionally(t)
+            }
+        }
         return runCatching {
-            this@toFfi.awaitBankOtp(taskId, bank.toVault(), maskedPhone, timeoutSec.toLong())
+            val waitSec = (timeoutSec.toLong() + 5L).coerceAtLeast(10L)
+            future.get(waitSec, TimeUnit.SECONDS)
         }.getOrElse { err ->
-            throw FfiException.PaymentException(err.message ?: "Bank 3DS OTP timed out")
+            job.cancel()
+            val cause = err.cause ?: err
+            throw FfiException.PaymentException(cause.message ?: "Bank 3DS OTP timed out")
         }
     }
 
     override fun attemptAutoRelogin(taskId: Long, locale: FfiLocale): Boolean {
+        val future = CompletableFuture<Boolean>()
+        val job = scope.launch(Dispatchers.IO) {
+            try {
+                future.complete(this@toFfi.attemptAutoRelogin(taskId, locale.toDomain()))
+            } catch (ce: CancellationException) {
+                future.cancel(true)
+                throw ce
+            } catch (_: Throwable) {
+                future.complete(false)
+            }
+        }
         return runCatching {
-            this@toFfi.attemptAutoRelogin(taskId, locale.toDomain())
-        }.getOrDefault(false)
+            future.get(30L, TimeUnit.SECONDS)
+        }.getOrElse {
+            job.cancel()
+            false
+        }
     }
 }
 

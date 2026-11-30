@@ -58,7 +58,6 @@ import tm.veloxpass.core.designsystem.TacticalIconButton
 import tm.veloxpass.core.designsystem.TacticalPrimaryButton
 import tm.veloxpass.core.designsystem.TacticalSecondaryButton
 import tm.veloxpass.core.designsystem.TacticalSectionLabel
-import tm.veloxpass.core.model.AppFeatures
 import tm.veloxpass.core.security.BiometricHelper
 
 @Composable
@@ -168,7 +167,7 @@ fun VaultScreen(
         when (state.section) {
             VaultSection.ACCOUNTS -> {
                 item { authAccountSlot() }
-                if (AppFeatures.LICENSE_GATE_ENABLED) {
+                if (viewModel.licenseGateEnabled) {
                     item {
                         CyberCard {
                             Row(

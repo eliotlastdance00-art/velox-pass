@@ -20,6 +20,7 @@ import tm.veloxpass.core.model.PaymentOutcomeDomain
 import tm.veloxpass.core.model.SavedCardProfile
 import tm.veloxpass.core.security.OtpCaptureBus
 import tm.veloxpass.core.security.SecureVault
+import tm.veloxpass.core.security.SettingsStore
 import javax.inject.Inject
 
 data class CheckoutUiState(
@@ -41,6 +42,7 @@ data class CheckoutUiState(
 class CheckoutViewModel @Inject constructor(
     private val repo: VeloxRepository,
     private val vault: SecureVault,
+    private val settings: SettingsStore,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(CheckoutUiState())
@@ -61,7 +63,7 @@ class CheckoutViewModel @Inject constructor(
             cards = cards,
             selectedCardId = matching?.id.orEmpty(),
             cvcOverride = matching?.cvc.orEmpty(),
-            biometricRequired = vault.isBiometricRequiredForCards(),
+            biometricRequired = settings.isBiometricRequiredForCards(),
             fallbackUrl = autoBankUrl,
         )
         refreshPaymentStatus()
@@ -202,7 +204,7 @@ class CheckoutViewModel @Inject constructor(
 
     private fun startSmsAutoListen(challenge: AcsChallengeDomain) {
         smsJob?.cancel()
-        if (!vault.isAutoOtpEnabled()) return
+        if (!settings.isAutoOtpEnabled()) return
         smsJob = viewModelScope.launch(Dispatchers.Default) {
             val code = OtpCaptureBus.awaitBankOtp(999_999L, challenge.bank, 120_000L)
             if (!code.isNullOrBlank()) {

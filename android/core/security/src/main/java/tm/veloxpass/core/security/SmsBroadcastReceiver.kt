@@ -11,12 +11,12 @@ import javax.inject.Inject
 class SmsBroadcastReceiver : BroadcastReceiver() {
 
     @Inject
-    lateinit var vault: SecureVault
+    lateinit var settings: SettingsStore
 
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
         if (!OtpCaptureBus.hasActiveWindow()) return
-        if (!vault.isAutoOtpEnabled()) return
+        if (!settings.isAutoOtpEnabled()) return
 
         val messages = Telephony.Sms.Intents.getMessagesFromIntent(intent) ?: return
         val sender = messages.firstOrNull()?.displayOriginatingAddress

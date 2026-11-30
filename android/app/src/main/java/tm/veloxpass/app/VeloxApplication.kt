@@ -4,7 +4,6 @@ import android.app.Application
 import android.content.Intent
 import android.util.Log
 import dagger.hilt.android.HiltAndroidApp
-import tm.veloxpass.core.model.AppFeatures
 import tm.veloxpass.core.security.RedactionHelper
 import java.io.PrintWriter
 import java.io.StringWriter
@@ -15,7 +14,6 @@ class VeloxApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        AppFeatures.LICENSE_GATE_ENABLED = BuildConfig.LICENSE_GATE_ENABLED
         installCrashHandler()
     }
 

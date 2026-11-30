@@ -3,6 +3,10 @@ package tm.veloxpass.app
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -10,7 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import tm.veloxpass.core.data.ExactTaskAlarmScheduler
-import tm.veloxpass.core.model.AppFeatures
+import tm.veloxpass.core.model.AppFeatureConfig
 import tm.veloxpass.feature.sniper.SniperForegroundService
 import tm.veloxpass.feature.sniper.SniperTaskAlarmReceiver
 import uniffi.velox_app_ffi.VeloxEngine
@@ -21,6 +25,12 @@ import java.io.File
 @RunWith(AndroidJUnit4::class)
 class AppSmokeInstrumentationTest {
 
+    @EntryPoint
+    @InstallIn(SingletonComponent::class)
+    interface SmokeFeatureEntryPoint {
+        fun appFeatureConfig(): AppFeatureConfig
+    }
+
     private val context: Context
         get() = ApplicationProvider.getApplicationContext()
 
@@ -28,7 +38,10 @@ class AppSmokeInstrumentationTest {
     fun applicationAndNativeRustFfiInitializeCleanly() {
         assertTrue(context is VeloxApplication)
         assertEquals("tm.veloxpass.app", BuildConfig.APPLICATION_ID)
-        assertEquals(BuildConfig.LICENSE_GATE_ENABLED, AppFeatures.LICENSE_GATE_ENABLED)
+        val featureConfig = EntryPointAccessors
+            .fromApplication(context, SmokeFeatureEntryPoint::class.java)
+            .appFeatureConfig()
+        assertEquals(BuildConfig.LICENSE_GATE_ENABLED, featureConfig.licenseGateEnabled)
 
         val stations = getAllStations()
         assertEquals(142, stations.size)
