@@ -51,9 +51,9 @@ jobs:
         working-directory: android
         run: gradle testDebugUnitTest
 
-      - name: Assemble Debug & Release APKs
+      - name: Assemble Debug, Release & AndroidTest APKs
         working-directory: android
-        run: gradle assembleDebug assembleRelease
+        run: gradle assembleDebug assembleRelease :app:assembleDebugAndroidTest :core:security:assembleDebugAndroidTest
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4

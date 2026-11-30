@@ -28,6 +28,10 @@ val enforceLicenseGate: Boolean = strictRelease ||
     providers.gradleProperty("veloxEnforceLicense").orNull.equals("true", ignoreCase = true) ||
     System.getenv("VELOX_ENFORCE_LICENSE").equals("true", ignoreCase = true)
 
+val includeX86_64: Boolean =
+    providers.gradleProperty("veloxIncludeX86_64").orNull.equals("true", ignoreCase = true) ||
+        System.getenv("VELOX_INCLUDE_X86_64").equals("true", ignoreCase = true)
+
 val releaseStorePath = resolveSigningProp("storeFile", "VELOX_KEYSTORE_PATH")
 val releaseStorePassword = resolveSigningProp("storePassword", "VELOX_KEYSTORE_PASSWORD")
 val releaseKeyAlias = resolveSigningProp("keyAlias", "VELOX_KEY_ALIAS")
@@ -52,11 +56,15 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField("boolean", "LICENSE_GATE_ENABLED", enforceLicenseGate.toString())
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            if (includeX86_64) {
+                abiFilters += "x86_64"
+            }
         }
     }
 
@@ -145,4 +153,8 @@ dependencies {
     implementation(libs.hilt.android)
     implementation(libs.androidx.hilt.navigation.compose)
     ksp(libs.hilt.compiler)
+
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.core)
 }

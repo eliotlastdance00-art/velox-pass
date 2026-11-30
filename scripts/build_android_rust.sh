@@ -7,10 +7,24 @@ KT_OUT="${ROOT_DIR}/android/core/data/src/main/java"
 
 mkdir -p "${JNI_OUT}" "${KT_OUT}"
 
-echo "[1/3] Building velox_app_ffi for Android (arm64-v8a + armeabi-v7a)..."
+ABIS_CSV="${VELOX_ANDROID_ABIS:-arm64-v8a,armeabi-v7a}"
+IFS=',' read -r -a ABI_LIST <<< "${ABIS_CSV}"
+CARGO_NDK_ARGS=()
+for abi in "${ABI_LIST[@]}"; do
+  abi_trimmed="$(echo "${abi}" | xargs)"
+  if [[ -n "${abi_trimmed}" ]]; then
+    CARGO_NDK_ARGS+=(-t "${abi_trimmed}")
+  fi
+done
+
+if [[ "${#CARGO_NDK_ARGS[@]}" -eq 0 ]]; then
+  echo "Error: VELOX_ANDROID_ABIS resolved to no targets" >&2
+  exit 1
+fi
+
+echo "[1/3] Building velox_app_ffi for Android (${ABIS_CSV})..."
 cargo ndk \
-  -t arm64-v8a \
-  -t armeabi-v7a \
+  "${CARGO_NDK_ARGS[@]}" \
   -o "${JNI_OUT}" \
   build --release -p velox_app_ffi
 
