@@ -3,9 +3,11 @@ package tm.veloxpass.app
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.util.Log
 import dagger.hilt.android.HiltAndroidApp
 import tm.veloxpass.core.security.RedactionHelper
+import java.io.File
 import java.io.PrintWriter
 import java.io.StringWriter
 import kotlin.system.exitProcess
@@ -15,9 +17,23 @@ class VeloxApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        if (isCrashProcess()) {
+            return
+        }
         installCrashHandler()
         System.loadLibrary("velox_app_ffi")
         initRustlsPlatformVerifier(applicationContext)
+    }
+
+    private fun isCrashProcess(): Boolean {
+        val processName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            getProcessName()
+        } else {
+            runCatching {
+                File("/proc/self/cmdline").readText().trim('\u0000')
+            }.getOrDefault("")
+        }
+        return processName.endsWith(":crash")
     }
 
     private external fun initRustlsPlatformVerifier(context: Context)
