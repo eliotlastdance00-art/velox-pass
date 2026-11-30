@@ -3,7 +3,9 @@ use std::sync::Arc;
 
 use tokio_util::sync::CancellationToken;
 use velox_domain::error::DomainError;
-use velox_domain::model::task::{LogLevel, SniperTaskConfig, TaskOutcome, TaskStatus, TriggerMode};
+use velox_domain::model::task::{
+    LogLevel, PaymentPolicy, SniperTaskConfig, TaskOutcome, TaskStatus, TriggerMode,
+};
 use velox_domain::model::transport::TransportMode;
 use velox_domain::policy::trigger::{
     adaptive_poll_interval_ms, compute_midnight_release_ms, compute_trigger_wait_ms,
@@ -329,11 +331,19 @@ impl SniperRunner {
         host: &Arc<dyn CheckoutHostBridge>,
         sink: &Arc<dyn TaskEventSink>,
     ) -> Result<(), DomainError> {
-        match self
-            .auth
-            .ensure_authenticated_detailed(task_id, cfg.locale, provider, host)
-            .await?
-        {
+        let booking_scope = cfg.mode == TransportMode::Air
+            && !cfg.dry_run
+            && !matches!(cfg.payment_policy, PaymentPolicy::NotifyOnly);
+        let ensured = if booking_scope {
+            self.auth
+                .ensure_booking_authenticated_detailed(task_id, cfg.locale, provider, host)
+                .await?
+        } else {
+            self.auth
+                .ensure_authenticated_detailed(task_id, cfg.locale, provider, host)
+                .await?
+        };
+        match ensured {
             SessionEnsureResult::AlreadyAlive => {
                 self.emit_log(task_id, LogLevel::Info, log_prewarmed(cfg.locale), sink)
                     .await;

@@ -133,6 +133,7 @@
     <string name="task_label_to">Куда</string>
     <string name="auth_rail_subtitle">Введите 8-значный номер для получения SMS-кода</string>
     <string name="auth_air_subtitle">Войдите по телефону и паролю Turkmen Airlines</string>
+    <string name="auth_air_hint">Используйте аккаунт turkmenistanairlines.tm (телефон +993, email и пароль; SMS через 0757). Поиск рейсов доступен гостю; вход обязателен для бронирования.</string>
     <string name="auth_otp_sent_to">SMS-код отправлен на +993 %1$s</string>
     <string name="auth_change_phone">Изменить</string>
     <string name="auth_resend_otp">Повторить SMS</string>

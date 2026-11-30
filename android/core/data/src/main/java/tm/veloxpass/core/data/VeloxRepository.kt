@@ -196,7 +196,12 @@ class VeloxRepository @Inject constructor(
     suspend fun checkSession(mode: TransportVertical): Boolean {
         val startedNs = System.nanoTime()
         val result = runFfiCatching {
-            requireEngine().checkSessionAlive(mode.toFfi(), _language.value.toFfi())
+            val eng = requireEngine()
+            if (mode == TransportVertical.AIR) {
+                eng.checkBookingSessionAlive(mode.toFfi(), _language.value.toFfi())
+            } else {
+                eng.checkSessionAlive(mode.toFfi(), _language.value.toFfi())
+            }
         }
         val elapsedMs = ((System.nanoTime() - startedNs) / 1_000_000L).coerceIn(1L, 9999L)
         val alive = result.getOrDefault(false)

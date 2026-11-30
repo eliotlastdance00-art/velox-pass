@@ -133,6 +133,7 @@
     <string name="task_label_to">To</string>
     <string name="auth_rail_subtitle">Enter your 8-digit phone number to receive an SMS code</string>
     <string name="auth_air_subtitle">Sign in with your Turkmen Airlines phone &amp; password</string>
+    <string name="auth_air_hint">Use your turkmenistanairlines.tm account (+993 phone, email &amp; password; SMS verified via 0757). Flight search works as guest; customer login is required for booking.</string>
     <string name="auth_otp_sent_to">SMS code sent to +993 %1$s</string>
     <string name="auth_change_phone">Change</string>
     <string name="auth_resend_otp">Resend OTP</string>

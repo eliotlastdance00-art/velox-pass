@@ -178,5 +178,18 @@ internal fun AirAuthFields(
             enabled = !state.busy && phoneReady && state.airPassword.isNotBlank(),
             modifier = Modifier.fillMaxWidth(),
         )
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = CyberPalette.SkyAccent.copy(alpha = 0.08f),
+            border = BorderStroke(1.dp, CyberPalette.SkyAccent.copy(alpha = 0.25f)),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                text = stringResource(R.string.auth_air_hint),
+                color = CyberPalette.TextSecondary,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+        }
     }
 }

@@ -109,6 +109,17 @@ impl AuthCoordinator {
             SessionEnsureResult::Failed
         ))
     }
+
+    pub async fn ensure_booking_authenticated_detailed(
+        &self,
+        task_id: i64,
+        locale: Locale,
+        provider: &Arc<dyn TransportProvider>,
+        host: &Arc<dyn CheckoutHostBridge>,
+    ) -> Result<SessionEnsureResult, DomainError> {
+        self.ensure_inner(task_id, locale, provider, host, true)
+            .await
+    }
 }
 
 #[cfg(test)]

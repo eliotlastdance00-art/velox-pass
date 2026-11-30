@@ -712,3 +712,53 @@ async fn round_trip_search_pairs_legs_and_submits_rt_booking() {
     assert_eq!(sent["returnSearchId"], 402);
     assert_eq!(sent["returnBookingClassId"], 902);
 }
+
+#[tokio::test]
+async fn customer_scoped_403_clears_stale_customer_token() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut stream, _)) = listener.accept().await else {
+                break;
+            };
+            tokio::spawn(async move {
+                let Some(req) = read_http_request(&mut stream).await else {
+                    return;
+                };
+                match (req.method.as_str(), req.path.as_str()) {
+                    ("POST", "/api/v1/auth/login") | ("POST", "/api/v1/refresh_api_token") => {
+                        write_http_response(&mut stream, 200, r#"{"token":"api-fresh"}"#).await;
+                    }
+                    ("GET", "/api/v1/customers/info") => {
+                        write_http_response(&mut stream, 403, r#"{"message":"forbidden"}"#).await;
+                    }
+                    _ => write_http_response(&mut stream, 404, "{}").await,
+                }
+            });
+        }
+    });
+
+    let pool = Arc::new(HttpSessionPool::new().unwrap());
+    let cfg = AviationConfig {
+        base_url: format!("http://{addr}"),
+        ..Default::default()
+    };
+    let provider = AviationProvider::new(cfg, pool, None);
+    provider.set_customer_token(Some("stale-customer-jwt".into()));
+    assert!(provider.client().customer_token().is_some());
+
+    let err = provider
+        .client()
+        .get_json::<serde_json::Value>(
+            "api/v1/customers/info",
+            Locale::Tk,
+            velox_infra_http::RequestPriority::High,
+            true,
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(err, DomainError::SessionExpired);
+    assert!(provider.client().customer_token().is_none());
+}

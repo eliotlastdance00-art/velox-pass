@@ -1170,6 +1170,144 @@ async fn air_guest_polling_still_triggers_customer_relogin_on_booking() {
 }
 
 #[tokio::test]
+async fn air_notify_only_stays_in_guest_scope_without_customer_relogin() {
+    struct NotifyGuestAirProvider {
+        booking_checks: AtomicUsize,
+    }
+    #[async_trait]
+    impl TransportProvider for NotifyGuestAirProvider {
+        fn mode(&self) -> TransportMode {
+            TransportMode::Air
+        }
+        async fn check_session_alive(&self, _locale: Locale) -> Result<bool, DomainError> {
+            Ok(true)
+        }
+        async fn check_booking_session_alive(&self, _locale: Locale) -> Result<bool, DomainError> {
+            self.booking_checks.fetch_add(1, Ordering::SeqCst);
+            Ok(false)
+        }
+        async fn search_schedules(
+            &self,
+            _query: &RouteQuery,
+            _locale: Locale,
+        ) -> Result<Vec<ScheduleEntry>, DomainError> {
+            Ok(Vec::new())
+        }
+        async fn search_availability(
+            &self,
+            _query: &AvailabilityQuery,
+            _locale: Locale,
+        ) -> Result<Vec<TripOffer>, DomainError> {
+            Ok(vec![TripOffer {
+                offer_id: "102".into(),
+                mode: TransportMode::Air,
+                service_number: "T5-102".into(),
+                travel_date: "2026-12-05".into(),
+                departure_time: "10:00".into(),
+                arrival_time: "11:00".into(),
+                origin_label: "ASB".into(),
+                destination_label: "KRW".into(),
+                min_price_dirham: 25_000,
+                available_count: 4,
+                details: OfferDetails::Air(AirOfferDetails {
+                    flight_id: "102".into(),
+                    airline_code: "T5".into(),
+                    direct_flight: true,
+                    cabins: vec![AirCabinOption {
+                        fare_id: "ECO".into(),
+                        cabin: AirCabinClass::Economy,
+                        price_dirham: 25_000,
+                        seats_left: 4,
+                        baggage_kg: 20,
+                        refundable: true,
+                    }],
+                }),
+            }])
+        }
+        async fn evaluate_offer(
+            &self,
+            offer: &TripOffer,
+            _criteria: &BookingCriteria,
+            _passengers: &[PassengerInput],
+            _locale: Locale,
+        ) -> Result<Option<u64>, DomainError> {
+            Ok(Some(offer.min_price_dirham))
+        }
+        async fn create_booking_hold(
+            &self,
+            _offer: &TripOffer,
+            _criteria: &BookingCriteria,
+            _passengers: &[PassengerInput],
+            _contact: &ContactInfo,
+            _locale: Locale,
+        ) -> Result<BookingHold, DomainError> {
+            unreachable!("NotifyOnly must not call create_booking_hold")
+        }
+        async fn cancel_booking(
+            &self,
+            _hold: &BookingHold,
+            _locale: Locale,
+        ) -> Result<(), DomainError> {
+            Ok(())
+        }
+        async fn list_tickets(&self, _locale: Locale) -> Result<Vec<TicketPass>, DomainError> {
+            Ok(Vec::new())
+        }
+    }
+
+    let air = Arc::new(NotifyGuestAirProvider {
+        booking_checks: AtomicUsize::new(0),
+    });
+    let registry = Arc::new(ProviderRegistry::new().register_provider(air.clone()));
+    let repo = Arc::new(InMemoryRepo::new());
+    let clock = Arc::new(FakeClock::new(1_700_000_000_000));
+    let runner = SniperRunner::new(
+        registry,
+        repo.clone(),
+        clock,
+        Arc::new(AuthCoordinator::new()),
+    );
+
+    let cfg = SniperTaskConfig {
+        mode: TransportMode::Air,
+        origin: LocationId::new("ASB"),
+        destination: LocationId::new("KRW"),
+        travel_dates: vec!["2026-12-05".into()],
+        return_date: None,
+        passengers: vec![sample_passenger()],
+        contact: sample_contact(),
+        criteria: BookingCriteria::Air(AirCriteria::default()),
+        departure_time_min: None,
+        departure_time_max: None,
+        max_total_dirham: None,
+        trigger: TriggerMode::Immediate {
+            poll_interval_sec: 1,
+        },
+        payment_policy: PaymentPolicy::NotifyOnly,
+        locale: Locale::Tk,
+        dry_run: false,
+    };
+    let task = repo.create_task("Air NotifyOnly", &cfg).await.unwrap();
+    let host = Arc::new(FakeHost {
+        relogin_calls: AtomicUsize::new(0),
+        provider_to_refresh: None,
+    });
+    let outcome = runner
+        .run_task(
+            task.id,
+            host.clone(),
+            Arc::new(NoopEventSink),
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(air.booking_checks.load(Ordering::SeqCst), 0);
+    assert_eq!(host.relogins.load(Ordering::SeqCst), 0);
+    assert!(matches!(outcome, TaskOutcome::OfferFound { .. }));
+}
+
+#[tokio::test]
 async fn midnight_release_retries_inventory_taken_immediately_and_expires_cleanly() {
     struct MidnightProvider {
         hold_attempts: AtomicUsize,

@@ -282,6 +282,9 @@ impl TmClient {
                     continue;
                 }
             }
+            if mapped == DomainError::SessionExpired && attach_customer {
+                self.set_customer_token(None);
+            }
             return Err(mapped);
         }
         Err(DomainError::SessionExpired)
