@@ -165,13 +165,7 @@ pub(crate) async fn post_acs_otp(
         )
     });
 
-    match parse_acs_html_with_mode(
-        bank,
-        action_url,
-        acs_origin.as_deref(),
-        &html,
-        is_proxied,
-    ) {
+    match parse_acs_html_with_mode(bank, action_url, acs_origin.as_deref(), &html, is_proxied) {
         AcsParsedPage::OtpChallenge { challenge } => {
             if let Some(ref err_msg) = challenge.error_message {
                 let lower = err_msg.to_lowercase();
