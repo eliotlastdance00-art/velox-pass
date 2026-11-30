@@ -257,6 +257,13 @@
     <string name="sniper_tariff_child_half_fmt">ÇAGA (%1$s) · 50%%</string>
     <string name="schedule_return_date_optional">Gaýdyş senesi (islege görä · gidiş-gaýdyş)</string>
     <string name="schedule_one_way_tag">Bir taraply</string>
+    <string name="loc_group_all">Ählisi</string>
+    <string name="loc_group_domestic">Içerki</string>
+    <string name="loc_group_international">Halkara</string>
+    <string name="schedule_scope_domestic">IÇERKI</string>
+    <string name="schedule_scope_intl">HALKARA</string>
+    <string name="schedule_baggage_kg_fmt">%d kg</string>
+    <string name="schedule_refundable_tag">Yzyna gaýtarylýan</string>
     <string name="sniper_status_pending">GARAŞÝAR</string>
     <string name="sniper_status_running">IŞLEÝÄR</string>
     <string name="sniper_status_booking_locked">BRONLANDY · TÖLE</string>
