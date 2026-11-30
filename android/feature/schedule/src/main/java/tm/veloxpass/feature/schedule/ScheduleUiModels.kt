@@ -42,6 +42,7 @@ data class ScheduleUiState(
     val isCachedOffline: Boolean = false,
     val errorMessage: String? = null,
     val pickerTarget: PickerTarget? = null,
+    val isInternationalAir: Boolean = false,
 )
 
 enum class PickerTarget {

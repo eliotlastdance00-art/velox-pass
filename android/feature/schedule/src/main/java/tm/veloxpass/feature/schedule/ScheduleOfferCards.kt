@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -27,6 +29,8 @@ import tm.veloxpass.core.designsystem.CyberStatusChip
 import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.designsystem.TacticalPrimaryButton
 import tm.veloxpass.core.designsystem.TacticalSecondaryButton
+import tm.veloxpass.core.model.AirCabinOptionDomain
+import tm.veloxpass.core.model.CurrencyDomain
 import tm.veloxpass.core.model.RailLiveTripAvailabilityDomain
 import tm.veloxpass.core.model.RailWagonAvailabilityDomain
 import tm.veloxpass.core.model.TransportVertical
@@ -54,7 +58,6 @@ fun RailLiveTripCard(
             minPrice = minPrice,
             seatsLeftLabel = seatsLeftLabel,
         )
-
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
             val lowerWord = stringResource(R.string.schedule_lower_short)
             val upperWord = stringResource(R.string.schedule_upper_short)
@@ -62,7 +65,6 @@ fun RailLiveTripCard(
                 RailWagonClassRow(wc = wc, lowerWord = lowerWord, upperWord = upperWord)
             }
         }
-
         if (soldOut) {
             TacticalPrimaryButton(
                 text = stringResource(R.string.schedule_sold_out_snipe, snipeLabel),
@@ -98,20 +100,7 @@ private fun RailLiveTripHeader(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(CyberPalette.ElevatedSurface)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-            ) {
-                Text(
-                    text = "#${trip.trainRunNumber}",
-                    color = CyberPalette.TextPrimary,
-                    fontFamily = FontFamily.Monospace,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
+            ServiceCodeBadge(code = "#${trip.trainRunNumber}", isAir = false)
             Column {
                 Text(
                     text = "${trip.departureTime.takeLast(5)} → ${trip.arrivalTime.takeLast(5)}",
@@ -137,16 +126,28 @@ private fun RailLiveTripHeader(
         if (minPrice != null) {
             CyberStatusChip(label = "${minPrice.toInt()} TMT+", color = CyberPalette.Emerald)
         } else {
-            val badgeLabel = if (soldOut) {
-                stringResource(R.string.schedule_sold_out)
-            } else {
-                "$totalSeats $seatsLeftLabel"
-            }
-            CyberStatusChip(
-                label = badgeLabel,
-                color = if (soldOut) CyberPalette.Coral else CyberPalette.Amber,
-            )
+            val badgeLabel = if (soldOut) stringResource(R.string.schedule_sold_out) else "$totalSeats $seatsLeftLabel"
+            CyberStatusChip(label = badgeLabel, color = if (soldOut) CyberPalette.Coral else CyberPalette.Amber)
         }
+    }
+}
+
+@Composable
+private fun ServiceCodeBadge(code: String, isAir: Boolean) {
+    val accent = if (isAir) CyberPalette.SkyAccent else CyberPalette.Cyan
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = CyberPalette.ElevatedSurface,
+        border = BorderStroke(0.75.dp, accent.copy(alpha = 0.35f)),
+    ) {
+        Text(
+            text = code,
+            color = accent,
+            fontFamily = FontFamily.Monospace,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+        )
     }
 }
 
@@ -164,13 +165,11 @@ private fun RailWagonClassRow(
     Surface(
         shape = RoundedCornerShape(8.dp),
         color = CyberPalette.ElevatedSurface,
-        border = BorderStroke(1.dp, CyberPalette.Hairline),
+        border = BorderStroke(0.75.dp, CyberPalette.Hairline),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 11.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -221,58 +220,20 @@ fun TripOfferCard(
     snipeLabel: String,
     onSnipe: () -> Unit,
 ) {
+    val isAir = offer.mode == TransportVertical.AIR
     CyberCard(borderColor = CyberPalette.Hairline) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                Text(
-                    text = "${offer.serviceNumber} · ${offer.departureTime} → ${offer.arrivalTime}",
-                    color = CyberPalette.TextPrimary,
-                    fontFamily = FontFamily.Monospace,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = "${offer.originLabel} → ${offer.destinationLabel}",
-                    color = CyberPalette.TextSecondary,
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            CyberStatusChip(
-                label = formatMoneyAmount(
-                    offer.minPriceDirham,
-                    offer.currency,
-                    offer.displayAmountMinor,
-                ),
-                color = CyberPalette.Emerald,
-            )
-        }
-
+        TripOfferHeader(offer = offer, isAir = isAir)
         if (offer.airCabins.isNotEmpty()) {
-            val cabinColor = if (offer.mode == TransportVertical.AIR) {
-                CyberPalette.SkyAccent
-            } else {
-                CyberPalette.TextSecondary
-            }
-            Text(
-                text = offer.airCabins.joinToString(" · ") {
-                    val priceLabel = formatMoneyAmount(
-                        it.priceDirham,
-                        offer.currency,
-                        it.displayAmountMinor,
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                offer.airCabins.forEach { cabin ->
+                    AirCabinOptionRow(
+                        option = cabin,
+                        currency = offer.currency,
+                        seatsLeftLabel = seatsLeftLabel,
                     )
-                    "${it.cabin.name}: $priceLabel (${it.seatsLeft})"
-                },
-                color = cabinColor,
-                style = MaterialTheme.typography.bodySmall,
-            )
+                }
+            }
         }
-
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -288,6 +249,115 @@ fun TripOfferCard(
                 text = snipeLabel,
                 onClick = onSnipe,
             )
+        }
+    }
+}
+
+@Composable
+private fun TripOfferHeader(
+    offer: TripOfferDomain,
+    isAir: Boolean,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier.weight(1f).padding(end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            ServiceCodeBadge(code = offer.serviceNumber, isAir = isAir)
+            Column {
+                Text(
+                    text = "${offer.departureTime} → ${offer.arrivalTime}",
+                    color = CyberPalette.TextPrimary,
+                    fontFamily = FontFamily.Monospace,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "${offer.originLabel} → ${offer.destinationLabel}",
+                    color = CyberPalette.TextSecondary,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        CyberStatusChip(
+            label = formatMoneyAmount(
+                offer.minPriceDirham,
+                offer.currency,
+                offer.displayAmountMinor,
+            ),
+            color = CyberPalette.Emerald,
+        )
+    }
+}
+
+@Composable
+private fun AirCabinOptionRow(
+    option: AirCabinOptionDomain,
+    currency: CurrencyDomain,
+    seatsLeftLabel: String,
+) {
+    val accent = if (option.seatsLeft > 0) CyberPalette.SkyAccent else CyberPalette.Coral
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = CyberPalette.ElevatedSurface,
+        border = BorderStroke(0.75.dp, CyberPalette.Hairline),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(
+                    text = option.cabin.name,
+                    color = CyberPalette.TextPrimary,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (option.baggageKg > 0) {
+                    Text(
+                        text = stringResource(R.string.schedule_baggage_kg_fmt, option.baggageKg),
+                        color = CyberPalette.TextSecondary,
+                        fontFamily = FontFamily.Monospace,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
+                if (option.refundable) {
+                    Box(
+                        modifier = Modifier.size(6.dp).clip(CircleShape).background(CyberPalette.Emerald),
+                    )
+                }
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "${option.seatsLeft} $seatsLeftLabel",
+                    color = accent,
+                    fontFamily = FontFamily.Monospace,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+                Text(
+                    text = formatMoneyAmount(option.priceDirham, currency, option.displayAmountMinor),
+                    color = CyberPalette.Emerald,
+                    fontFamily = FontFamily.Monospace,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
         }
     }
 }

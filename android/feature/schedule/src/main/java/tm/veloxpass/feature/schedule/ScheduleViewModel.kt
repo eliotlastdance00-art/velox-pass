@@ -13,6 +13,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import tm.veloxpass.core.data.VeloxRepository
 import tm.veloxpass.core.designsystem.LocationChoice
+import tm.veloxpass.core.designsystem.LocationGroup
 import tm.veloxpass.core.designsystem.errorToken
 import tm.veloxpass.core.model.AirportItem
 import tm.veloxpass.core.model.AppErrorCode
@@ -66,6 +67,14 @@ class ScheduleViewModel @Inject constructor(
         )
     }
 
+    private fun isAirInternational(mode: TransportVertical, originId: String, destId: String): Boolean {
+        if (mode != TransportVertical.AIR) return false
+        val ports = airports()
+        val orig = ports.firstOrNull { it.code.equals(originId, ignoreCase = true) }
+        val dst = ports.firstOrNull { it.code.equals(destId, ignoreCase = true) }
+        return (orig != null && !orig.isDomestic) || (dst != null && !dst.isDomestic)
+    }
+
     fun selectMode(mode: TransportVertical) {
         if (_uiState.value.mode == mode) return
         cancelRadarScan()
@@ -97,6 +106,7 @@ class ScheduleViewModel @Inject constructor(
                 hasSearched = false,
                 isCachedOffline = false,
                 errorMessage = null,
+                isInternationalAir = isAirInternational(mode, seed.originId, seed.destinationId),
             )
         }
         if (saved == null && mode == TransportVertical.AIR) {
@@ -149,18 +159,22 @@ class ScheduleViewModel @Inject constructor(
         val target = _uiState.value.pickerTarget ?: return
         cancelRadarScan()
         _uiState.update {
+            val nextOrig = if (target == PickerTarget.ORIGIN) choice.id else it.originId
+            val nextDest = if (target == PickerTarget.DESTINATION) choice.id else it.destinationId
             when (target) {
                 PickerTarget.ORIGIN -> it.copy(
                     originId = choice.id,
                     originLabel = choice.title,
                     radarDays = emptyList(),
                     pickerTarget = null,
+                    isInternationalAir = isAirInternational(it.mode, nextOrig, nextDest),
                 )
                 PickerTarget.DESTINATION -> it.copy(
                     destinationId = choice.id,
                     destinationLabel = choice.title,
                     radarDays = emptyList(),
                     pickerTarget = null,
+                    isInternationalAir = isAirInternational(it.mode, nextOrig, nextDest),
                 )
             }
         }
@@ -177,6 +191,7 @@ class ScheduleViewModel @Inject constructor(
                 destinationLabel = route.destinationLabel,
                 radarDays = emptyList(),
                 errorMessage = null,
+                isInternationalAir = isAirInternational(route.mode, route.originId, route.destinationId),
             )
         }
     }
@@ -186,7 +201,14 @@ class ScheduleViewModel @Inject constructor(
         return if (_uiState.value.mode == TransportVertical.RAIL) {
             stations.map { LocationChoice(it.id.toString(), it.localizedTitle(lang), it.titleEn) }
         } else {
-            airports().map { LocationChoice(it.code, it.localizedLabel(lang), it.cityEn) }
+            airports().map {
+                LocationChoice(
+                    id = it.code,
+                    title = it.localizedLabel(lang),
+                    subtitle = it.cityEn,
+                    group = if (it.isDomestic) LocationGroup.DOMESTIC else LocationGroup.INTERNATIONAL,
+                )
+            }
         }
     }
 

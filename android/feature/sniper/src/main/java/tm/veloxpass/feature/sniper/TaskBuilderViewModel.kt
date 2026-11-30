@@ -14,6 +14,7 @@ import tm.veloxpass.core.data.ExactTaskAlarmScheduler
 import tm.veloxpass.core.data.VeloxRepository
 import tm.veloxpass.core.data.classifyFfiError
 import tm.veloxpass.core.designsystem.LocationChoice
+import tm.veloxpass.core.designsystem.LocationGroup
 import tm.veloxpass.core.designsystem.errorToken
 import tm.veloxpass.core.model.AirCabinDomain
 import tm.veloxpass.core.model.AirportItem
@@ -215,7 +216,14 @@ class TaskBuilderViewModel @Inject constructor(
         return if (_uiState.value.mode == TransportVertical.RAIL) {
             stations.map { LocationChoice(it.id.toString(), it.localizedTitle(lang), it.titleEn) }
         } else {
-            airports().map { LocationChoice(it.code, it.localizedLabel(lang), it.cityEn) }
+            airports().map {
+                LocationChoice(
+                    id = it.code,
+                    title = it.localizedLabel(lang),
+                    subtitle = it.cityEn,
+                    group = if (it.isDomestic) LocationGroup.DOMESTIC else LocationGroup.INTERNATIONAL,
+                )
+            }
         }
     }
 
