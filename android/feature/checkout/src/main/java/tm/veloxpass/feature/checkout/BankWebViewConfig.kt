@@ -19,16 +19,28 @@ internal object BankWebViewConfig {
     fun isPaymentSuccessUrl(url: String?): Boolean {
         val lower = url?.lowercase().orEmpty()
         if (lower.isBlank()) return false
-        return (lower.contains("railway.gov.tm") &&
-            (lower.contains("/me/tickets") || lower.contains("/booking/success"))) ||
-            (lower.contains("turkmenistanairlines.tm") &&
-                (lower.contains("/tickets") || lower.contains("/order/success") || lower.contains("/payment/success"))) ||
-            (lower.contains("mpi.gov.tm") &&
-                (lower.contains("/finish") || lower.contains("result=success"))) ||
+        return isRailSuccessUrl(lower) ||
+            isAirSuccessUrl(lower) ||
+            isMpiSuccessUrl(lower) ||
             lower.contains("payment_status=success") ||
-            lower.contains("status=paid") ||
-            lower.contains("/finish")
+            lower.contains("status=paid")
     }
+
+    private fun isRailSuccessUrl(lower: String): Boolean =
+        lower.contains("railway.gov.tm") &&
+            (lower.contains("/me/tickets") || lower.contains("/booking/success"))
+
+    private fun isAirSuccessUrl(lower: String): Boolean =
+        lower.contains("turkmenistanairlines.tm") &&
+            (
+                lower.contains("/tickets") ||
+                    lower.contains("/order/success") ||
+                    lower.contains("/payment/success")
+                )
+
+    private fun isMpiSuccessUrl(lower: String): Boolean =
+        lower.contains("/finish") ||
+            (lower.contains("mpi.gov.tm") && lower.contains("result=success"))
 
     @SuppressLint("SetJavaScriptEnabled")
     fun configureResponsiveWebView(webView: WebView) {

@@ -71,7 +71,11 @@ impl CheckoutHostBridge for E2eHostBridge {
         Ok("654321".into())
     }
 
-    async fn attempt_auto_relogin(&self, _task_id: i64, _locale: Locale) -> Result<bool, DomainError> {
+    async fn attempt_auto_relogin(
+        &self,
+        _task_id: i64,
+        _locale: Locale,
+    ) -> Result<bool, DomainError> {
         Ok(false)
     }
 }
@@ -118,7 +122,12 @@ async fn read_req(stream: &mut tokio::net::TcpStream) -> Option<(String, String,
     Some((method, path, body))
 }
 
-async fn write_resp(stream: &mut tokio::net::TcpStream, status: u16, content_type: &str, body: &str) {
+async fn write_resp(
+    stream: &mut tokio::net::TcpStream,
+    status: u16,
+    content_type: &str,
+    body: &str,
+) {
     let phrase = if status == 200 { "OK" } else { "Not Found" };
     let resp = format!(
         "HTTP/1.1 {status} {phrase}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
@@ -153,7 +162,13 @@ async fn air_sniper_end_to_end_booking_and_rbs_3ds_payment_succeeds() {
                 };
                 match (method.as_str(), path.as_str()) {
                     ("POST", "/api/v1/auth/login") => {
-                        write_resp(&mut stream, 200, "application/json", r#"{"token":"api-e2e-1"}"#).await;
+                        write_resp(
+                            &mut stream,
+                            200,
+                            "application/json",
+                            r#"{"token":"api-e2e-1"}"#,
+                        )
+                        .await;
                     }
                     ("POST", "/api/v1/getAccount") => {
                         write_resp(

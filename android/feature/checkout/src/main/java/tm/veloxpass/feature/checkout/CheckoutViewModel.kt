@@ -86,7 +86,10 @@ class CheckoutViewModel @Inject constructor(
                 if (st.completed) break
                 val rem = st.remainingSecs ?: continue
                 if (rem > 0L) {
-                    _uiState.update { it.copy(remainingSecs = (it.remainingSecs ?: 0L).let { r -> (r - 1L).coerceAtLeast(0L) }) }
+                    _uiState.update {
+                        val nextRem = ((it.remainingSecs ?: 0L) - 1L).coerceAtLeast(0L)
+                        it.copy(remainingSecs = nextRem)
+                    }
                 }
             }
         }

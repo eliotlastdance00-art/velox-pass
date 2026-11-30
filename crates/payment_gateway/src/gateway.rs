@@ -44,32 +44,32 @@ impl TurkmenBankGateway {
 
     fn resolve_rest_base(&self, checkout_url: &str) -> (String, bool) {
         let trimmed = checkout_url.trim();
-        if trimmed.is_empty() || trimmed.contains("/paygw/") {
-            return (
-                format!("{}{}", self.proxy_origin, paygw_proxy_base(self.bank)),
-                true,
-            );
-        }
-        if let Ok(parsed) = Url::parse(trimmed) {
-            let scheme = parsed.scheme();
-            if (scheme == "https" || scheme == "http") && parsed.host_str().is_some() {
-                if let Some(host) = parsed.host_str() {
-                    let origin = match parsed.port() {
-                        Some(port) => format!("{scheme}://{host}:{port}"),
-                        None => format!("{scheme}://{host}"),
-                    };
-                    if let Some(idx) = parsed.path().find("/payment/rest") {
-                        let prefix = parsed.path()[..idx].trim_end_matches('/');
-                        return (format!("{origin}{prefix}/payment/rest"), false);
-                    }
-                    return (format!("{origin}/payment/rest"), false);
-                }
+        if !trimmed.is_empty() && !trimmed.contains("/paygw/") {
+            if let Some(direct) = Self::try_direct_rest_base(trimmed) {
+                return (direct, false);
             }
         }
         (
             format!("{}{}", self.proxy_origin, paygw_proxy_base(self.bank)),
             true,
         )
+    }
+
+    fn try_direct_rest_base(checkout_url: &str) -> Option<String> {
+        let parsed = Url::parse(checkout_url).ok()?;
+        let scheme = parsed.scheme();
+        if scheme != "https" && scheme != "http" {
+            return None;
+        }
+        let host = parsed.host_str()?;
+        let origin = parsed
+            .port()
+            .map_or_else(|| format!("{scheme}://{host}"), |p| format!("{scheme}://{host}:{p}"));
+        let prefix = parsed
+            .path()
+            .find("/payment/rest")
+            .map_or("", |idx| parsed.path()[..idx].trim_end_matches('/'));
+        Some(format!("{origin}{prefix}/payment/rest"))
     }
 
     fn extract_order_id(checkout_url: &str) -> Option<String> {
@@ -397,7 +397,10 @@ mod tests {
 
         let (proxy_base, is_proxied) =
             gw.resolve_rest_base("https://railway.gov.tm/paygw/halkbank/payment/pay.html");
-        assert_eq!(proxy_base, "https://railway.gov.tm/paygw/halkbank/payment/rest");
+        assert_eq!(
+            proxy_base,
+            "https://railway.gov.tm/paygw/halkbank/payment/rest"
+        );
         assert!(is_proxied);
 
         assert_eq!(

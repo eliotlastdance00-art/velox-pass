@@ -147,8 +147,14 @@ internal fun TicketQrDialog(
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                 )
+                val label = if (cloak) {
+                    "••••••"
+                } else {
+                    val name = ticket.passengerName.ifBlank { ticket.bookingReference }
+                    "$name · ${ticket.unitAssignment}"
+                }
                 Text(
-                    text = if (cloak) "••••••" else "${ticket.passengerName.ifBlank { ticket.bookingReference }} · ${ticket.unitAssignment}",
+                    text = label,
                     color = CyberPalette.TextPrimary,
                     fontWeight = FontWeight.SemiBold,
                 )
