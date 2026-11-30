@@ -28,7 +28,7 @@ jobs:
     runs-on: ${{ inputs.runner || 'self-hosted' }}
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Free disk space for Android emulator AVD
         if: ${{ inputs.runner == 'ubuntu-latest' }}
