@@ -66,7 +66,7 @@ fun VeloxBrandHeader(
             .fillMaxWidth()
             .background(CyberPalette.Obsidian)
             .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -86,11 +86,11 @@ fun VeloxBrandHeader(
             Box {
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(8.dp))
                         .background(CyberPalette.CardSurface)
-                        .border(1.dp, CyberPalette.Hairline, RoundedCornerShape(10.dp))
+                        .border(0.85.dp, CyberPalette.Hairline, RoundedCornerShape(8.dp))
                         .clickable { langMenuOpen = true }
-                        .padding(start = 9.dp, end = 5.dp, top = 6.dp, bottom = 6.dp),
+                        .padding(start = 8.dp, end = 5.dp, top = 5.dp, bottom = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
@@ -147,13 +147,13 @@ fun VeloxBrandHeader(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
                     .background(CyberPalette.ElevatedSurface)
-                    .border(1.dp, CyberPalette.Hairline, RoundedCornerShape(8.dp))
+                    .border(0.85.dp, CyberPalette.Hairline, RoundedCornerShape(8.dp))
                     .clickable(enabled = !authed, onClick = onAuthBadgeClick)
                     .padding(
-                        start = 9.dp,
-                        end = if (!authed) 6.dp else 10.dp,
-                        top = 6.dp,
-                        bottom = 6.dp,
+                        start = 8.dp,
+                        end = if (!authed) 5.dp else 9.dp,
+                        top = 5.dp,
+                        bottom = 5.dp,
                     ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),

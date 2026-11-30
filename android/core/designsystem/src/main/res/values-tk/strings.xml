@@ -283,13 +283,13 @@
     <string name="hud_ghost_cloak">GIZLIN REŽIM</string>
     <string name="hud_rate_gate">429 ÇÄKLENDİRME</string>
     <string name="hud_armed">TAÝÝAR</string>
-    <string name="hud_standby">AWTOMATIK TERMINAL</string>
+    <string name="hud_standby">TAÝÝAR · HUD</string>
     <string name="hud_tasks">TABŞYRYK</string>
     <string name="hud_clear">ARASSA</string>
-    <string name="hud_panic_stop">ÄHLİSİNİ SAKLA</string>
+    <string name="hud_panic_stop">SAKLAT</string>
     <string name="hud_ghost">GIZLIN</string>
     <string name="hud_unmask">GÖRKEZ</string>
-    <string name="hud_test_siren">SESİ BARLA</string>
+    <string name="hud_test_siren">SIRENA</string>
     <string name="hud_cooldown_fmt">%1$ds GARAŞ</string>
 
     <string name="notif_channel_sniper">VeloxPass Snaýper</string>
