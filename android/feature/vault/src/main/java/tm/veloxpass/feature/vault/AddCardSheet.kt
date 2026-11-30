@@ -44,6 +44,16 @@ import tm.veloxpass.core.designsystem.TacticalIconButton
 import tm.veloxpass.core.designsystem.TacticalPrimaryButton
 import tm.veloxpass.core.model.VaultBankKind
 
+private class CardFormState {
+    var label by mutableStateOf("")
+    var bank by mutableStateOf(VaultBankKind.ALTYN_ASYR)
+    var pan by mutableStateOf("")
+    var month by mutableStateOf("")
+    var year by mutableStateOf("")
+    var holder by mutableStateOf("")
+    var cvc by mutableStateOf("")
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AddCardBottomSheet(
@@ -53,19 +63,12 @@ internal fun AddCardBottomSheet(
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var label by remember { mutableStateOf("") }
-    var bank by remember { mutableStateOf(VaultBankKind.ALTYN_ASYR) }
-    var pan by remember { mutableStateOf("") }
-    var month by remember { mutableStateOf("") }
-    var year by remember { mutableStateOf("") }
-    var holder by remember { mutableStateOf("") }
-    var cvc by remember { mutableStateOf("") }
-
-    val previewPan = remember(pan) {
-        val clean = pan.filter(Char::isDigit).padEnd(16, '•').take(16)
+    val form = remember { CardFormState() }
+    val previewPan = remember(form.pan) {
+        val clean = form.pan.filter(Char::isDigit).padEnd(16, '•').take(16)
         clean.chunked(4).joinToString(" ")
     }
-    val previewExpiry = "${month.ifBlank { "••" }}/${year.ifBlank { "••" }}"
+    val previewExpiry = "${form.month.ifBlank { "••" }}/${form.year.ifBlank { "••" }}"
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -83,37 +86,31 @@ internal fun AddCardBottomSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             SheetHeaderRow(title = stringResource(R.string.vault_add_card), onDismiss = onDismiss)
-            BankSchemeSelector(selected = bank, onSelect = { bank = it })
+            BankSchemeSelector(selected = form.bank, onSelect = { form.bank = it })
             AuthenticBankCardFace(
-                bank = bank,
-                label = label,
+                bank = form.bank,
+                label = form.label,
                 panDisplay = previewPan,
                 expiryDisplay = previewExpiry,
-                holderDisplay = holder.uppercase(),
+                holderDisplay = form.holder.uppercase(),
                 compact = true,
             )
             errorMessage?.let { ErrorBanner(it) }
-            AddCardInputFields(
-                label = label,
-                onLabelChange = { label = it },
-                pan = pan,
-                onPanChange = { pan = it.filter(Char::isDigit).take(19) },
-                month = month,
-                onMonthChange = { month = it.filter(Char::isDigit).take(2) },
-                year = year,
-                onYearChange = { year = it.filter(Char::isDigit).take(4) },
-                cvc = cvc,
-                onCvcChange = { cvc = it.filter(Char::isDigit).take(4) },
-                holder = holder,
-                onHolderChange = { holder = it },
-            )
+            AddCardInputFields(form = form)
             TacticalPrimaryButton(
                 text = stringResource(R.string.vault_save_card),
                 onClick = {
                     onAuthorize {
-                        if (vm.addCard(label, bank, pan, month, year, holder, cvc)) {
-                            onDismiss()
-                        }
+                        val saved = vm.addCard(
+                            form.label,
+                            form.bank,
+                            form.pan,
+                            form.month,
+                            form.year,
+                            form.holder,
+                            form.cvc,
+                        )
+                        if (saved) onDismiss()
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
@@ -199,30 +196,17 @@ private fun BankSchemeSelector(
 }
 
 @Composable
-private fun AddCardInputFields(
-    label: String,
-    onLabelChange: (String) -> Unit,
-    pan: String,
-    onPanChange: (String) -> Unit,
-    month: String,
-    onMonthChange: (String) -> Unit,
-    year: String,
-    onYearChange: (String) -> Unit,
-    cvc: String,
-    onCvcChange: (String) -> Unit,
-    holder: String,
-    onHolderChange: (String) -> Unit,
-) {
+private fun AddCardInputFields(form: CardFormState) {
     OutlinedTextField(
-        value = label,
-        onValueChange = onLabelChange,
+        value = form.label,
+        onValueChange = { form.label = it },
         label = { Text(stringResource(R.string.vault_card_label)) },
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
     )
     OutlinedTextField(
-        value = pan,
-        onValueChange = onPanChange,
+        value = form.pan,
+        onValueChange = { form.pan = it.filter(Char::isDigit).take(19) },
         label = { Text(stringResource(R.string.vault_card_pan)) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         singleLine = true,
@@ -233,24 +217,24 @@ private fun AddCardInputFields(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         OutlinedTextField(
-            value = month,
-            onValueChange = onMonthChange,
+            value = form.month,
+            onValueChange = { form.month = it.filter(Char::isDigit).take(2) },
             label = { Text("MM") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             singleLine = true,
             modifier = Modifier.weight(1f),
         )
         OutlinedTextField(
-            value = year,
-            onValueChange = onYearChange,
+            value = form.year,
+            onValueChange = { form.year = it.filter(Char::isDigit).take(4) },
             label = { Text("YY/YYYY") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             singleLine = true,
             modifier = Modifier.weight(1f),
         )
         OutlinedTextField(
-            value = cvc,
-            onValueChange = onCvcChange,
+            value = form.cvc,
+            onValueChange = { form.cvc = it.filter(Char::isDigit).take(4) },
             label = { Text(stringResource(R.string.checkout_cvc)) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             singleLine = true,
@@ -258,8 +242,8 @@ private fun AddCardInputFields(
         )
     }
     OutlinedTextField(
-        value = holder,
-        onValueChange = onHolderChange,
+        value = form.holder,
+        onValueChange = { form.holder = it },
         label = { Text(stringResource(R.string.vault_card_holder)) },
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),

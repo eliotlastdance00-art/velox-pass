@@ -28,7 +28,7 @@ import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.designsystem.TacticalPrimaryButton
 import tm.veloxpass.core.designsystem.TacticalSecondaryButton
 import tm.veloxpass.core.model.RailLiveTripAvailabilityDomain
-import tm.veloxpass.core.model.RailWagonClassDomain
+import tm.veloxpass.core.model.RailWagonAvailabilityDomain
 import tm.veloxpass.core.model.TransportVertical
 import tm.veloxpass.core.model.TripOfferDomain
 import tm.veloxpass.core.model.formatDirhamAsTmt
@@ -148,7 +148,7 @@ private fun RailLiveTripHeader(
 
 @Composable
 private fun RailWagonClassRow(
-    wc: RailWagonClassDomain,
+    wc: RailWagonAvailabilityDomain,
     lowerWord: String,
     upperWord: String,
 ) {

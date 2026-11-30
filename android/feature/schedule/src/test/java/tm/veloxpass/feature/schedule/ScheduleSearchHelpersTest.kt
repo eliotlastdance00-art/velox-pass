@@ -29,7 +29,15 @@ class ScheduleSearchHelpersTest {
 
         val airports = listOf(
             AirportItem("ASB", "Aşgabat", "Ашхабад", "Ashgabat", "Aşgabat", "Ашхабад", "Ashgabat"),
-            AirportItem("KRW", "Türkmenbaşy", "Туркменбаши", "Turkmenbashy", "Türkmenbaşy", "Туркменбаши", "Turkmenbashy"),
+            AirportItem(
+                code = "KRW",
+                titleTk = "Türkmenbaşy",
+                titleRu = "Туркменбаши",
+                titleEn = "Turkmenbashy",
+                cityTk = "Türkmenbaşy",
+                cityRu = "Туркменбаши",
+                cityEn = "Turkmenbashy",
+            ),
         )
         val airLocalized = defaultAirRoute(airports, AppLanguage.EN)
         assertEquals("Ashgabat (ASB)", airLocalized.originLabel)

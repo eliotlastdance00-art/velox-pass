@@ -83,54 +83,69 @@ internal fun VaultSecurityAlertsCard(
         )
 
         AnimatedVisibility(visible = expanded) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                HorizontalDivider(color = CyberPalette.Hairline)
-                SecurityToggleRow(
-                    label = stringResource(R.string.vault_auto_otp),
-                    checked = state.autoOtpEnabled,
-                    onCheckedChange = { enabled ->
-                        vm.setAutoOtp(enabled)
-                        if (enabled) smsLauncher.launch(Manifest.permission.RECEIVE_SMS)
-                    },
-                )
-                SecurityToggleRow(
-                    label = stringResource(R.string.vault_biometric_lock),
-                    checked = state.biometricEnabled,
-                    onCheckedChange = vm::setBiometric,
-                )
-                HorizontalDivider(color = CyberPalette.Hairline)
-                TacticalSectionLabel(text = stringResource(R.string.vault_alarm_sounds_hdr))
-                AlarmPresetGrid(selectedPreset = state.alarmPreset, onSelect = vm::setAlarmPreset)
-                CustomAlarmRow(state = state, onSelectCustom = { vm.setAlarmPreset(AlarmSoundPreset.CUSTOM) })
-                TacticalSecondaryButton(
-                    text = stringResource(R.string.vault_alarm_pick_custom),
-                    onClick = { audioPickerLauncher.launch(arrayOf("audio/*")) },
-                    icon = Icons.Outlined.AudioFile,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                SecurityToggleRow(
-                    label = stringResource(R.string.vault_alarm_on_lock),
-                    checked = state.alarmSoundEnabled,
-                    onCheckedChange = vm::setAlarmSoundEnabled,
-                )
-                SecurityToggleRow(
-                    label = stringResource(R.string.vault_alarm_vibrate),
-                    checked = state.alarmVibrateEnabled,
-                    onCheckedChange = vm::setAlarmVibrateEnabled,
-                )
-                TacticalPrimaryButton(
-                    text = stringResource(R.string.vault_test_siren),
-                    onClick = vm::testAlarm,
-                    icon = Icons.AutoMirrored.Outlined.VolumeUp,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+            SecurityAlertsExpandedBody(
+                state = state,
+                vm = vm,
+                onRequestSms = { smsLauncher.launch(Manifest.permission.RECEIVE_SMS) },
+                onPickCustomAudio = { audioPickerLauncher.launch(arrayOf("audio/*")) },
+            )
         }
+    }
+}
+
+@Composable
+private fun SecurityAlertsExpandedBody(
+    state: VaultUiState,
+    vm: VaultViewModel,
+    onRequestSms: () -> Unit,
+    onPickCustomAudio: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        HorizontalDivider(color = CyberPalette.Hairline)
+        SecurityToggleRow(
+            label = stringResource(R.string.vault_auto_otp),
+            checked = state.autoOtpEnabled,
+            onCheckedChange = { enabled ->
+                vm.setAutoOtp(enabled)
+                if (enabled) onRequestSms()
+            },
+        )
+        SecurityToggleRow(
+            label = stringResource(R.string.vault_biometric_lock),
+            checked = state.biometricEnabled,
+            onCheckedChange = vm::setBiometric,
+        )
+        HorizontalDivider(color = CyberPalette.Hairline)
+        TacticalSectionLabel(text = stringResource(R.string.vault_alarm_sounds_hdr))
+        AlarmPresetGrid(selectedPreset = state.alarmPreset, onSelect = vm::setAlarmPreset)
+        CustomAlarmRow(state = state, onSelectCustom = { vm.setAlarmPreset(AlarmSoundPreset.CUSTOM) })
+        TacticalSecondaryButton(
+            text = stringResource(R.string.vault_alarm_pick_custom),
+            onClick = onPickCustomAudio,
+            icon = Icons.Outlined.AudioFile,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        SecurityToggleRow(
+            label = stringResource(R.string.vault_alarm_on_lock),
+            checked = state.alarmSoundEnabled,
+            onCheckedChange = vm::setAlarmSoundEnabled,
+        )
+        SecurityToggleRow(
+            label = stringResource(R.string.vault_alarm_vibrate),
+            checked = state.alarmVibrateEnabled,
+            onCheckedChange = vm::setAlarmVibrateEnabled,
+        )
+        TacticalPrimaryButton(
+            text = stringResource(R.string.vault_test_siren),
+            onClick = vm::testAlarm,
+            icon = Icons.AutoMirrored.Outlined.VolumeUp,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 

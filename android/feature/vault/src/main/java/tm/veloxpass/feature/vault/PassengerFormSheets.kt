@@ -39,24 +39,15 @@ import tm.veloxpass.core.designsystem.TacticalIconButton
 import tm.veloxpass.core.designsystem.TacticalPrimaryButton
 import tm.veloxpass.core.model.PassengerDraft
 
-private class PassengerFormState(
-    initialName: String = "",
-    initialSurname: String = "",
-    initialDob: String = "",
-    initialGender: String = "male",
-    initialDocType: String = "passport",
-    initialPrefix: String = "I-AS",
-    initialNumber: String = "",
-    initialExpiry: String = "",
-) {
-    var name by mutableStateOf(initialName)
-    var surname by mutableStateOf(initialSurname)
-    var dob by mutableStateOf(initialDob)
-    var gender by mutableStateOf(initialGender)
-    var docType by mutableStateOf(initialDocType)
-    var prefix by mutableStateOf(initialPrefix)
-    var number by mutableStateOf(initialNumber)
-    var expiry by mutableStateOf(initialExpiry)
+private class PassengerFormState(draft: PassengerDraft? = null) {
+    var name by mutableStateOf(draft?.name.orEmpty())
+    var surname by mutableStateOf(draft?.surname.orEmpty())
+    var dob by mutableStateOf(draft?.dobIso.orEmpty())
+    var gender by mutableStateOf(draft?.gender ?: "male")
+    var docType by mutableStateOf(draft?.identityType ?: "passport")
+    var prefix by mutableStateOf(draft?.identityPrefix?.ifBlank { "I-AS" } ?: "I-AS")
+    var number by mutableStateOf(draft?.identityNumber.orEmpty())
+    var expiry by mutableStateOf(draft?.passportExpiryIso.orEmpty())
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -131,18 +122,7 @@ internal fun EditPassengerDialog(
     vm: VaultViewModel,
     onDismiss: () -> Unit,
 ) {
-    val form = remember(passenger.id) {
-        PassengerFormState(
-            initialName = passenger.name,
-            initialSurname = passenger.surname,
-            initialDob = passenger.dobIso,
-            initialGender = passenger.gender,
-            initialDocType = passenger.identityType,
-            initialPrefix = passenger.identityPrefix.ifBlank { "I-AS" },
-            initialNumber = passenger.identityNumber,
-            initialExpiry = passenger.passportExpiryIso,
-        )
-    }
+    val form = remember(passenger.id) { PassengerFormState(passenger) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -189,7 +169,6 @@ internal fun EditPassengerDialog(
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PassengerFormFields(
     form: PassengerFormState,
@@ -211,38 +190,7 @@ private fun PassengerFormFields(
             modifier = Modifier.weight(1f),
         )
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(
-            selected = form.gender == "male",
-            onClick = { form.gender = "male" },
-            label = { Text(stringResource(R.string.sniper_gender_male)) },
-        )
-        FilterChip(
-            selected = form.gender == "female",
-            onClick = { form.gender = "female" },
-            label = { Text(stringResource(R.string.sniper_gender_female)) },
-        )
-    }
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        FilterChip(
-            selected = form.docType == "passport",
-            onClick = { form.docType = "passport" },
-            label = { Text(stringResource(R.string.sniper_doc_passport)) },
-        )
-        FilterChip(
-            selected = form.docType == "birth_certificate",
-            onClick = { form.docType = "birth_certificate" },
-            label = { Text(stringResource(R.string.sniper_doc_birth)) },
-        )
-        FilterChip(
-            selected = form.docType == "military_card",
-            onClick = { form.docType = "military_card" },
-            label = { Text(stringResource(R.string.sniper_doc_military)) },
-        )
-    }
+    PassengerChipSelectors(form = form)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
             value = form.dob,
@@ -285,4 +233,41 @@ private fun PassengerFormFields(
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
     )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PassengerChipSelectors(form: PassengerFormState) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(
+            selected = form.gender == "male",
+            onClick = { form.gender = "male" },
+            label = { Text(stringResource(R.string.sniper_gender_male)) },
+        )
+        FilterChip(
+            selected = form.gender == "female",
+            onClick = { form.gender = "female" },
+            label = { Text(stringResource(R.string.sniper_gender_female)) },
+        )
+    }
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        FilterChip(
+            selected = form.docType == "passport",
+            onClick = { form.docType = "passport" },
+            label = { Text(stringResource(R.string.sniper_doc_passport)) },
+        )
+        FilterChip(
+            selected = form.docType == "birth_certificate",
+            onClick = { form.docType = "birth_certificate" },
+            label = { Text(stringResource(R.string.sniper_doc_birth)) },
+        )
+        FilterChip(
+            selected = form.docType == "military_card",
+            onClick = { form.docType = "military_card" },
+            label = { Text(stringResource(R.string.sniper_doc_military)) },
+        )
+    }
 }
