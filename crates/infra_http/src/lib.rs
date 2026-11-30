@@ -4,7 +4,6 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
-use rand::Rng;
 use reqwest::header::{HeaderMap, DATE, RETRY_AFTER};
 use reqwest::Client;
 use reqwest_cookie_store::{CookieStore, CookieStoreMutex};
@@ -114,7 +113,7 @@ impl RateGovernor {
             let spacing_ms = match priority {
                 RequestPriority::High => HIGH_MIN_GAP_MS,
                 RequestPriority::Normal => {
-                    let jitter: u64 = rand::thread_rng().gen_range(100..=350);
+                    let jitter: u64 = rand::random_range(100..=350);
                     NORMAL_MIN_GAP_MS + jitter
                 }
             };
@@ -173,7 +172,7 @@ impl RateGovernor {
             3 => 180,
             _ => 300,
         };
-        let jitter_s: u64 = rand::thread_rng().gen_range(2..=8);
+        let jitter_s: u64 = rand::random_range(2..=8);
         let wait_s = retry_after_header_sec
             .unwrap_or(base_s)
             .clamp(30, 360)
@@ -250,7 +249,7 @@ impl HttpSessionPool {
     fn with_cookie_store(cookie_store: Arc<CookieStoreMutex>) -> Result<Self, DomainError> {
         let http = Client::builder()
             .cookie_provider(Arc::clone(&cookie_store))
-            .use_rustls_tls()
+            .tls_backend_rustls()
             .min_tls_version(reqwest::tls::Version::TLS_1_2)
             .user_agent("Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36")
             .timeout(Duration::from_secs(20))

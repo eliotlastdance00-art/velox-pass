@@ -1,7 +1,7 @@
 use std::sync::{Arc, RwLock};
 use std::time::Instant;
 
-use rand::Rng;
+use rand::RngExt;
 use reqwest::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, USER_AGENT};
 use reqwest::Method;
 use serde::de::DeserializeOwned;
@@ -287,10 +287,10 @@ impl RailwayMobileClient {
 }
 
 fn random_hex_id(bytes_len: usize) -> String {
-    let mut rng = rand::thread_rng();
+    let mut rng = rand::rng();
     let mut out = String::with_capacity(bytes_len * 2);
     for _ in 0..bytes_len {
-        let b: u8 = rng.gen();
+        let b: u8 = rng.random();
         out.push_str(&format!("{b:02x}"));
     }
     out
