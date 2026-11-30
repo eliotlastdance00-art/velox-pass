@@ -79,21 +79,4 @@ jobs:
           disk-size: 2048M
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: true
-          script: |
-            set -euo pipefail
-            adb wait-for-device
-            adb install -r android/app/build/outputs/apk/debug/app-debug.apk
-            adb shell pm grant tm.veloxpass.app android.permission.POST_NOTIFICATIONS || true
-            adb logcat -c
-            adb shell am start -W -n tm.veloxpass.app/.MainActivity || true
-            sleep 4
-            APP_PID="$(adb shell pidof tm.veloxpass.app || true)"
-            echo "VeloxPass PID: ${APP_PID}"
-            adb shell ps -A | grep veloxpass || true
-            if [ -z "${APP_PID}" ] || adb logcat -d -s AndroidRuntime:E | grep -q "FATAL EXCEPTION"; then
-              echo "=== Logcat errors / crash diagnostics ==="
-              adb logcat -d -v time AndroidRuntime:E VeloxCrash:E System.err:W ActivityManager:W *:S | tail -n 150 || true
-              adb logcat -d -v time | tail -n 120 || true
-              exit 1
-            fi
-            (cd android && gradle :core:security:connectedDebugAndroidTest :app:connectedDebugAndroidTest -PveloxIncludeX86_64=true)
+          script: ./scripts/run_emulator_smoke.sh
