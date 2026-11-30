@@ -322,6 +322,7 @@ pub async fn create_hybrid_booking_hold(
 
         let resolved = submit_hybrid_hold(
             ctx,
+            checkout_action_page_path(checkout_path),
             passengers,
             contact,
             &out_alloc.journey_selections,
@@ -361,9 +362,30 @@ pub async fn create_hybrid_booking_hold(
     Err(DomainError::InventoryTaken)
 }
 
+fn checkout_action_page_path(checkout_path: &str) -> &str {
+    let trimmed = checkout_path.trim();
+    if trimmed.is_empty() {
+        return "/booking/checkout";
+    }
+    if let Some(rest) = trimmed
+        .strip_prefix("/ru")
+        .or_else(|| trimmed.strip_prefix("/en"))
+    {
+        if rest.starts_with("/booking/checkout") {
+            return rest;
+        }
+    }
+    if trimmed.starts_with('/') {
+        trimmed
+    } else {
+        "/booking/checkout"
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn submit_hybrid_hold(
     ctx: &HybridTransport<'_>,
+    checkout_page_path: &str,
     passengers: &[PassengerInput],
     contact: &ContactInfo,
     outbound_journeys: &[JourneySelection],
@@ -416,7 +438,7 @@ async fn submit_hybrid_hold(
     ctx.web_client
         .call_server_action::<_, RawCreateBookingData>(
             locale,
-            "/booking/checkout",
+            checkout_page_path,
             "createBooking",
             &[req],
         )
@@ -471,5 +493,22 @@ mod tests {
         assert!(cache
             .take_fresh_at("fresh", t0 + Duration::from_secs(7))
             .is_some());
+    }
+
+    #[test]
+    fn checkout_action_page_path_preserves_query_and_strips_locale() {
+        assert_eq!(
+            checkout_action_page_path("/booking/checkout?trip=77001&wagon=3"),
+            "/booking/checkout?trip=77001&wagon=3"
+        );
+        assert_eq!(
+            checkout_action_page_path("/en/booking/checkout?trip=77001&wagon=3"),
+            "/booking/checkout?trip=77001&wagon=3"
+        );
+        assert_eq!(
+            checkout_action_page_path("/ru/booking/checkout?trip=77001"),
+            "/booking/checkout?trip=77001"
+        );
+        assert_eq!(checkout_action_page_path("  "), "/booking/checkout");
     }
 }
