@@ -284,7 +284,8 @@ impl TransportProvider for AviationProvider {
                     combined.min_price_dirham = out_offer
                         .min_price_dirham
                         .saturating_add(ret_offer.min_price_dirham);
-                    combined.available_count = out_offer.available_count.min(ret_offer.available_count);
+                    combined.available_count =
+                        out_offer.available_count.min(ret_offer.available_count);
                     cache.insert(
                         combined.offer_id.clone(),
                         CachedAirOffer {
