@@ -13,7 +13,7 @@ use velox_domain::ports::{
     CheckoutHostBridge, Clock, TaskEventSink, TaskRepository, TransportProvider,
 };
 
-use crate::auth_coordinator::AuthCoordinator;
+use crate::auth_coordinator::{AuthCoordinator, SessionEnsureResult};
 use crate::payment_coordinator::finalize_hold_payment;
 use crate::registry::ProviderRegistry;
 use crate::sniper_logs::{
@@ -329,25 +329,23 @@ impl SniperRunner {
         host: &Arc<dyn CheckoutHostBridge>,
         sink: &Arc<dyn TaskEventSink>,
     ) -> Result<(), DomainError> {
-        let alive = provider
-            .check_session_alive(cfg.locale)
-            .await
-            .unwrap_or(false);
-        if alive {
-            self.emit_log(task_id, LogLevel::Info, log_prewarmed(cfg.locale), sink)
-                .await;
-            return Ok(());
-        }
-        if self
+        match self
             .auth
-            .ensure_authenticated(task_id, cfg.locale, provider, host)
+            .ensure_authenticated_detailed(task_id, cfg.locale, provider, host)
             .await?
         {
-            self.emit_log(task_id, LogLevel::Info, log_reauthed(cfg.locale), sink)
-                .await;
-            return Ok(());
+            SessionEnsureResult::AlreadyAlive => {
+                self.emit_log(task_id, LogLevel::Info, log_prewarmed(cfg.locale), sink)
+                    .await;
+                Ok(())
+            }
+            SessionEnsureResult::Refreshed => {
+                self.emit_log(task_id, LogLevel::Info, log_reauthed(cfg.locale), sink)
+                    .await;
+                Ok(())
+            }
+            SessionEnsureResult::Failed => Err(DomainError::SessionExpired),
         }
-        Err(DomainError::SessionExpired)
     }
 
     pub(crate) async fn emit_log(

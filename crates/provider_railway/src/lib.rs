@@ -1,5 +1,6 @@
 pub mod action_resolver;
 mod booking_helpers;
+pub mod checkout_cache;
 pub mod client;
 pub mod error_mapper;
 pub mod hybrid_checkout;

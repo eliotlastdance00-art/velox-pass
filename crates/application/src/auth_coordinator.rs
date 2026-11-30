@@ -5,6 +5,13 @@ use velox_domain::error::DomainError;
 use velox_domain::model::transport::{Locale, TransportMode};
 use velox_domain::ports::{CheckoutHostBridge, TransportProvider};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionEnsureResult {
+    AlreadyAlive,
+    Refreshed,
+    Failed,
+}
+
 /// Per-transport single-flight session refresh coordinator.
 ///
 /// Ensures multiple concurrent sniper tasks on the same transport hitting
@@ -43,7 +50,7 @@ impl AuthCoordinator {
         provider: &Arc<dyn TransportProvider>,
         host: &Arc<dyn CheckoutHostBridge>,
         booking_scope: bool,
-    ) -> Result<bool, DomainError> {
+    ) -> Result<SessionEnsureResult, DomainError> {
         let _guard = self.lock_for(provider.mode()).lock().await;
         let alive = if booking_scope {
             provider.check_booking_session_alive(locale).await
@@ -53,9 +60,24 @@ impl AuthCoordinator {
         .unwrap_or(false);
 
         if alive {
-            return Ok(true);
+            return Ok(SessionEnsureResult::AlreadyAlive);
         }
-        host.attempt_auto_relogin(task_id, locale).await
+        if host.attempt_auto_relogin(task_id, locale).await? {
+            Ok(SessionEnsureResult::Refreshed)
+        } else {
+            Ok(SessionEnsureResult::Failed)
+        }
+    }
+
+    pub async fn ensure_authenticated_detailed(
+        &self,
+        task_id: i64,
+        locale: Locale,
+        provider: &Arc<dyn TransportProvider>,
+        host: &Arc<dyn CheckoutHostBridge>,
+    ) -> Result<SessionEnsureResult, DomainError> {
+        self.ensure_inner(task_id, locale, provider, host, false)
+            .await
     }
 
     pub async fn ensure_authenticated(
@@ -65,8 +87,11 @@ impl AuthCoordinator {
         provider: &Arc<dyn TransportProvider>,
         host: &Arc<dyn CheckoutHostBridge>,
     ) -> Result<bool, DomainError> {
-        self.ensure_inner(task_id, locale, provider, host, false)
-            .await
+        Ok(!matches!(
+            self.ensure_inner(task_id, locale, provider, host, false)
+                .await?,
+            SessionEnsureResult::Failed
+        ))
     }
 
     /// Ensure a customer-authenticated booking session is active (e.g. Aviation
@@ -78,8 +103,11 @@ impl AuthCoordinator {
         provider: &Arc<dyn TransportProvider>,
         host: &Arc<dyn CheckoutHostBridge>,
     ) -> Result<bool, DomainError> {
-        self.ensure_inner(task_id, locale, provider, host, true)
-            .await
+        Ok(!matches!(
+            self.ensure_inner(task_id, locale, provider, host, true)
+                .await?,
+            SessionEnsureResult::Failed
+        ))
     }
 }
 
@@ -292,5 +320,38 @@ mod tests {
         assert!(t1.await.unwrap().unwrap());
         assert!(t2.await.unwrap().unwrap());
         assert_eq!(rail_host.calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn ensure_authenticated_detailed_reports_alive_vs_refreshed() {
+        let coord = AuthCoordinator::new();
+        let provider = Arc::new(MockProvider {
+            mode: TransportMode::Rail,
+            alive: AtomicBool::new(true),
+        });
+        let host = Arc::new(BlockingHost {
+            started: Notify::new(),
+            release: Notify::new(),
+            calls: AtomicUsize::new(0),
+            provider: Arc::clone(&provider),
+        });
+        let p_dyn: Arc<dyn TransportProvider> = provider.clone();
+        let h_dyn: Arc<dyn CheckoutHostBridge> = host.clone();
+
+        let alive_res = coord
+            .ensure_authenticated_detailed(1, Locale::Tk, &p_dyn, &h_dyn)
+            .await
+            .unwrap();
+        assert_eq!(alive_res, SessionEnsureResult::AlreadyAlive);
+        assert_eq!(host.calls.load(Ordering::SeqCst), 0);
+
+        provider.alive.store(false, Ordering::SeqCst);
+        host.release.notify_one();
+        let refreshed_res = coord
+            .ensure_authenticated_detailed(1, Locale::Tk, &p_dyn, &h_dyn)
+            .await
+            .unwrap();
+        assert_eq!(refreshed_res, SessionEnsureResult::Refreshed);
+        assert_eq!(host.calls.load(Ordering::SeqCst), 1);
     }
 }
