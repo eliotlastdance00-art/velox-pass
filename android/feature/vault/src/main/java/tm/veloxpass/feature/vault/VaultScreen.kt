@@ -192,7 +192,8 @@ fun VaultScreen(
                         }
                     }
                 }
-                item { VaultReadinessAndAlarmCards(state, viewModel) }
+                item { VaultReadinessCard(status = state.readiness, onRefresh = viewModel::refreshReadiness) }
+                item { VaultSecurityAlertsCard(state = state, vm = viewModel) }
             }
             VaultSection.CARDS -> {
                 items(state.cards, key = { it.id }) { card ->

@@ -1,0 +1,133 @@
+package tm.veloxpass.feature.schedule
+
+import tm.veloxpass.core.data.VeloxRepository
+import tm.veloxpass.core.data.classifyFfiError
+import tm.veloxpass.core.model.AirportItem
+import tm.veloxpass.core.model.AppLanguage
+import tm.veloxpass.core.model.StationItem
+import tm.veloxpass.core.model.TransportVertical
+import tm.veloxpass.core.security.SettingsStore
+
+internal data class RouteSeed(
+    val originId: String,
+    val originLabel: String,
+    val destinationId: String,
+    val destinationLabel: String,
+)
+
+internal fun defaultRailRoute(
+    stations: List<StationItem>,
+    lang: AppLanguage,
+): RouteSeed {
+    val ash = stations.firstOrNull { it.id == 17L }
+        ?: stations.firstOrNull { it.titleEn.contains("Ashgabat", ignoreCase = true) }
+    val tmb = stations.firstOrNull { it.id == 4L }
+        ?: stations.firstOrNull { it.titleEn.contains("Turkmenbashy", ignoreCase = true) }
+    return RouteSeed(
+        originId = ash?.id?.toString() ?: "17",
+        originLabel = ash?.localizedTitle(lang) ?: "Aşgabat",
+        destinationId = tmb?.id?.toString() ?: "4",
+        destinationLabel = tmb?.localizedTitle(lang) ?: "Türkmenbaşy",
+    )
+}
+
+internal fun defaultAirRoute(
+    airports: List<AirportItem>,
+    lang: AppLanguage,
+): RouteSeed {
+    val asb = airports.firstOrNull { it.code == "ASB" } ?: airports.firstOrNull()
+    val krw = airports.firstOrNull { it.code == "KRW" } ?: airports.lastOrNull()
+    return RouteSeed(
+        originId = asb?.code ?: "ASB",
+        originLabel = asb?.localizedLabel(lang) ?: "Aşgabat (ASB)",
+        destinationId = krw?.code ?: "KRW",
+        destinationLabel = krw?.localizedLabel(lang) ?: "Türkmenbaşy (KRW)",
+    )
+}
+
+internal suspend fun executeScheduleSearch(
+    state: ScheduleUiState,
+    repo: VeloxRepository,
+    settings: SettingsStore,
+    onUpdate: ((ScheduleUiState) -> ScheduleUiState) -> Unit,
+) {
+    if (state.tab == ScheduleTabKind.AVAILABILITY && state.mode == TransportVertical.RAIL) {
+        val srcId = state.originId.toLongOrNull() ?: 17L
+        val dstId = state.destinationId.toLongOrNull() ?: 4L
+        repo.checkRailLiveAvailability(srcId, dstId, state.travelDateIso)
+            .onSuccess { list ->
+                onUpdate { it.copy(loading = false, railLiveTrips = list, offers = emptyList()) }
+            }
+            .onFailure { err ->
+                onUpdate { it.copy(loading = false, errorMessage = classifyFfiError(err).message) }
+            }
+        return
+    }
+
+    if (state.tab == ScheduleTabKind.AVAILABILITY) {
+        repo.searchAvailability(
+            mode = state.mode,
+            origin = state.originId,
+            destination = state.destinationId,
+            travelDate = state.travelDateIso,
+            returnDate = state.returnDateIso.takeIf { state.mode == TransportVertical.AIR && it.isNotBlank() },
+        ).onSuccess { list ->
+            onUpdate { it.copy(loading = false, offers = list, railLiveTrips = emptyList()) }
+        }.onFailure { err ->
+            onUpdate { it.copy(loading = false, errorMessage = classifyFfiError(err).message) }
+        }
+        return
+    }
+
+    val routeKey = "${state.mode.name}:${state.originId}:${state.destinationId}"
+    if (state.mode == TransportVertical.AIR) {
+        val timetable = repo.getAirTimetable(state.originId, state.destinationId, state.travelDateIso)
+            .ifEmpty { repo.getAirTimetable(state.originId, state.destinationId, null) }
+        repo.searchSchedules(
+            mode = state.mode,
+            origin = state.originId,
+            destination = state.destinationId,
+            departureDate = state.travelDateIso,
+        ).onSuccess { liveList ->
+            val dayNote = liveList.firstOrNull { it.departureTime == state.travelDateIso }?.summaryNote
+            val merged = if (timetable.isNotEmpty()) {
+                timetable.map { row -> if (dayNote != null) row.copy(summaryNote = dayNote) else row }
+            } else {
+                liveList
+            }
+            settings.saveCachedSchedules(routeKey, merged)
+            onUpdate { it.copy(loading = false, schedules = merged, isCachedOffline = false) }
+        }.onFailure { err ->
+            val fallback = timetable.ifEmpty { settings.getCachedSchedules(routeKey) }
+            onUpdate {
+                it.copy(
+                    loading = false,
+                    schedules = fallback,
+                    isCachedOffline = timetable.isEmpty() && fallback.isNotEmpty(),
+                    errorMessage = if (timetable.isEmpty()) classifyFfiError(err).message else null,
+                )
+            }
+        }
+        return
+    }
+
+    repo.searchSchedules(
+        mode = state.mode,
+        origin = state.originId,
+        destination = state.destinationId,
+        departureDate = state.travelDateIso,
+    ).onSuccess { list ->
+        settings.saveCachedSchedules(routeKey, list)
+        onUpdate { it.copy(loading = false, schedules = list, isCachedOffline = false) }
+    }.onFailure { err ->
+        val cached = settings.getCachedSchedules(routeKey)
+        onUpdate {
+            it.copy(
+                loading = false,
+                schedules = cached,
+                isCachedOffline = cached.isNotEmpty(),
+                errorMessage = classifyFfiError(err).message,
+            )
+        }
+    }
+}

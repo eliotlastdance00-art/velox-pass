@@ -29,7 +29,7 @@ cd android && ./gradlew assembleRelease -PveloxStrictRelease=true -PveloxEnforce
 ```
 
 What this enforces automatically:
-- **Gradle (`android/app/build.gradle.kts`)**: Fails the build (`GradleException`) if release signing credentials or the `.jks` file are missing, and sets `BuildConfig.LICENSE_GATE_ENABLED = true` (`AppFeatures.LICENSE_GATE_ENABLED`).
+- **Gradle (`android/app/build.gradle.kts`)**: Fails the build (`GradleException`) if release signing credentials or the `.jks` file are missing, and sets `BuildConfig.LICENSE_GATE_ENABLED = true`, which `VeloxAppModule.provideAppFeatureConfig()` injects via Hilt DI as `AppFeatureConfig(licenseGateEnabled = ...)`.
 - **Rust (`crates/app_ffi/src/license_ops.rs`)**: Compiles `LICENSE_ENFORCEMENT_ENABLED = true` so `LicenseGuard::ensure_licensed()` rejects unregistered/expired devices.
 
 ## 3. Security & Runtime Verification

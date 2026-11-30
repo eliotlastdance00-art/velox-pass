@@ -1,0 +1,100 @@
+package tm.veloxpass.core.data
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import tm.veloxpass.core.model.TransportVertical
+import tm.veloxpass.core.security.SecureVault
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class SessionAuthDelegate @Inject constructor(
+    private val runtime: EngineRuntimeHolder,
+    private val vault: SecureVault,
+) {
+    private val _railAlive = MutableStateFlow(false)
+    val railAlive: StateFlow<Boolean> = _railAlive.asStateFlow()
+
+    private val _airAlive = MutableStateFlow(false)
+    val airAlive: StateFlow<Boolean> = _airAlive.asStateFlow()
+
+    private val _serverLatencyMs = MutableStateFlow<Long?>(null)
+    val serverLatencyMs: StateFlow<Long?> = _serverLatencyMs.asStateFlow()
+
+    fun hasRailAuthCookies(): Boolean = runtime.engineOrNull()?.hasRailAuthCookies() == true
+
+    fun hasRailMobileSession(): Boolean = runtime.engineOrNull()?.hasRailMobileSession() == true
+
+    suspend fun checkSession(mode: TransportVertical): Boolean {
+        val startedNs = System.nanoTime()
+        val locale = runtime.language.value.toFfi()
+        val result = runFfiCatching {
+            val eng = runtime.requireEngine()
+            if (mode == TransportVertical.AIR) {
+                eng.checkBookingSessionAlive(mode.toFfi(), locale)
+            } else {
+                eng.checkSessionAlive(mode.toFfi(), locale)
+            }
+        }
+        val elapsedMs = ((System.nanoTime() - startedNs) / 1_000_000L).coerceIn(1L, 9999L)
+        val alive = result.getOrDefault(false)
+        if (result.isSuccess) {
+            _serverLatencyMs.value = elapsedMs
+        }
+        if (mode == TransportVertical.RAIL) _railAlive.value = alive else _airAlive.value = alive
+        runtime.engineOrNull()?.let(runtime::syncSessionSecretsToVault)
+        return alive
+    }
+
+    suspend fun refreshAllSessions() {
+        checkSession(TransportVertical.RAIL)
+        checkSession(TransportVertical.AIR)
+    }
+
+    suspend fun requestOtp(mode: TransportVertical, phoneDigits: String): Result<Unit> = runFfiCatching {
+        runtime.requireEngine().requestOtp(mode.toFfi(), phoneDigits, runtime.language.value.toFfi())
+    }
+
+    suspend fun verifyLogin(
+        mode: TransportVertical,
+        phoneDigits: String,
+        secretOrOtp: String,
+    ): Result<Unit> = runFfiCatching {
+        val eng = runtime.requireEngine()
+        eng.verifyLogin(mode.toFfi(), phoneDigits, secretOrOtp, runtime.language.value.toFfi())
+        runtime.syncSessionSecretsToVault(eng)
+        if (mode == TransportVertical.RAIL) {
+            vault.setRailPhone(phoneDigits)
+            _railAlive.value = true
+        } else {
+            vault.setAirPhone(phoneDigits)
+            vault.setAirPassword(secretOrOtp)
+            _airAlive.value = true
+        }
+    }
+
+    suspend fun logout(mode: TransportVertical): Result<Unit> = runFfiCatching {
+        val eng = runtime.requireEngine()
+        eng.logout(mode.toFfi(), runtime.language.value.toFfi())
+        runtime.syncSessionSecretsToVault(eng)
+        if (mode == TransportVertical.RAIL) _railAlive.value = false else _airAlive.value = false
+    }
+
+    suspend fun requestRailMobileOtp(phoneDigits: String): Result<Unit> = runFfiCatching {
+        runtime.requireEngine().requestRailMobileOtp(phoneDigits, runtime.language.value.toFfi())
+    }
+
+    suspend fun verifyRailMobileOtp(phoneDigits: String, otp: String): Result<Unit> = runFfiCatching {
+        val eng = runtime.requireEngine()
+        eng.verifyRailMobileOtp(phoneDigits, otp, runtime.language.value.toFfi())
+        runtime.syncSessionSecretsToVault(eng)
+        vault.setRailPhone(phoneDigits)
+    }
+
+    suspend fun logoutRailMobile(): Result<Unit> = runFfiCatching {
+        val eng = runtime.requireEngine()
+        eng.logoutRailMobile(runtime.language.value.toFfi())
+        runtime.syncSessionSecretsToVault(eng)
+    }
+}
