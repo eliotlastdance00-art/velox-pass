@@ -1,0 +1,43 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: en-US
+early_access: false
+
+reviews:
+  profile: assertive
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: false
+  auto_review:
+    enabled: true
+    drafts: false
+  path_instructions:
+    - path: "crates/domain/**"
+      instructions: |
+        Strict Clean Architecture Domain Layer:
+        - Must have ZERO I/O, HTTP (`reqwest`), SQL (`rusqlite`), or provider (`velox_provider_*`) dependencies.
+        - Must never use `unwrap()`, `expect()`, `panic!()`, `todo!()`, or `unsafe`.
+    - path: "crates/application/**"
+      instructions: |
+        Application Use-Case Layer:
+        - Must depend only on `velox_domain` ports/models and `velox_security`/`velox_payment_gateway` abstractions, never concrete `provider_railway`/`provider_aviation` or `reqwest`/`rusqlite`.
+        - Keep orchestrator files concise (<400 lines) and preserve `Air` guest-search vs customer-booking separation.
+    - path: "crates/provider_*/**"
+      instructions: |
+        Infrastructure Provider Adapters:
+        - Never import across sibling providers (`provider_railway` <-> `provider_aviation`).
+        - All external API errors must map cleanly into `DomainError` without panicking.
+    - path: "android/core/model/**"
+      instructions: |
+        Pure Android Domain Model Layer:
+        - Must NOT depend on Compose UI, `core.data`, `core.security`, or `uniffi`.
+    - path: "android/feature/**"
+      instructions: |
+        Android Presentation Layer (MVVM + Compose):
+        - Never import `uniffi.*` directly; all FFI calls belong in `android/core/data`.
+        - Keep `@Composable` screens free of business logic and files modular (<400 lines).
+        - Any user-facing strings or `@err:` error tokens must be localized in `values`, `values-ru`, and `values-tk`.
+
+chat:
+  auto_reply: true
