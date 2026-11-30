@@ -236,7 +236,7 @@ private fun CardHeaderActions(
                 modifier = Modifier.size(22.dp).clip(CircleShape).background(accent),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Outlined.Check, null, tint = CyberPalette.Background, modifier = Modifier.size(14.dp))
+                Icon(Icons.Outlined.Check, null, tint = CyberPalette.Obsidian, modifier = Modifier.size(14.dp))
             }
         }
         if (onToggleReveal != null) {
