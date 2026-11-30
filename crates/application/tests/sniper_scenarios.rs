@@ -1303,8 +1303,8 @@ async fn air_notify_only_stays_in_guest_scope_without_customer_relogin() {
         .unwrap();
 
     assert_eq!(air.booking_checks.load(Ordering::SeqCst), 0);
-    assert_eq!(host.relogins.load(Ordering::SeqCst), 0);
-    assert!(matches!(outcome, TaskOutcome::OfferFound { .. }));
+    assert_eq!(host.relogin_calls.load(Ordering::SeqCst), 0);
+    assert!(matches!(outcome, TaskOutcome::AlertMatched { .. }));
 }
 
 #[tokio::test]
