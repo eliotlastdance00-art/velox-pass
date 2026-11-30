@@ -4,9 +4,25 @@ This document describes free options to install, launch, and run instrumentation
 
 ---
 
-## 1. GitHub Actions KVM Emulator (`workflow_dispatch`)
+## 1. Private Self-Hosted KVM Runner (Recommended — Unlimited & Private)
 
-The workflow `.github/workflows/android-emulator-smoke.yml` uses `reactivecircus/android-emulator-runner@v2` on `ubuntu-latest` (`x86_64` KVM hardware acceleration) and runs **only when triggered manually** (`workflow_dispatch`) so private-repo free minutes are preserved.
+Because `velox-pass` contains proprietary protocol/gateway logic and endpoints, keeping the repository **private** and attaching a **self-hosted Linux KVM runner** (on a free-tier KVM VPS or your own Linux / Windows WSL2 machine) gives unlimited CI/emulator runs at $0 cost:
+
+1. Provision Ubuntu 22.04/24.04 on a KVM-capable host and run:
+   ```bash
+   ./scripts/setup_kvm_runner.sh
+   ```
+2. Register the GitHub Actions self-hosted runner via **Repo → Settings → Actions → Runners → New self-hosted runner** and start it (`sudo ./svc.sh install && sudo ./svc.sh start`).
+3. Trigger any workflow manually from GitHub **Actions** with `runner = self-hosted`:
+   - `Rust CI` (`rust-ci.yml`)
+   - `Build Android APK` (`build-apk.yml`)
+   - `Android Emulator Smoke Test` (`android-emulator-smoke.yml`, API 34/35)
+
+---
+
+## 2. GitHub Actions KVM Emulator (`workflow_dispatch`)
+
+The workflow `.github/workflows/android-emulator-smoke.yml` uses `reactivecircus/android-emulator-runner@v2` (`x86_64` KVM hardware acceleration, supporting both `self-hosted` and `ubuntu-latest`) and runs **only when triggered manually** (`workflow_dispatch`) so private-repo free minutes are preserved.
 
 What it verifies:
 1. Builds `x86_64/libvelox_app_ffi.so` via `VELOX_ANDROID_ABIS=x86_64 ./scripts/build_android_rust.sh` and packages it using `-PveloxIncludeX86_64=true`.

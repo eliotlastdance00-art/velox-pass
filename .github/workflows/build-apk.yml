@@ -6,13 +6,22 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      runner:
+        description: "Runner environment"
+        required: false
+        default: "self-hosted"
+        type: choice
+        options:
+          - "self-hosted"
+          - "ubuntu-latest"
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
   build-apk:
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -20,6 +29,8 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+
+      - uses: android-actions/setup-android@v3
 
       - name: Install Android NDK & SDK 35
         run: |

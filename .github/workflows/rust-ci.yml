@@ -5,13 +5,23 @@ on:
     branches: [main, "feat/**", "phase/**", "fix/**"]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: "Runner environment"
+        required: false
+        default: "self-hosted"
+        type: choice
+        options:
+          - "self-hosted"
+          - "ubuntu-latest"
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
   check-test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
