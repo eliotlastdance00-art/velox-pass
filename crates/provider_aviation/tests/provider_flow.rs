@@ -731,7 +731,7 @@ async fn customer_scoped_403_clears_stale_customer_token() {
                     ("POST", "/api/v1/auth/login") | ("POST", "/api/v1/refresh_api_token") => {
                         write_http_response(&mut stream, 200, r#"{"token":"api-fresh"}"#).await;
                     }
-                    ("GET", "/api/v1/customers/info") => {
+                    ("GET", "/api/v1/OperationHistory") => {
                         write_http_response(&mut stream, 403, r#"{"message":"forbidden"}"#).await;
                     }
                     _ => write_http_response(&mut stream, 404, "{}").await,
@@ -749,16 +749,7 @@ async fn customer_scoped_403_clears_stale_customer_token() {
     provider.set_customer_token(Some("stale-customer-jwt".into()));
     assert!(provider.client().customer_token().is_some());
 
-    let err = provider
-        .client()
-        .get_json::<serde_json::Value>(
-            "api/v1/customers/info",
-            Locale::Tk,
-            velox_infra_http::RequestPriority::High,
-            true,
-        )
-        .await
-        .unwrap_err();
+    let err = provider.list_tickets(Locale::Tk).await.unwrap_err();
     assert_eq!(err, DomainError::SessionExpired);
     assert!(provider.client().customer_token().is_none());
 }
