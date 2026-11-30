@@ -183,10 +183,10 @@ pub fn history_row_to_ticket_pass(r: RawOperationHistoryTicket) -> TicketPass {
             .trim()
             .to_string(),
         passenger_name: String::new(),
-        unit_assignment: if r.trip.is_empty() {
-            "ow".into()
+        unit_assignment: if r.trip.trim().eq_ignore_ascii_case("rt") {
+            "RT · 20kg (5kg hand)".into()
         } else {
-            r.trip
+            "OW · 20kg (5kg hand)".into()
         },
         total_dirham: tmt_f64_to_dirham(total_tmt),
         qr_payload: ref_code,

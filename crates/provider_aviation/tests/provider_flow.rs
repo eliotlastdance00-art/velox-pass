@@ -412,6 +412,9 @@ async fn domestic_search_captcha_hold_and_ticket_history_work_against_mock_tm() 
     assert_eq!(hold.md_order.as_deref(), Some("air-md-77"));
     assert_eq!(hold.total_dirham, 25_600);
     assert_eq!(hold.bank, BankKind::AltynAsyr);
+    let now_s = chrono::Utc::now().timestamp();
+    let exp = hold.expires_at_unix.expect("15-min hold expiry set");
+    assert!(exp >= now_s + 850 && exp <= now_s + 950);
 
     let sent = captured_booking.lock().await.clone().unwrap();
     assert_eq!(sent["searchKey"], "SK-DOM-1");
@@ -425,6 +428,7 @@ async fn domestic_search_captcha_hold_and_ticket_history_work_against_mock_tm() 
     assert_eq!(tickets.len(), 1);
     assert_eq!(tickets[0].booking_reference, "PNR777");
     assert_eq!(tickets[0].total_dirham, 25_600);
+    assert!(tickets[0].unit_assignment.contains("20kg"));
 }
 
 #[tokio::test]

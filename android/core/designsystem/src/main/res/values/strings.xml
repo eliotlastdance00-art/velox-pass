@@ -219,6 +219,7 @@
     <string name="err_internal">Something went wrong. Please try again.</string>
 
     <string name="schedule_no_trains_snipe">No trains available · %1$s</string>
+    <string name="schedule_no_flights_snipe">No flights available · %1$s</string>
     <string name="schedule_sold_out">SOLD OUT</string>
     <string name="schedule_sold_out_snipe">Sold Out · %1$s</string>
     <string name="schedule_radar_title">5-Day Seat Radar</string>
@@ -364,6 +365,10 @@
     <string name="tickets_seat_label">Seat</string>
     <string name="tickets_qr_btn">QR Code</string>
     <string name="tickets_pdf_btn">PDF Ticket</string>
+    <string name="tickets_air_rules_hdr">DOMESTIC AIR FARE RULES</string>
+    <string name="tickets_air_baggage_rule">Baggage: 20 kg checked (incl. 5 kg hand luggage)</string>
+    <string name="tickets_air_checkin_rule">Check-in: Opens 2h prior, closes 40m before departure</string>
+    <string name="tickets_air_refund_rule">Refund fee: 10% (3–24h prior) · 25% (&lt;3h / no-show)</string>
     <string name="checkout_in_app_gateway">IN-APP GATEWAY</string>
     <string name="checkout_verify_short">Verify</string>
     <string name="checkout_hold_active">Hold active</string>

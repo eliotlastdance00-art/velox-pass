@@ -16,9 +16,10 @@ pub(crate) async fn run_acs_challenge(
     is_proxied: bool,
     res: &ProcessFormResponse,
 ) -> Result<PaymentOutcome, DomainError> {
-    let acs_origin = Url::parse(acs_url)
-        .ok()
-        .map(|u| format!("{}://{}", u.scheme(), u.host_str().unwrap_or("")));
+    let acs_origin = Url::parse(acs_url).ok().map(|u| {
+        let port_suffix = u.port().map_or_else(String::new, |p| format!(":{p}"));
+        format!("{}://{}{}", u.scheme(), u.host_str().unwrap_or(""), port_suffix)
+    });
 
     let (acs_action_rel, full_acs_url) = if is_proxied {
         let Some(proxy_rel) = rewrite_acs_proxy_url(bank, acs_url, acs_origin.as_deref()) else {

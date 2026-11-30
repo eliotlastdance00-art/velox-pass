@@ -21,6 +21,10 @@ internal object BankWebViewConfig {
         if (lower.isBlank()) return false
         return (lower.contains("railway.gov.tm") &&
             (lower.contains("/me/tickets") || lower.contains("/booking/success"))) ||
+            (lower.contains("turkmenistanairlines.tm") &&
+                (lower.contains("/tickets") || lower.contains("/order/success") || lower.contains("/payment/success"))) ||
+            (lower.contains("mpi.gov.tm") &&
+                (lower.contains("/finish") || lower.contains("result=success"))) ||
             lower.contains("payment_status=success") ||
             lower.contains("status=paid") ||
             lower.contains("/finish")

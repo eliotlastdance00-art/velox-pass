@@ -1,0 +1,359 @@
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use chrono::NaiveDate;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
+use tokio::sync::Mutex;
+use tokio_util::sync::CancellationToken;
+use velox_application::auth_coordinator::AuthCoordinator;
+use velox_application::registry::ProviderRegistry;
+use velox_application::sniper_runner::SniperRunner;
+use velox_domain::error::DomainError;
+use velox_domain::model::offer::{AirCabinClass, AirCriteria, BookingCriteria};
+use velox_domain::model::passenger::{ContactInfo, Gender, IdentityType, PassengerInput, Tariff};
+use velox_domain::model::task::{
+    PaymentPolicy, SniperTaskConfig, TaskOutcome, TaskStatus, TriggerMode,
+};
+use velox_domain::model::ticket::{BankKind, CardCredentials};
+use velox_domain::model::transport::{Locale, LocationId, TransportMode};
+use velox_domain::ports::{CheckoutHostBridge, Clock, NoopEventSink, TaskRepository};
+use velox_infra_http::HttpSessionPool;
+use velox_infra_sqlite::SqliteTaskRepository;
+use velox_payment_gateway::gateway::TurkmenBankGateway;
+use velox_provider_aviation::{AviationConfig, AviationProvider};
+
+struct FastClock;
+
+#[async_trait]
+impl Clock for FastClock {
+    fn now_unix_ms(&self) -> i64 {
+        1_795_000_000_000
+    }
+
+    fn now_ashgabat_date(&self) -> NaiveDate {
+        NaiveDate::from_ymd_opt(2026, 12, 1).unwrap()
+    }
+
+    async fn sleep_ms(&self, _ms: u64) {
+        tokio::task::yield_now().await;
+    }
+}
+
+struct E2eHostBridge {
+    otp_requests: AtomicUsize,
+}
+
+#[async_trait]
+impl CheckoutHostBridge for E2eHostBridge {
+    async fn load_card(&self, _card_profile_id: &str) -> Result<CardCredentials, DomainError> {
+        Ok(CardCredentials {
+            bank: BankKind::AltynAsyr,
+            pan: "5555555555554444".into(),
+            expiry_month: "12".into(),
+            expiry_year: "2029".into(),
+            cardholder: "ALI WELIYEW".into(),
+            cvc: "123".into(),
+        })
+    }
+
+    async fn await_bank_otp(
+        &self,
+        _task_id: i64,
+        _bank: BankKind,
+        _masked_phone: Option<&str>,
+        _timeout_sec: u64,
+    ) -> Result<String, DomainError> {
+        self.otp_requests.fetch_add(1, Ordering::SeqCst);
+        Ok("654321".into())
+    }
+
+    async fn attempt_auto_relogin(&self, _task_id: i64, _locale: Locale) -> Result<bool, DomainError> {
+        Ok(false)
+    }
+}
+
+async fn read_req(stream: &mut tokio::net::TcpStream) -> Option<(String, String, String)> {
+    let mut buf = Vec::with_capacity(4096);
+    let mut tmp = [0_u8; 2048];
+    let header_end;
+    loop {
+        let n = stream.read(&mut tmp).await.ok()?;
+        if n == 0 {
+            return None;
+        }
+        buf.extend_from_slice(&tmp[..n]);
+        if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+            header_end = pos + 4;
+            break;
+        }
+    }
+    let headers = String::from_utf8_lossy(&buf[..header_end]).to_string();
+    let content_length = headers
+        .lines()
+        .find_map(|l| {
+            let (k, v) = l.split_once(':')?;
+            if k.eq_ignore_ascii_case("content-length") {
+                v.trim().parse::<usize>().ok()
+            } else {
+                None
+            }
+        })
+        .unwrap_or(0);
+    while buf.len() < header_end + content_length {
+        let n = stream.read(&mut tmp).await.ok()?;
+        if n == 0 {
+            break;
+        }
+        buf.extend_from_slice(&tmp[..n]);
+    }
+    let first_line = headers.lines().next().unwrap_or("");
+    let mut parts = first_line.split_whitespace();
+    let method = parts.next().unwrap_or("").to_string();
+    let path = parts.next().unwrap_or("").to_string();
+    let body = String::from_utf8_lossy(&buf[header_end..header_end + content_length]).to_string();
+    Some((method, path, body))
+}
+
+async fn write_resp(stream: &mut tokio::net::TcpStream, status: u16, content_type: &str, body: &str) {
+    let phrase = if status == 200 { "OK" } else { "Not Found" };
+    let resp = format!(
+        "HTTP/1.1 {status} {phrase}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    let _ = stream.write_all(resp.as_bytes()).await;
+}
+
+#[tokio::test]
+async fn air_sniper_end_to_end_booking_and_rbs_3ds_payment_succeeds() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let base_url = format!("http://{addr}");
+
+    let booking_calls = Arc::new(AtomicUsize::new(0));
+    let otp_submitted = Arc::new(Mutex::new(String::new()));
+    let booking_calls_srv = Arc::clone(&booking_calls);
+    let otp_submitted_srv = Arc::clone(&otp_submitted);
+    let base_url_srv = base_url.clone();
+
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut stream, _)) = listener.accept().await else {
+                break;
+            };
+            let booking_calls = Arc::clone(&booking_calls_srv);
+            let otp_submitted = Arc::clone(&otp_submitted_srv);
+            let base = base_url_srv.clone();
+            tokio::spawn(async move {
+                let Some((method, path, body)) = read_req(&mut stream).await else {
+                    return;
+                };
+                match (method.as_str(), path.as_str()) {
+                    ("POST", "/api/v1/auth/login") => {
+                        write_resp(&mut stream, 200, "application/json", r#"{"token":"api-e2e-1"}"#).await;
+                    }
+                    ("POST", "/api/v1/getAccount") => {
+                        write_resp(
+                            &mut stream,
+                            200,
+                            "application/json",
+                            r#"{"data":{"id":42,"phone":"+99363123456"}}"#,
+                        )
+                        .await;
+                    }
+                    ("POST", "/api/v1/GetAirAvailability") => {
+                        let resp = serde_json::json!({
+                            "data": {
+                                "searchKey": "SK-E2E-1",
+                                "depFlights": [{
+                                    "flightNo": "T5-110",
+                                    "flightType": "T5",
+                                    "depAir": "ASB",
+                                    "arrAir": "MYP",
+                                    "depDate": "2026-12-01",
+                                    "depTime": "08:00",
+                                    "arrTime": "08:50",
+                                    "bookingClasses": [{
+                                        "id": 701,
+                                        "class": "Y",
+                                        "cabinClass": "Economy",
+                                        "price": 256,
+                                        "seatCount": 4,
+                                        "baggage": "20",
+                                        "refundable": true
+                                    }]
+                                }]
+                            }
+                        })
+                        .to_string();
+                        write_resp(&mut stream, 200, "application/json", &resp).await;
+                    }
+                    ("POST", "/api/v1/order") => {
+                        booking_calls.fetch_add(1, Ordering::SeqCst);
+                        write_resp(
+                            &mut stream,
+                            200,
+                            "application/json",
+                            r#"{"success":true,"data":{"order_id":9001,"pnr":"PNR9001"}}"#,
+                        )
+                        .await;
+                    }
+                    ("POST", "/api/v1/order/history") => {
+                        write_resp(
+                            &mut stream,
+                            200,
+                            "application/json",
+                            r#"{"data":[{"id":9001,"pnr":"PNR9001","status":"PENDING","price":256,"depAir":"ASB","arrAir":"MYP","depDate":"2026-12-01","depTime":"08:00","arrTime":"08:50"}]}"#,
+                        )
+                        .await;
+                    }
+                    ("POST", "/api/v1/order/checkout") => {
+                        let resp = format!(
+                            r#"{{"url":"{base}/payment/merchants/tm/pay.html?mdOrder=air-md-e2e"}}"#
+                        );
+                        write_resp(&mut stream, 200, "application/json", &resp).await;
+                    }
+                    ("POST", "/payment/rest/getSessionStatus.do") => {
+                        write_resp(
+                            &mut stream,
+                            200,
+                            "application/json",
+                            r#"{"orderStatus":0,"remainingSecs":900,"amount":"256.00"}"#,
+                        )
+                        .await;
+                    }
+                    ("POST", "/payment/rest/processform.do") => {
+                        let resp = format!(
+                            r#"{{"acsUrl":"{base}/acs/verify","paReq":"pareq-e2e","termUrl":"{base}/finish"}}"#
+                        );
+                        write_resp(&mut stream, 200, "application/json", &resp).await;
+                    }
+                    ("POST", "/acs/verify") => {
+                        let html = format!(
+                            r#"<html><body>
+                            <p>Telefon: +99363****56</p>
+                            <form action="{base}/acs/submit" method="post">
+                              <input type="hidden" name="creq" value="abc" />
+                              <input type="text" name="otp" />
+                            </form></body></html>"#
+                        );
+                        write_resp(&mut stream, 200, "text/html", &html).await;
+                    }
+                    ("POST", "/acs/submit") => {
+                        *otp_submitted.lock().await = body;
+                        write_resp(
+                            &mut stream,
+                            200,
+                            "text/html",
+                            "<html><body>Üstünlikli töleg tamamlandy</body></html>",
+                        )
+                        .await;
+                    }
+                    _ => write_resp(&mut stream, 404, "text/plain", "not found").await,
+                }
+            });
+        }
+    });
+
+    let pool = Arc::new(HttpSessionPool::new().unwrap());
+    let aviation = Arc::new(AviationProvider::new(
+        AviationConfig {
+            base_url: base_url.clone(),
+            ..Default::default()
+        },
+        Arc::clone(&pool),
+        None,
+    ));
+    aviation.set_customer_token("cust-jwt-e2e").await;
+
+    let gateway = Arc::new(TurkmenBankGateway::new(
+        BankKind::AltynAsyr,
+        base_url.clone(),
+        pool,
+    ));
+
+    let registry = Arc::new(
+        ProviderRegistry::new()
+            .register_provider(aviation)
+            .register_gateway(gateway),
+    );
+    let repo = Arc::new(SqliteTaskRepository::open_in_memory().unwrap());
+    let runner = SniperRunner::new(
+        registry,
+        repo.clone(),
+        Arc::new(FastClock),
+        Arc::new(AuthCoordinator::new()),
+    );
+
+    let cfg = SniperTaskConfig {
+        mode: TransportMode::Air,
+        origin: LocationId::new("ASB"),
+        destination: LocationId::new("MYP"),
+        travel_dates: vec!["2026-12-01".into()],
+        return_date: None,
+        passengers: vec![PassengerInput {
+            name: "ALI".into(),
+            surname: "WELIYEW".into(),
+            dob: "1994-05-10".into(),
+            gender: Gender::Male,
+            tariff: Tariff::Adult,
+            identity_type: IdentityType::Passport,
+            identity_prefix: "I-AS".into(),
+            identity_number: "123456".into(),
+            nationality: None,
+            passport_expiry: None,
+        }],
+        contact: ContactInfo {
+            phone_digits: "63123456".into(),
+            email: "ali@example.tm".into(),
+        },
+        criteria: BookingCriteria::Air(AirCriteria {
+            preferred_cabin: Some(AirCabinClass::Economy),
+            allowed_flight_numbers: vec!["T5-110".into()],
+            ..Default::default()
+        }),
+        departure_time_min: None,
+        departure_time_max: None,
+        max_total_dirham: Some(30_000),
+        trigger: TriggerMode::Immediate {
+            poll_interval_sec: 1,
+        },
+        payment_policy: PaymentPolicy::AutoPay {
+            card_profile_id: "card-1".into(),
+            bank: BankKind::AltynAsyr,
+        },
+        locale: Locale::Tk,
+        dry_run: false,
+    };
+
+    let task = repo.create_task("Air E2E ASB->MYP", &cfg).await.unwrap();
+    let host = Arc::new(E2eHostBridge {
+        otp_requests: AtomicUsize::new(0),
+    });
+
+    let outcome = runner
+        .run_task(
+            task.id,
+            host.clone(),
+            Arc::new(NoopEventSink),
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+
+    assert!(
+        matches!(outcome, TaskOutcome::Completed { .. }),
+        "expected Completed outcome, got {outcome:?}"
+    );
+    assert_eq!(booking_calls.load(Ordering::SeqCst), 1);
+    assert_eq!(host.otp_requests.load(Ordering::SeqCst), 1);
+    assert!(otp_submitted.lock().await.contains("otp=654321"));
+    let saved = repo.get_task(task.id).await.unwrap().unwrap();
+    assert_eq!(saved.status, TaskStatus::Completed);
+    let hold = saved.hold.expect("saved booking hold");
+    assert_eq!(hold.md_order.as_deref(), Some("air-md-e2e"));
+    assert!(hold.expires_at_unix.is_some());
+}

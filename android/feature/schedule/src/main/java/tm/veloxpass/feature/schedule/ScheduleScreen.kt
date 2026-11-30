@@ -221,7 +221,7 @@ fun ScheduleScreen(
             )
         }
 
-        if (state.mode == TransportVertical.RAIL && state.tab == ScheduleTabKind.AVAILABILITY) {
+        if (state.tab == ScheduleTabKind.AVAILABILITY) {
             item {
                 FiveDaySeatRadarStrip(
                     days = state.radarDays,
@@ -326,7 +326,26 @@ fun ScheduleScreen(
             }
         } else if (state.tab == ScheduleTabKind.AVAILABILITY) {
             if (!state.loading && state.offers.isEmpty()) {
-                item { EmptyResultsCard(strings.emptyResults) }
+                item {
+                    if (state.hasSearched) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            EmptyResultsCard(strings.emptyResults)
+                            Button(
+                                onClick = { onCreateSniperFromSchedule(viewModel.buildPrefill()) },
+                                colors = ButtonDefaults.buttonColors(containerColor = CyberPalette.Amber),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.schedule_no_flights_snipe, strings.snipeBtn),
+                                    color = CyberPalette.Obsidian,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+                    } else {
+                        EmptyResultsCard(strings.emptyResults)
+                    }
+                }
             } else {
                 items(state.offers, key = { it.offerId }) { offer ->
                     TripOfferCard(
