@@ -194,6 +194,8 @@
     <string name="err_passenger_invalid_dob">Enter a valid birth date (DD.MM.YYYY or YYYY-MM-DD).</string>
     <string name="err_passenger_invalid_passport_expiry">Enter a valid, non-expired passport expiry date.</string>
     <string name="err_contact_phone_invalid">Enter a valid +993 contact phone number (8 digits).</string>
+    <string name="err_contact_email_invalid">Enter a valid email address for Turkmenistan Airlines e-ticket receipt.</string>
+    <string name="err_air_infant_needs_adult">An infant under 5 requires at least one accompanying adult passenger.</string>
     <string name="err_invalid_time_range">Enter valid HH:MM departure times where minimum is not after maximum.</string>
     <string name="err_invalid_scheduled_time">Enter a valid launch date and HH:MM time.</string>
     <string name="err_past_scheduled_time">Scheduled launch time must be in the future.</string>
@@ -249,6 +251,10 @@
     <string name="sniper_pax_saved_toast">Saved to Profile</string>
     <string name="sniper_tariff_adult">ADULT</string>
     <string name="sniper_tariff_child_fmt">CHILD &lt;%1$d</string>
+    <string name="sniper_tariff_infant_free">INFANT &lt;5 · FREE</string>
+    <string name="sniper_tariff_child_half_fmt">CHILD (%1$s) · 50%%</string>
+    <string name="schedule_return_date_optional">Return date (optional · round trip)</string>
+    <string name="schedule_one_way_tag">One-way</string>
     <string name="sniper_status_pending">PENDING</string>
     <string name="sniper_status_running">RUNNING</string>
     <string name="sniper_status_booking_locked">BOOKED · PAY</string>

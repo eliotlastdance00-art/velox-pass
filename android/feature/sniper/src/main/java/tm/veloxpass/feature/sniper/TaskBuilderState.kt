@@ -174,6 +174,17 @@ internal object TaskBuilderHelper {
         if (!phoneValid) {
             return errorToken(AppErrorCode.CONTACT_PHONE_INVALID)
         }
+        if (st.mode == TransportVertical.AIR) {
+            if (!PassengerRules.isValidEmail(st.contactEmail)) {
+                return errorToken(AppErrorCode.CONTACT_EMAIL_INVALID)
+            }
+            val groups = st.passengers.mapNotNull { PassengerRules.airAgeGroup(it.dobIso, today) }
+            if (groups.any { it == tm.veloxpass.core.model.AirAgeGroup.INFANT } &&
+                groups.none { it == tm.veloxpass.core.model.AirAgeGroup.ADULT }
+            ) {
+                return errorToken(AppErrorCode.AIR_INFANT_NEEDS_ADULT)
+            }
+        }
         return null
     }
 

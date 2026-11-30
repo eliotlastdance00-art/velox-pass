@@ -40,6 +40,7 @@ const MAX_OFFER_CACHE_ENTRIES: usize = 256;
 struct CachedAirOffer {
     search_key: String,
     item: RawTicketItem,
+    return_item: Option<RawTicketItem>,
     origin_code: String,
     destination_code: String,
     travel_date_iso: String,
@@ -230,32 +231,78 @@ impl TransportProvider for AviationProvider {
         };
 
         let data = self.client.search_flights(req, locale).await?;
-        let items = data
-            .result
-            .and_then(|r| r.depart)
-            .map(|d| d.selected_date)
-            .unwrap_or_default();
+        let (items, return_items) = match data.result {
+            Some(r) => (
+                r.depart.map(|d| d.selected_date).unwrap_or_default(),
+                r.return_leg.map(|d| d.selected_date).unwrap_or_default(),
+            ),
+            None => (Vec::new(), Vec::new()),
+        };
 
         let mut offers = Vec::new();
         let mut cache = self.offer_cache.lock().await;
         if cache.len() >= MAX_OFFER_CACHE_ENTRIES {
             cache.clear();
         }
-        for item in items {
-            if let Some(offer) =
-                ticket_item_to_offer(&item, &query.travel_date, &origin_code, &dest_code)
-            {
-                cache.insert(
-                    offer.offer_id.clone(),
-                    CachedAirOffer {
-                        search_key: data.search_key.clone(),
-                        item,
-                        origin_code: origin_code.clone(),
-                        destination_code: dest_code.clone(),
-                        travel_date_iso: offer.travel_date.clone(),
-                    },
-                );
-                offers.push(offer);
+        if return_items.is_empty() {
+            for item in items {
+                if let Some(offer) =
+                    ticket_item_to_offer(&item, &query.travel_date, &origin_code, &dest_code)
+                {
+                    cache.insert(
+                        offer.offer_id.clone(),
+                        CachedAirOffer {
+                            search_key: data.search_key.clone(),
+                            item,
+                            return_item: None,
+                            origin_code: origin_code.clone(),
+                            destination_code: dest_code.clone(),
+                            travel_date_iso: offer.travel_date.clone(),
+                        },
+                    );
+                    offers.push(offer);
+                }
+            }
+        } else {
+            let ret_date = query
+                .return_date
+                .as_deref()
+                .unwrap_or(&query.travel_date);
+            for out_item in &items {
+                let Some(out_offer) =
+                    ticket_item_to_offer(out_item, &query.travel_date, &origin_code, &dest_code)
+                else {
+                    continue;
+                };
+                for ret_item in return_items.iter().take(6) {
+                    let Some(ret_offer) =
+                        ticket_item_to_offer(ret_item, ret_date, &dest_code, &origin_code)
+                    else {
+                        continue;
+                    };
+                    let mut combined = out_offer.clone();
+                    combined.offer_id = format!("{}:{}", out_item.search_id, ret_item.search_id);
+                    combined.service_number =
+                        format!("{}/{}", out_offer.service_number, ret_offer.service_number);
+                    combined.min_price_dirham = out_offer
+                        .min_price_dirham
+                        .saturating_add(ret_offer.min_price_dirham);
+                    combined.available_count = out_offer
+                        .available_count
+                        .min(ret_offer.available_count);
+                    cache.insert(
+                        combined.offer_id.clone(),
+                        CachedAirOffer {
+                            search_key: data.search_key.clone(),
+                            item: out_item.clone(),
+                            return_item: Some(ret_item.clone()),
+                            origin_code: origin_code.clone(),
+                            destination_code: dest_code.clone(),
+                            travel_date_iso: out_offer.travel_date.clone(),
+                        },
+                    );
+                    offers.push(combined);
+                }
             }
         }
         Ok(offers)
@@ -284,7 +331,14 @@ impl TransportProvider for AviationProvider {
             let Some(bc) = select_matching_cabin(&entry.item, ac, seated) else {
                 return Ok(None);
             };
-            return Ok(Some(calculate_total_dirham(bc, &split)));
+            let mut total = calculate_total_dirham(bc, &split);
+            if let Some(ref ret_item) = entry.return_item {
+                let Some(ret_bc) = select_matching_cabin(ret_item, ac, seated) else {
+                    return Ok(None);
+                };
+                total = total.saturating_add(calculate_total_dirham(ret_bc, &split));
+            }
+            return Ok(Some(total));
         }
 
         Ok(evaluate_uncached_air_offer(air, ac, seated))
@@ -323,7 +377,15 @@ impl TransportProvider for AviationProvider {
 
         let bc =
             select_matching_cabin(&cached.item, ac, seated).ok_or(DomainError::InventoryTaken)?;
-        let total_dirham = calculate_total_dirham(bc, &split);
+        let mut total_dirham = calculate_total_dirham(bc, &split);
+        let return_leg = if let Some(ref ret_item) = cached.return_item {
+            let ret_bc =
+                select_matching_cabin(ret_item, ac, seated).ok_or(DomainError::InventoryTaken)?;
+            total_dirham = total_dirham.saturating_add(calculate_total_dirham(ret_bc, &split));
+            Some((ret_item.search_id, ret_bc.booking_class_id))
+        } else {
+            None
+        };
 
         let bank = ac.preferred_bank.unwrap_or(BankKind::AltynAsyr);
         let payment_type = self.resolve_payment_type(bank, locale).await;
@@ -335,6 +397,7 @@ impl TransportProvider for AviationProvider {
             "",
             cached.item.search_id,
             bc.booking_class_id,
+            return_leg,
             &payment_type,
             &split,
             contact,

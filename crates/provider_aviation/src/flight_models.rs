@@ -44,6 +44,8 @@ pub struct RawFlightSearchData {
 pub struct RawFlightSearchResultBody {
     #[serde(default)]
     pub depart: Option<RawFlightSearchLeg>,
+    #[serde(rename = "return", alias = "arrival", alias = "inbound", default)]
+    pub return_leg: Option<RawFlightSearchLeg>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

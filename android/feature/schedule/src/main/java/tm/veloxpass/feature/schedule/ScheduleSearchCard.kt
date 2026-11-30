@@ -17,9 +17,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -56,6 +58,8 @@ internal fun ScheduleSearchCard(
     onOpenDestinationPicker: () -> Unit,
     onSwapLocations: () -> Unit,
     onOpenDatePicker: () -> Unit,
+    onOpenReturnDatePicker: () -> Unit,
+    onClearReturnDate: () -> Unit,
     onSelectDate: (String) -> Unit,
     onSearch: () -> Unit,
     onCreateSniper: () -> Unit,
@@ -231,6 +235,55 @@ internal fun ScheduleSearchCard(
             mode = state.mode,
             onSelectDate = onSelectDate,
         )
+
+        if (state.mode == TransportVertical.AIR && state.tab == ScheduleTabKind.AVAILABILITY) {
+            Surface(
+                shape = RoundedCornerShape(9.dp),
+                color = CyberPalette.ElevatedSurface,
+                border = BorderStroke(1.dp, CyberPalette.Hairline),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenReturnDatePicker),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = if (state.returnDateIso.isNotBlank()) {
+                            formatDisplayDateWithWeekday(state.returnDateIso, language)
+                        } else {
+                            stringResource(R.string.schedule_return_date_optional)
+                        },
+                        color = if (state.returnDateIso.isNotBlank()) {
+                            CyberPalette.SkyAccent
+                        } else {
+                            CyberPalette.TextSecondary
+                        },
+                        fontFamily = if (state.returnDateIso.isNotBlank()) FontFamily.Monospace else FontFamily.Default,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (state.returnDateIso.isNotBlank()) {
+                        IconButton(onClick = onClearReturnDate, modifier = Modifier.size(24.dp)) {
+                            Icon(
+                                Icons.Outlined.Close,
+                                contentDescription = strings.closeLabel,
+                                tint = CyberPalette.TextSecondary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = stringResource(R.string.schedule_one_way_tag),
+                            color = CyberPalette.TextMuted,
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
+                }
+            }
+        }
 
         Row(
             modifier = Modifier.fillMaxWidth(),

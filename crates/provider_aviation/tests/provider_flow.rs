@@ -548,3 +548,167 @@ async fn search_schedules_falls_back_to_embedded_t5_timetable_on_rate_limit() {
     assert_eq!(fallback[0].service_number, "T5-313");
     assert_eq!(fallback[0].destination_label, "Kerki");
 }
+
+#[tokio::test]
+async fn round_trip_search_pairs_legs_and_submits_rt_booking() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let captured = Arc::new(Mutex::new(Option::<serde_json::Value>::None));
+    let captured_srv = captured.clone();
+
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut stream, _)) = listener.accept().await else {
+                break;
+            };
+            let captured_srv = captured_srv.clone();
+            tokio::spawn(async move {
+                let Some(req) = read_http_request(&mut stream).await else {
+                    return;
+                };
+                match (req.method.as_str(), req.path.as_str()) {
+                    ("POST", "/api/v1/auth/login") => {
+                        write_http_response(&mut stream, 200, r#"{"token":"api-rt-1"}"#).await;
+                    }
+                    ("POST", "/api/v1/customers/auth/login") => {
+                        write_http_response(&mut stream, 200, r#"{"token":"cust-rt-1"}"#).await;
+                    }
+                    ("GET", "/api/v1/GetBanks") => {
+                        write_http_response(
+                            &mut stream,
+                            200,
+                            r#"{"data":[{"code":"halkbank","available":true,"title_":"Altyn Asyr"}]}"#,
+                        )
+                        .await;
+                    }
+                    ("GET", "/api/v1/getCountries") => {
+                        write_http_response(
+                            &mut stream,
+                            200,
+                            r#"{"data":[{"id":1,"name":"Turkmenistan","dial_code":"+993"}]}"#,
+                        )
+                        .await;
+                    }
+                    ("POST", "/api/v1/GetAirAvailability") => {
+                        let v: serde_json::Value = serde_json::from_str(&req.body).unwrap();
+                        assert_eq!(v["tripType"], "rt");
+                        assert_eq!(v["arrivalDate"], "12/08/2026");
+                        write_http_response(
+                            &mut stream,
+                            200,
+                            r#"{
+                              "data":{
+                                "isCaptcha":false,
+                                "searchKey":"SK-RT-1",
+                                "result":{
+                                  "depart":{"selectedDate":[{
+                                    "searchId":301,
+                                    "connectedFlight":[{
+                                      "depDate1_formatted":"05/12/2026","arrivDate_formatted":"05/12/2026",
+                                      "depTime_formatted":"06:30","arrivTime_formatted":"07:30",
+                                      "flighSegDetails":{"flightNumber":"T5-241"},
+                                      "seat":4,
+                                      "BookingClassList":[{
+                                        "bookingClassId":801,"cabin":"Economy","seat":4,
+                                        "pricingInfo":{"totalAmount":{"value":250.0},"ADLT":{"adultTotFareAmtVal":250.0}},
+                                        "fareBaggageAllowance":{"maxAllowedWeight":{"weight":20,"unitOfMeasureCode":"KG"}}
+                                      }]
+                                    }]
+                                  }]},
+                                  "return":{"selectedDate":[{
+                                    "searchId":402,
+                                    "connectedFlight":[{
+                                      "depDate1_formatted":"08/12/2026","arrivDate_formatted":"08/12/2026",
+                                      "depTime_formatted":"20:30","arrivTime_formatted":"21:30",
+                                      "flighSegDetails":{"flightNumber":"T5-248"},
+                                      "seat":4,
+                                      "BookingClassList":[{
+                                        "bookingClassId":902,"cabin":"Economy","seat":4,
+                                        "pricingInfo":{"totalAmount":{"value":250.0},"ADLT":{"adultTotFareAmtVal":250.0}},
+                                        "fareBaggageAllowance":{"maxAllowedWeight":{"weight":20,"unitOfMeasureCode":"KG"}}
+                                      }]
+                                    }]
+                                  }]}
+                                }
+                              }
+                            }"#,
+                        )
+                        .await;
+                    }
+                    ("POST", "/api/v1/CreateBooking") => {
+                        let v: serde_json::Value = serde_json::from_str(&req.body).unwrap();
+                        *captured_srv.lock().await = Some(v);
+                        write_http_response(
+                            &mut stream,
+                            200,
+                            r#"{"data":{"message":"ok","checkoutUrl":"https://mpi.gov.tm/pay?mdOrder=rt-99"}}"#,
+                        )
+                        .await;
+                    }
+                    _ => write_http_response(&mut stream, 404, "{}").await,
+                }
+            });
+        }
+    });
+
+    let pool = Arc::new(HttpSessionPool::new().unwrap());
+    let cfg = AviationConfig {
+        base_url: format!("http://{addr}"),
+        ..Default::default()
+    };
+    let provider = AviationProvider::new(cfg, pool, None);
+    provider
+        .login_customer("63123456", "pw", Locale::Tk)
+        .await
+        .unwrap();
+
+    let offers = provider
+        .search_availability(
+            &AvailabilityQuery {
+                mode: TransportMode::Air,
+                origin: LocationId::new("ASB"),
+                destination: LocationId::new("KRW"),
+                travel_date: "2026-12-05".into(),
+                return_date: Some("2026-12-08".into()),
+                adult_count: 1,
+                child_count: 0,
+                infant_count: 0,
+            },
+            Locale::Tk,
+        )
+        .await
+        .unwrap();
+    assert_eq!(offers.len(), 1);
+    assert_eq!(offers[0].service_number, "T5-241/T5-248");
+    assert_eq!(offers[0].min_price_dirham, 50_000);
+
+    let criteria = BookingCriteria::Air(AirCriteria::default());
+    let pax = vec![sample_passengers()[0].clone()];
+    let est = provider
+        .evaluate_offer(&offers[0], &criteria, &pax, Locale::Tk)
+        .await
+        .unwrap();
+    assert_eq!(est, Some(50_000));
+
+    let hold = provider
+        .create_booking_hold(
+            &offers[0],
+            &criteria,
+            &pax,
+            &ContactInfo {
+                phone_digits: "63123456".into(),
+                email: "ali@example.tm".into(),
+            },
+            Locale::Tk,
+        )
+        .await
+        .unwrap();
+    assert_eq!(hold.total_dirham, 50_000);
+
+    let sent = captured.lock().await.clone().unwrap();
+    assert_eq!(sent["tripType"], "rt");
+    assert_eq!(sent["searchId"], 301);
+    assert_eq!(sent["bookingClassId"], 801);
+    assert_eq!(sent["returnSearchId"], 402);
+    assert_eq!(sent["returnBookingClassId"], 902);
+}

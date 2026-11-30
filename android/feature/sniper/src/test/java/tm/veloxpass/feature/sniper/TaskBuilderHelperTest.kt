@@ -82,6 +82,43 @@ class TaskBuilderHelperTest {
     }
 
     @Test
+    fun validatePassengersStepEnforcesAirEmailAndInfantAdultRule() {
+        val infantOnly = validPassenger("birth_certificate").copy(dobIso = "2024-06-01")
+        val airNoEmail = TaskBuilderUiState(
+            mode = TransportVertical.AIR,
+            passengers = listOf(validPassenger()),
+            contactEmail = "bad-email",
+        )
+        assertEquals(
+            errorToken(AppErrorCode.CONTACT_EMAIL_INVALID),
+            TaskBuilderHelper.validatePassengersStep(airNoEmail, phoneValid = true, today = today),
+        )
+        val airInfantAlone = TaskBuilderUiState(
+            mode = TransportVertical.AIR,
+            passengers = listOf(infantOnly),
+            contactEmail = "ali@example.tm",
+        )
+        assertEquals(
+            errorToken(AppErrorCode.AIR_INFANT_NEEDS_ADULT),
+            TaskBuilderHelper.validatePassengersStep(airInfantAlone, phoneValid = true, today = today),
+        )
+        val airAdultAndTwoInfants = TaskBuilderUiState(
+            mode = TransportVertical.AIR,
+            passengers = listOf(validPassenger(), infantOnly, infantOnly.copy(id = "p2")),
+            contactEmail = "ali@example.tm",
+        )
+        assertNull(TaskBuilderHelper.validatePassengersStep(airAdultAndTwoInfants, phoneValid = true, today = today))
+        assertEquals(
+            listOf(
+                tm.veloxpass.core.model.AirEffectiveTariff.ADULT,
+                tm.veloxpass.core.model.AirEffectiveTariff.INFANT_FREE,
+                tm.veloxpass.core.model.AirEffectiveTariff.INFANT_OVERFLOW_CHILD_HALF,
+            ),
+            tm.veloxpass.core.model.PassengerRules.airEffectiveTariffs(airAdultAndTwoInfants.passengers, today),
+        )
+    }
+
+    @Test
     fun validateTriggerAndCriteriaEnforcesTimeOrderScheduledFutureAndAutoPayCard() {
         val now = ZonedDateTime.of(2026, 11, 23, 10, 0, 0, 0, zone).toInstant()
         val base = TaskBuilderUiState(

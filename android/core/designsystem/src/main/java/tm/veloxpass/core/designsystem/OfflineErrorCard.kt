@@ -84,6 +84,8 @@ fun resolveAppErrorCode(context: Context, code: AppErrorCode, arg: String? = nul
     AppErrorCode.PASSENGER_INVALID_PASSPORT_EXPIRY ->
         context.getString(R.string.err_passenger_invalid_passport_expiry)
     AppErrorCode.CONTACT_PHONE_INVALID -> context.getString(R.string.err_contact_phone_invalid)
+    AppErrorCode.CONTACT_EMAIL_INVALID -> context.getString(R.string.err_contact_email_invalid)
+    AppErrorCode.AIR_INFANT_NEEDS_ADULT -> context.getString(R.string.err_air_infant_needs_adult)
     AppErrorCode.INVALID_TIME_RANGE -> context.getString(R.string.err_invalid_time_range)
     AppErrorCode.INVALID_SCHEDULED_TIME -> context.getString(R.string.err_invalid_scheduled_time)
     AppErrorCode.PAST_SCHEDULED_TIME -> context.getString(R.string.err_past_scheduled_time)

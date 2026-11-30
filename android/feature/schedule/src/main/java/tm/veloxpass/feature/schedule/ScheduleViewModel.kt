@@ -53,6 +53,7 @@ data class ScheduleUiState(
     val destinationId: String = "",
     val destinationLabel: String = "",
     val travelDateIso: String = LocalDate.now(ZoneId.of("Asia/Ashgabat")).plusDays(1).toString(),
+    val returnDateIso: String = "",
     val recentRoutes: List<RecentRouteRecord> = emptyList(),
     val schedules: List<ScheduleEntryDomain> = emptyList(),
     val offers: List<TripOfferDomain> = emptyList(),
@@ -200,7 +201,14 @@ class ScheduleViewModel @Inject constructor(
     }
 
     fun updateDate(isoDate: String) {
-        _uiState.update { it.copy(travelDateIso = isoDate, errorMessage = null) }
+        _uiState.update { st ->
+            val clearedReturn = if (st.returnDateIso.isNotBlank() && st.returnDateIso < isoDate) "" else st.returnDateIso
+            st.copy(travelDateIso = isoDate, returnDateIso = clearedReturn, errorMessage = null)
+        }
+    }
+
+    fun updateReturnDate(isoDate: String) {
+        _uiState.update { it.copy(returnDateIso = isoDate, errorMessage = null) }
     }
 
     fun swapLocations() {
@@ -402,6 +410,7 @@ class ScheduleViewModel @Inject constructor(
                     origin = s.originId,
                     destination = s.destinationId,
                     travelDate = s.travelDateIso,
+                    returnDate = s.returnDateIso.takeIf { s.mode == TransportVertical.AIR && it.isNotBlank() },
                 ).onSuccess { list ->
                     _uiState.update { it.copy(loading = false, offers = list, railLiveTrips = emptyList()) }
                 }.onFailure { err ->
@@ -478,6 +487,7 @@ class ScheduleViewModel @Inject constructor(
             destinationId = s.destinationId,
             destinationLabel = s.destinationLabel,
             travelDateIso = s.travelDateIso,
+            returnDateIso = if (s.mode == TransportVertical.AIR) s.returnDateIso else "",
             serviceNumber = serviceNumber,
             departureTime = departureTime,
         )

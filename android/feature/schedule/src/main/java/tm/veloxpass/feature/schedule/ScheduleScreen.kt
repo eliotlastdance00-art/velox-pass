@@ -80,6 +80,7 @@ fun ScheduleScreen(
     val language by viewModel.language.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     var showDatePicker by remember { mutableStateOf(false) }
+    var showReturnDatePicker by remember { mutableStateOf(false) }
 
     state.pickerTarget?.let {
         LocationPickerDialog(
@@ -117,6 +118,43 @@ fun ScheduleScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showDatePicker = false }) {
+                    Text(strings.closeLabel, color = CyberPalette.TextSecondary)
+                }
+            },
+        ) {
+            DatePicker(state = pickerState)
+        }
+    }
+
+    if (showReturnDatePicker) {
+        val seedIso = state.returnDateIso.ifBlank { state.travelDateIso }
+        val initialMs = runCatching {
+            LocalDate.parse(seedIso).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        }.getOrNull()
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = initialMs,
+            selectableDates = FutureOrTodaySelectableDates,
+        )
+        DatePickerDialog(
+            onDismissRequest = { showReturnDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pickerState.selectedDateMillis?.let { ms ->
+                            val picked = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()
+                            val pickedIso = picked.toString()
+                            if (pickedIso >= state.travelDateIso) {
+                                viewModel.updateReturnDate(pickedIso)
+                            }
+                        }
+                        showReturnDatePicker = false
+                    },
+                ) {
+                    Text(stringResource(R.string.btn_ok), color = CyberPalette.Cyan)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showReturnDatePicker = false }) {
                     Text(strings.closeLabel, color = CyberPalette.TextSecondary)
                 }
             },
@@ -175,6 +213,8 @@ fun ScheduleScreen(
                 onOpenDestinationPicker = { viewModel.openPicker(PickerTarget.DESTINATION) },
                 onSwapLocations = viewModel::swapLocations,
                 onOpenDatePicker = { showDatePicker = true },
+                onOpenReturnDatePicker = { showReturnDatePicker = true },
+                onClearReturnDate = { viewModel.updateReturnDate("") },
                 onSelectDate = viewModel::updateDate,
                 onSearch = viewModel::search,
                 onCreateSniper = { onCreateSniperFromSchedule(viewModel.buildPrefill()) },

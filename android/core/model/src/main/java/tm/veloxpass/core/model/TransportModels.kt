@@ -115,6 +115,13 @@ enum class AirAgeGroup {
     ADULT,
 }
 
+enum class AirEffectiveTariff {
+    INFANT_FREE,
+    INFANT_OVERFLOW_CHILD_HALF,
+    CHILD_HALF,
+    ADULT,
+}
+
 object PassengerRules {
     val PASSPORT_SERIES: List<String> = listOf(
         "I-AS", "II-AS", "I-AK", "II-AK", "I-AH", "II-AH", "I-BN", "II-BN",
@@ -207,5 +214,39 @@ object PassengerRules {
             age < 12 -> AirAgeGroup.CHILD
             else -> AirAgeGroup.ADULT
         }
+    }
+
+    fun airEffectiveTariffs(
+        passengers: List<PassengerDraft>,
+        referenceDate: LocalDate = LocalDate.now(),
+    ): List<AirEffectiveTariff?> {
+        val groups = passengers.map { airAgeGroup(it.dobIso, referenceDate) }
+        var freeInfantsRemaining = groups.count { it == AirAgeGroup.ADULT }
+        return groups.map { group ->
+            when (group) {
+                AirAgeGroup.ADULT -> AirEffectiveTariff.ADULT
+                AirAgeGroup.CHILD -> AirEffectiveTariff.CHILD_HALF
+                AirAgeGroup.INFANT -> {
+                    if (freeInfantsRemaining > 0) {
+                        freeInfantsRemaining -= 1
+                        AirEffectiveTariff.INFANT_FREE
+                    } else {
+                        AirEffectiveTariff.INFANT_OVERFLOW_CHILD_HALF
+                    }
+                }
+                null -> null
+            }
+        }
+    }
+
+    fun isValidEmail(raw: String): Boolean {
+        val trimmed = raw.trim()
+        val atIdx = trimmed.indexOf('@')
+        if (atIdx <= 0 || atIdx != trimmed.lastIndexOf('@')) return false
+        val local = trimmed.substring(0, atIdx)
+        val domain = trimmed.substring(atIdx + 1)
+        if (local.any { it.isWhitespace() } || domain.any { it.isWhitespace() }) return false
+        val dotIdx = domain.indexOf('.')
+        return dotIdx > 0 && !domain.endsWith('.')
     }
 }

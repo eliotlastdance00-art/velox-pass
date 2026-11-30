@@ -148,8 +148,14 @@ fun StepPassengersContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel) {
             }
         }
 
+        val airEffective = if (state.mode == TransportVertical.AIR) {
+            PassengerRules.airEffectiveTariffs(state.passengers)
+        } else {
+            emptyList()
+        }
+
         state.passengers.forEachIndexed { idx, p ->
-            val ageGroup = PassengerRules.airAgeGroup(p.dobIso)
+            val airTariff = airEffective.getOrNull(idx)
             val isChildRail = PassengerRules.isChildForMode(p.dobIso, TransportVertical.RAIL)
             val isBirthCert = p.identityType == "birth_certificate"
 
@@ -168,16 +174,18 @@ fun StepPassengersContent(state: TaskBuilderUiState, vm: TaskBuilderViewModel) {
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (state.mode == TransportVertical.AIR && ageGroup != null) {
-                            val badgeText = when (ageGroup) {
-                                tm.veloxpass.core.model.AirAgeGroup.INFANT ->
-                                    stringResource(R.string.sniper_tariff_child_fmt, 5)
-                                tm.veloxpass.core.model.AirAgeGroup.CHILD ->
-                                    stringResource(R.string.sniper_tariff_child_fmt, 12)
-                                tm.veloxpass.core.model.AirAgeGroup.ADULT ->
-                                    stringResource(R.string.sniper_tariff_adult)
+                        if (state.mode == TransportVertical.AIR && airTariff != null) {
+                            val (badgeText, badgeColor) = when (airTariff) {
+                                tm.veloxpass.core.model.AirEffectiveTariff.INFANT_FREE ->
+                                    stringResource(R.string.sniper_tariff_infant_free) to CyberPalette.Emerald
+                                tm.veloxpass.core.model.AirEffectiveTariff.INFANT_OVERFLOW_CHILD_HALF ->
+                                    stringResource(R.string.sniper_tariff_child_half_fmt, "<5") to CyberPalette.Amber
+                                tm.veloxpass.core.model.AirEffectiveTariff.CHILD_HALF ->
+                                    stringResource(R.string.sniper_tariff_child_half_fmt, "5-12") to CyberPalette.SkyAccent
+                                tm.veloxpass.core.model.AirEffectiveTariff.ADULT ->
+                                    stringResource(R.string.sniper_tariff_adult) to CyberPalette.SkyAccent
                             }
-                            CyberStatusChip(badgeText, CyberPalette.SkyAccent)
+                            CyberStatusChip(badgeText, badgeColor)
                         } else if (state.mode == TransportVertical.RAIL && isChildRail != null) {
                             CyberStatusChip(
                                 label = if (isChildRail) stringResource(R.string.sniper_tariff_child_fmt, 10)

@@ -142,6 +142,12 @@ impl SniperTaskConfig {
             }
         }
 
+        if self.mode == TransportMode::Air && !is_valid_email(&self.contact.email) {
+            return Err(DomainError::InvalidForm(
+                "valid contact email is required for air booking".into(),
+            ));
+        }
+
         if let Some(min_t) = self.departure_time_min.as_deref() {
             if !is_valid_hhmm(min_t) {
                 return Err(DomainError::InvalidForm(
@@ -194,6 +200,19 @@ fn is_valid_hhmm(raw: &str) -> bool {
         return false;
     };
     h < 24 && m < 60
+}
+
+fn is_valid_email(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    let Some((local, domain)) = trimmed.split_once('@') else {
+        return false;
+    };
+    !local.is_empty()
+        && !local.contains(char::is_whitespace)
+        && domain.contains('.')
+        && !domain.starts_with('.')
+        && !domain.ends_with('.')
+        && !domain.contains(char::is_whitespace)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -333,6 +352,14 @@ mod tests {
         };
         assert!(matches!(
             bad_sched.validate(),
+            Err(DomainError::InvalidForm(_))
+        ));
+
+        let mut air_bad_email = valid_config();
+        air_bad_email.mode = TransportMode::Air;
+        air_bad_email.contact.email = "not-an-email".into();
+        assert!(matches!(
+            air_bad_email.validate(),
             Err(DomainError::InvalidForm(_))
         ));
     }

@@ -102,6 +102,8 @@ fun classifyFfiError(error: Throwable): UiErrorInfo {
 }
 
 private fun mapInvalidFormCode(lower: String): AppErrorCode = when {
+    lower.contains("email") -> AppErrorCode.CONTACT_EMAIL_INVALID
+    lower.contains("infant") -> AppErrorCode.AIR_INFANT_NEEDS_ADULT
     lower.contains("differ") -> AppErrorCode.ROUTE_SAME
     lower.contains("origin") || lower.contains("destination") -> AppErrorCode.ROUTE_REQUIRED
     lower.contains("return") -> AppErrorCode.INVALID_RETURN_DATE

@@ -7,7 +7,7 @@ use velox_domain::model::offer::{AirCabinClass, AirCabinOption};
 use velox_domain::model::passenger::{ContactInfo, Gender, PassengerInput, Tariff};
 use velox_domain::model::ticket::BankKind;
 
-use crate::models::{RawBank, RawBookingClass, TM_TRIP_ONE_WAY};
+use crate::models::{RawBank, RawBookingClass, TM_TRIP_ONE_WAY, TM_TRIP_ROUND_TRIP};
 
 pub fn default_bank_code(bank: BankKind) -> &'static str {
     match bank {
@@ -45,17 +45,18 @@ impl<'a> SplitPassengers<'a> {
     }
 }
 
-/// Split passengers into `.tm` domestic tariff buckets:
-/// - `< 5` years: `infant` (free, no separate seat)
-/// - `5..12` years (or `Tariff::Child`): `child`
-/// - `>= 12` years: `adult`
+/// Split passengers into `.tm` domestic tariff buckets per official Turkmenistan Airlines rules:
+/// - `< 5` years: up to **1 per accompanying adult** is `infant` (free, no separate seat);
+///   any additional `< 5` child overflows into `child` (50% fare with separate seat).
+/// - `5..12` years (or `Tariff::Child`): `child` (50% fare with separate seat).
+/// - `>= 12` years: `adult`.
 pub fn split_passenger_tariffs<'a>(
     passengers: &'a [PassengerInput],
     today: NaiveDate,
 ) -> Result<SplitPassengers<'a>, DomainError> {
     let mut adults = Vec::new();
     let mut children = Vec::new();
-    let mut infants = Vec::new();
+    let mut under_five = Vec::new();
 
     for p in passengers {
         let dob = NaiveDate::parse_from_str(p.dob.trim(), "%Y-%m-%d")
@@ -70,11 +71,28 @@ pub fn split_passenger_tariffs<'a>(
             age -= 1;
         }
         if age < 5 {
-            infants.push(p);
+            under_five.push(p);
         } else if age < 12 || p.tariff == Tariff::Child {
             children.push(p);
         } else {
             adults.push(p);
+        }
+    }
+
+    if !under_five.is_empty() && adults.is_empty() {
+        return Err(DomainError::InvalidForm(
+            "an infant under 5 requires at least one accompanying adult passenger".into(),
+        ));
+    }
+
+    let max_lap_infants = adults.len();
+    let mut infants = Vec::with_capacity(under_five.len().min(max_lap_infants));
+    for (idx, p) in under_five.into_iter().enumerate() {
+        if idx < max_lap_infants {
+            infants.push(p);
+        } else {
+            // Second+ under-5 child with the same adult occupies a separate 50% CHD seat.
+            children.push(p);
         }
     }
 
@@ -94,6 +112,7 @@ pub fn build_create_booking_json(
     captcha_api: &str,
     search_id: i64,
     booking_class_id: i64,
+    return_leg: Option<(i64, i64)>,
     payment_type: &str,
     split: &SplitPassengers<'_>,
     contact: &ContactInfo,
@@ -104,7 +123,13 @@ pub fn build_create_booking_json(
     map.insert("searchKey".into(), json!(search_key));
     map.insert("key".into(), json!(captcha_key));
     map.insert("captcha_api".into(), json!(captcha_api));
-    map.insert("tripType".into(), json!(TM_TRIP_ONE_WAY));
+    if let Some((ret_search_id, ret_bc_id)) = return_leg {
+        map.insert("tripType".into(), json!(TM_TRIP_ROUND_TRIP));
+        map.insert("returnSearchId".into(), json!(ret_search_id));
+        map.insert("returnBookingClassId".into(), json!(ret_bc_id));
+    } else {
+        map.insert("tripType".into(), json!(TM_TRIP_ONE_WAY));
+    }
     map.insert("resident".into(), json!(1));
     map.insert("searchId".into(), json!(search_id));
     map.insert("bookingClassId".into(), json!(booking_class_id));
@@ -339,6 +364,7 @@ mod tests {
             "4821",
             42,
             777,
+            None,
             "halkbank",
             &split,
             &ContactInfo {
@@ -356,5 +382,65 @@ mod tests {
         assert_eq!(payload["infantdob1"], "01/15/2024");
         assert_eq!(payload["paymentType"], "halkbank");
         assert_eq!(payload["resident"], 1);
+        assert_eq!(payload["tripType"], "ow");
+    }
+
+    #[test]
+    fn enforces_max_one_lap_infant_per_adult_and_round_trip_payload() {
+        let today = NaiveDate::from_ymd_opt(2026, 11, 23).unwrap();
+        let adult = PassengerInput {
+            name: "ALI".into(),
+            surname: "WELIYEW".into(),
+            dob: "1990-01-01".into(),
+            gender: Gender::Male,
+            tariff: Tariff::Adult,
+            identity_type: IdentityType::Passport,
+            identity_prefix: "I-AS".into(),
+            identity_number: "123456".into(),
+            nationality: None,
+            passport_expiry: None,
+        };
+        let mut inf1 = adult.clone();
+        inf1.name = "INF1".into();
+        inf1.dob = "2024-02-01".into();
+        inf1.identity_type = IdentityType::BirthCertificate;
+        inf1.identity_prefix.clear();
+
+        let mut inf2 = inf1.clone();
+        inf2.name = "INF2".into();
+        inf2.dob = "2025-03-01".into();
+
+        // Unaccompanied infant is rejected.
+        assert!(split_passenger_tariffs(&[inf1.clone()], today).is_err());
+
+        // 1 adult + 2 under-5 infants => 1 lap infant + 1 overflow CHD seated child.
+        let split = split_passenger_tariffs(&[adult, inf1, inf2], today).unwrap();
+        assert_eq!(split.adults.len(), 1);
+        assert_eq!(split.infants.len(), 1);
+        assert_eq!(split.children.len(), 1);
+        assert_eq!(split.seated_count(), 2);
+
+        let rt = build_create_booking_json(
+            "SK-RT",
+            "",
+            "",
+            101,
+            555,
+            Some((202, 666)),
+            "senagat",
+            &split,
+            &ContactInfo {
+                phone_digits: "63123456".into(),
+                email: "ali@example.tm".into(),
+            },
+            216,
+            today,
+        )
+        .unwrap();
+        assert_eq!(rt["tripType"], "rt");
+        assert_eq!(rt["returnSearchId"], 202);
+        assert_eq!(rt["returnBookingClassId"], 666);
+        assert_eq!(rt["infantname1"], "INF1");
+        assert_eq!(rt["childname1"], "INF2");
     }
 }
