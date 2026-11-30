@@ -219,6 +219,7 @@
     <string name="err_internal">Произошла ошибка. Попробуйте ещё раз.</string>
 
     <string name="schedule_no_trains_snipe">Нет доступных поездов · %1$s</string>
+    <string name="schedule_no_flights_snipe">Нет доступных рейсов · %1$s</string>
     <string name="schedule_sold_out">РАСПРОДАНО</string>
     <string name="schedule_sold_out_snipe">Мест нет · %1$s</string>
     <string name="schedule_radar_title">Радар мест на 5 дней</string>
@@ -364,6 +365,12 @@
     <string name="tickets_seat_label">Место</string>
     <string name="tickets_qr_btn">QR Код</string>
     <string name="tickets_pdf_btn">PDF Билет</string>
+    <string name="tickets_pnr_fmt">PNR: %1$s</string>
+    <string name="tickets_pnr_masked">PNR: ••••••</string>
+    <string name="tickets_air_rules_hdr">ПРАВИЛА ВНУТРЕННИХ РЕЙСОВ</string>
+    <string name="tickets_air_baggage_rule">Багаж: 20 кг (вкл. 5 кг ручной клади)</string>
+    <string name="tickets_air_checkin_rule">Регистрация: открывается за 2 ч, закрывается за 40 мин</string>
+    <string name="tickets_air_refund_rule">Возврат: удержание 10% (3–24 ч) · 25% (&lt;3 ч / неявка)</string>
     <string name="checkout_in_app_gateway">ВСТРОЕННЫЙ ШЛЮЗ</string>
     <string name="checkout_verify_short">Проверить</string>
     <string name="checkout_hold_active">Бронь активна</string>

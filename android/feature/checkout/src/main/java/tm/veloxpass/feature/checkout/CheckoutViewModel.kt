@@ -1,14 +1,17 @@
 package tm.veloxpass.feature.checkout
 
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import tm.veloxpass.core.data.VeloxRepository
 import tm.veloxpass.core.data.classifyFfiError
@@ -49,6 +52,8 @@ class CheckoutViewModel @Inject constructor(
     val uiState: StateFlow<CheckoutUiState> = _uiState.asStateFlow()
 
     private var smsJob: Job? = null
+    private var countdownJob: Job? = null
+    private var deadlineElapsedMs: Long? = null
 
     fun attachHold(hold: BookingHoldDomain) {
         val cards = vault.getCards()
@@ -58,15 +63,36 @@ class CheckoutViewModel @Inject constructor(
         } else {
             null
         }
+        val initialRemaining = hold.expiresAtUnix?.let { exp ->
+            (exp - (System.currentTimeMillis() / 1000L)).coerceAtLeast(0L)
+        }
+        deadlineElapsedMs = initialRemaining?.let { SystemClock.elapsedRealtime() + it * 1_000L }
         _uiState.value = CheckoutUiState(
             hold = hold,
             cards = cards,
             selectedCardId = matching?.id.orEmpty(),
             cvcOverride = matching?.cvc.orEmpty(),
             biometricRequired = settings.isBiometricRequiredForCards(),
+            remainingSecs = initialRemaining,
             fallbackUrl = autoBankUrl,
         )
+        startCountdownTicker()
         refreshPaymentStatus()
+    }
+
+    private fun startCountdownTicker() {
+        countdownJob?.cancel()
+        countdownJob = viewModelScope.launch {
+            while (isActive) {
+                delay(1_000L)
+                val st = _uiState.value
+                if (st.completed) break
+                val deadline = deadlineElapsedMs ?: continue
+                val nextRem = ((deadline - SystemClock.elapsedRealtime()) / 1_000L).coerceAtLeast(0L)
+                _uiState.update { it.copy(remainingSecs = nextRem) }
+                if (nextRem == 0L) break
+            }
+        }
     }
 
     fun openBankCheckoutPage() {
@@ -86,9 +112,15 @@ class CheckoutViewModel @Inject constructor(
         viewModelScope.launch {
             repo.getPaymentSessionInfo(hold.bank, mdOrder).onSuccess { info ->
                 if (info.isPaid) {
+                    countdownJob?.cancel()
                     _uiState.update { it.copy(completed = true, fallbackUrl = null) }
                 } else {
-                    _uiState.update { it.copy(remainingSecs = info.remainingSecs) }
+                    info.remainingSecs?.let { secs ->
+                        deadlineElapsedMs = SystemClock.elapsedRealtime() + secs * 1_000L
+                    }
+                    _uiState.update {
+                        it.copy(remainingSecs = info.remainingSecs ?: it.remainingSecs)
+                    }
                 }
             }
         }
@@ -181,6 +213,7 @@ class CheckoutViewModel @Inject constructor(
         when (outcome) {
             is PaymentOutcomeDomain.Completed -> {
                 smsJob?.cancel()
+                countdownJob?.cancel()
                 _uiState.update { it.copy(busy = false, completed = true, acsChallenge = null, fallbackUrl = null) }
             }
             is PaymentOutcomeDomain.Redirected -> {
@@ -217,5 +250,6 @@ class CheckoutViewModel @Inject constructor(
     override fun onCleared() {
         super.onCleared()
         smsJob?.cancel()
+        countdownJob?.cancel()
     }
 }

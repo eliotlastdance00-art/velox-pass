@@ -43,24 +43,65 @@ impl TurkmenBankGateway {
     }
 
     fn resolve_rest_base(&self, checkout_url: &str) -> (String, bool) {
-        if checkout_url.trim().is_empty() || checkout_url.contains("/paygw/") {
-            return (
-                format!("{}{}", self.proxy_origin, paygw_proxy_base(self.bank)),
-                true,
-            );
-        }
-        if let Ok(parsed) = Url::parse(checkout_url) {
-            if let Some(host) = parsed.host_str() {
-                return (
-                    format!("{}://{}/payment/rest", parsed.scheme(), host),
-                    false,
-                );
+        let trimmed = checkout_url.trim();
+        if !trimmed.is_empty() && !trimmed.contains("/paygw/") {
+            if let Some(direct) = Self::try_direct_rest_base(trimmed) {
+                return (direct, false);
             }
         }
         (
             format!("{}{}", self.proxy_origin, paygw_proxy_base(self.bank)),
             true,
         )
+    }
+
+    fn try_direct_rest_base(checkout_url: &str) -> Option<String> {
+        let parsed = Url::parse(checkout_url).ok()?;
+        let scheme = parsed.scheme();
+        let host = parsed.host_str()?;
+        if !Self::is_trusted_direct_host(scheme, host) {
+            return None;
+        }
+        let origin = parsed.port().map_or_else(
+            || format!("{scheme}://{host}"),
+            |p| format!("{scheme}://{host}:{p}"),
+        );
+        let prefix = parsed
+            .path()
+            .find("/payment/rest")
+            .map_or("", |idx| parsed.path()[..idx].trim_end_matches('/'));
+        Some(format!("{origin}{prefix}/payment/rest"))
+    }
+
+    fn is_trusted_direct_host(scheme: &str, host: &str) -> bool {
+        let lower = host.to_ascii_lowercase();
+        let is_loopback = lower == "127.0.0.1" || lower == "localhost" || lower == "[::1]";
+        if is_loopback {
+            return scheme == "http" || scheme == "https";
+        }
+        if scheme != "https" {
+            return false;
+        }
+        lower == "mpi.gov.tm"
+            || lower.ends_with(".mpi.gov.tm")
+            || lower == "railway.gov.tm"
+            || lower == "turkmenistanairlines.tm"
+            || lower.ends_with(".tm")
+                && (lower.contains("bank")
+                    || lower.contains("altyn")
+                    || lower.contains("senagat")
+                    || lower.contains("mpi"))
+    }
+
+    fn extract_order_id(checkout_url: &str) -> Option<String> {
+        Url::parse(checkout_url).ok().and_then(|u| {
+            u.query_pairs()
+                .find(|(k, _)| {
+                    k.eq_ignore_ascii_case("mdorder") || k.eq_ignore_ascii_case("orderid")
+                })
+                .map(|(_, v)| v.trim().to_string())
+                .filter(|v| !v.is_empty())
+        })
     }
 
     async fn post_paygw_form_at<T: DeserializeOwned>(
@@ -182,11 +223,14 @@ impl PaymentGateway for TurkmenBankGateway {
         card: &CardCredentials,
         locale: Locale,
     ) -> Result<PaymentOutcome, DomainError> {
-        let md_order = hold
+        let extracted_order = hold
             .md_order
             .as_deref()
             .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned)
+            .or_else(|| Self::extract_order_id(&hold.checkout_url))
             .ok_or_else(|| DomainError::PaymentError("missing mdOrder on booking hold".into()))?;
+        let md_order = extracted_order.as_str();
         let pan: String = card.pan.chars().filter(|c| c.is_ascii_digit()).collect();
         if !is_valid_pan(&pan) {
             return Err(DomainError::InvalidCard);
@@ -349,5 +393,46 @@ impl PaymentGateway for TurkmenBankGateway {
             is_paid: status.order_status == Some(2) || status.redirect.is_some(),
             amount_dirham,
         })
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolves_mpi_and_paygw_rest_bases_and_order_ids() {
+        let pool = Arc::new(HttpSessionPool::new().unwrap());
+        let gw = TurkmenBankGateway::new(BankKind::AltynAsyr, "https://railway.gov.tm", pool);
+
+        let (mpi_base, mpi_proxied) =
+            gw.resolve_rest_base("https://mpi.gov.tm/payment/merchants/tm/pay.html?mdOrder=abc-1");
+        assert_eq!(mpi_base, "https://mpi.gov.tm/payment/rest");
+        assert!(!mpi_proxied);
+
+        let (local_base, local_proxied) =
+            gw.resolve_rest_base("http://127.0.0.1:18443/payment/merchants/pay?orderId=ord-9");
+        assert_eq!(local_base, "http://127.0.0.1:18443/payment/rest");
+        assert!(!local_proxied);
+
+        let (proxy_base, is_proxied) =
+            gw.resolve_rest_base("https://railway.gov.tm/paygw/altyn/payment/pay.html");
+        assert_eq!(proxy_base, "https://railway.gov.tm/paygw/altyn");
+        assert!(is_proxied);
+
+        assert_eq!(
+            TurkmenBankGateway::extract_order_id("https://mpi.gov.tm/pay?orderId=ORD-42"),
+            Some("ORD-42".into())
+        );
+        assert_eq!(
+            TurkmenBankGateway::extract_order_id("https://mpi.gov.tm/pay?MDORDER=MD-77"),
+            Some("MD-77".into())
+        );
+
+        let (untrusted_base, untrusted_proxied) =
+            gw.resolve_rest_base("https://evil.example/payment/pay.html?mdOrder=x");
+        assert_eq!(untrusted_base, "https://railway.gov.tm/paygw/altyn");
+        assert!(untrusted_proxied);
     }
 }

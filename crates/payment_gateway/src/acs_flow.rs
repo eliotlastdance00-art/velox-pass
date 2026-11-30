@@ -5,7 +5,9 @@ use velox_domain::policy::validation::is_valid_otp_range;
 use velox_infra_http::HttpSessionPool;
 
 use crate::session_models::ProcessFormResponse;
-use crate::three_ds::{acs_proxy_base, parse_acs_html, rewrite_acs_proxy_url, AcsParsedPage};
+use crate::three_ds::{
+    acs_proxy_base, parse_acs_html_with_mode, rewrite_acs_proxy_url, AcsParsedPage,
+};
 
 pub(crate) async fn run_acs_challenge(
     pool: &HttpSessionPool,
@@ -16,9 +18,15 @@ pub(crate) async fn run_acs_challenge(
     is_proxied: bool,
     res: &ProcessFormResponse,
 ) -> Result<PaymentOutcome, DomainError> {
-    let acs_origin = Url::parse(acs_url)
-        .ok()
-        .map(|u| format!("{}://{}", u.scheme(), u.host_str().unwrap_or("")));
+    let acs_origin = Url::parse(acs_url).ok().map(|u| {
+        let port_suffix = u.port().map_or_else(String::new, |p| format!(":{p}"));
+        format!(
+            "{}://{}{}",
+            u.scheme(),
+            u.host_str().unwrap_or(""),
+            port_suffix
+        )
+    });
 
     let (acs_action_rel, full_acs_url) = if is_proxied {
         let Some(proxy_rel) = rewrite_acs_proxy_url(bank, acs_url, acs_origin.as_deref()) else {
@@ -54,7 +62,13 @@ pub(crate) async fn run_acs_challenge(
         .await
         .map_err(|e| DomainError::PaymentError(format!("ACS read failed: {e}")))?;
 
-    match parse_acs_html(bank, &acs_action_rel, acs_origin.as_deref(), &html) {
+    match parse_acs_html_with_mode(
+        bank,
+        &acs_action_rel,
+        acs_origin.as_deref(),
+        &html,
+        is_proxied,
+    ) {
         AcsParsedPage::OtpChallenge { challenge } => {
             Ok(PaymentOutcome::AcsOtpRequired { challenge })
         }
@@ -74,7 +88,13 @@ pub(crate) async fn run_acs_challenge(
                 .text()
                 .await
                 .map_err(|e| DomainError::PaymentError(format!("ACS step-2 read failed: {e}")))?;
-            match parse_acs_html(bank, &auto_form.action, acs_origin.as_deref(), &html2) {
+            match parse_acs_html_with_mode(
+                bank,
+                &auto_form.action,
+                acs_origin.as_deref(),
+                &html2,
+                is_proxied,
+            ) {
                 AcsParsedPage::OtpChallenge { challenge } => {
                     Ok(PaymentOutcome::AcsOtpRequired { challenge })
                 }
@@ -134,7 +154,18 @@ pub(crate) async fn post_acs_otp(
         return Ok(PaymentOutcome::Completed);
     }
 
-    match parse_acs_html(bank, action_url, None, &html) {
+    let is_proxied = !action_url.starts_with("http");
+    let acs_origin = Url::parse(action_url).ok().map(|u| {
+        let port_suffix = u.port().map_or_else(String::new, |p| format!(":{p}"));
+        format!(
+            "{}://{}{}",
+            u.scheme(),
+            u.host_str().unwrap_or(""),
+            port_suffix
+        )
+    });
+
+    match parse_acs_html_with_mode(bank, action_url, acs_origin.as_deref(), &html, is_proxied) {
         AcsParsedPage::OtpChallenge { challenge } => {
             if let Some(ref err_msg) = challenge.error_message {
                 let lower = err_msg.to_lowercase();
@@ -166,8 +197,15 @@ pub(crate) async fn post_acs_otp(
                 })?;
             let callback_url = resp2.url().to_string();
             let callback_body = resp2.text().await.unwrap_or_default();
+            let cb_proxied = !next_url.starts_with("http");
             if matches!(
-                parse_acs_html(bank, &auto_form.action, None, &callback_body),
+                parse_acs_html_with_mode(
+                    bank,
+                    &auto_form.action,
+                    acs_origin.as_deref(),
+                    &callback_body,
+                    cb_proxied,
+                ),
                 AcsParsedPage::Completed { .. }
             ) {
                 Ok(PaymentOutcome::Completed)

@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.google.zxing.BarcodeFormat
@@ -35,6 +36,8 @@ import com.google.zxing.qrcode.QRCodeWriter
 import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.model.TicketPassDomain
+import tm.veloxpass.core.model.TransportVertical
+import tm.veloxpass.core.model.formatDirhamAsTmt
 
 @Composable
 internal fun TicketPdfViewerDialog(
@@ -138,15 +141,35 @@ internal fun TicketQrDialog(
                     }
                 }
                 Text(
-                    text = if (cloak) "••••••" else "${ticket.passengerName} · ${ticket.unitAssignment}",
+                    text = if (cloak) {
+                        stringResource(R.string.tickets_pnr_masked)
+                    } else {
+                        stringResource(R.string.tickets_pnr_fmt, ticket.bookingReference)
+                    },
+                    color = CyberPalette.Cyan,
+                    fontFamily = FontFamily.Monospace,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                val label = if (cloak) {
+                    "••••••"
+                } else {
+                    val name = ticket.passengerName.ifBlank { ticket.bookingReference }
+                    "$name · ${ticket.unitAssignment}"
+                }
+                Text(
+                    text = label,
                     color = CyberPalette.TextPrimary,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = ticket.departureAt,
-                    color = CyberPalette.Cyan,
+                    text = "${ticket.departureAt} · ${formatDirhamAsTmt(ticket.totalDirham)}",
+                    color = CyberPalette.TextSecondary,
                     style = MaterialTheme.typography.bodySmall,
                 )
+                if (ticket.mode == TransportVertical.AIR) {
+                    AirFareRulesCard()
+                }
             }
         },
         confirmButton = {
@@ -155,6 +178,43 @@ internal fun TicketQrDialog(
             }
         },
     )
+}
+
+@Composable
+private fun AirFareRulesCard() {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = CyberPalette.ElevatedSurface,
+        border = BorderStroke(1.dp, CyberPalette.Hairline),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.tickets_air_rules_hdr),
+                color = CyberPalette.SkyAccent,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = stringResource(R.string.tickets_air_baggage_rule),
+                color = CyberPalette.TextSecondary,
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Text(
+                text = stringResource(R.string.tickets_air_checkin_rule),
+                color = CyberPalette.TextSecondary,
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Text(
+                text = stringResource(R.string.tickets_air_refund_rule),
+                color = CyberPalette.Amber,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
 }
 
 private fun generateQrBitmap(payload: String, sizePx: Int = 512): Bitmap? {

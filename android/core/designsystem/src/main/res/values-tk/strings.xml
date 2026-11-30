@@ -219,6 +219,7 @@
     <string name="err_internal">Näsazlyk ýüze çykdy. Täzeden synanyşyň.</string>
 
     <string name="schedule_no_trains_snipe">Elýeterli otly ýok · %1$s</string>
+    <string name="schedule_no_flights_snipe">Elýeterli uçar ýok · %1$s</string>
     <string name="schedule_sold_out">SATYLDY</string>
     <string name="schedule_sold_out_snipe">Satyldy · %1$s</string>
     <string name="schedule_radar_title">5 günlük ýer barlagy</string>
@@ -364,6 +365,12 @@
     <string name="tickets_seat_label">Ýerleşiş belgisi</string>
     <string name="tickets_qr_btn">QR Kod</string>
     <string name="tickets_pdf_btn">PDF Bilet</string>
+    <string name="tickets_pnr_fmt">PNR: %1$s</string>
+    <string name="tickets_pnr_masked">PNR: ••••••</string>
+    <string name="tickets_air_rules_hdr">IÇERKI UÇUŞ DÜZGÜNLERI</string>
+    <string name="tickets_air_baggage_rule">Goş: 20 kg (şol sanda 5 kg el goşy)</string>
+    <string name="tickets_air_checkin_rule">Hasaba alyş: 2 sag öň açylýar, 40 min öň ýapylýar</string>
+    <string name="tickets_air_refund_rule">Gaýtaryş tutumy: 10% (3–24 sag) · 25% (&lt;3 sag / gelmedikde)</string>
     <string name="checkout_in_app_gateway">IN-APP GATEWAY</string>
     <string name="checkout_verify_short">Barla</string>
     <string name="checkout_hold_active">Bron saklanýar</string>

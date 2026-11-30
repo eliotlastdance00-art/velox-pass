@@ -34,6 +34,15 @@ use crate::provider_helpers::{
 };
 use crate::tm_client::TmClient;
 
+fn extract_md_order(checkout_url: &str) -> Option<String> {
+    Url::parse(checkout_url).ok().and_then(|u| {
+        u.query_pairs()
+            .find(|(k, _)| k.eq_ignore_ascii_case("mdorder") || k.eq_ignore_ascii_case("orderid"))
+            .map(|(_, v)| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+    })
+}
+
 const MAX_OFFER_CACHE_ENTRIES: usize = 256;
 
 #[derive(Debug, Clone)]
@@ -411,14 +420,11 @@ impl TransportProvider for AviationProvider {
             return Err(DomainError::Protocol(msg));
         }
 
-        let md_order = Url::parse(&summary_res.checkout_url).ok().and_then(|u| {
-            u.query_pairs()
-                .find(|(k, _)| k == "mdOrder")
-                .map(|(_, v)| v.to_string())
-        });
+        let md_order = extract_md_order(&summary_res.checkout_url);
         let hold_id = md_order
             .clone()
             .unwrap_or_else(|| format!("air-{}-{}", cached.item.search_id, bc.booking_class_id));
+        let expires_at_unix = Some(chrono::Utc::now().timestamp() + 900);
 
         Ok(BookingHold {
             hold_id,
@@ -426,7 +432,7 @@ impl TransportProvider for AviationProvider {
             bank,
             md_order,
             total_dirham,
-            expires_at_unix: None,
+            expires_at_unix,
             summary: HoldSummary {
                 mode: TransportMode::Air,
                 service_number: offer.service_number.clone(),
