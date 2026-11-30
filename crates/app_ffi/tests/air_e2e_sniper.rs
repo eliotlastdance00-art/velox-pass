@@ -83,42 +83,37 @@ impl CheckoutHostBridge for E2eHostBridge {
 async fn read_req(stream: &mut tokio::net::TcpStream) -> Option<(String, String, String)> {
     let mut buf = Vec::with_capacity(4096);
     let mut tmp = [0_u8; 2048];
-    let header_end;
-    loop {
+    let header_end = loop {
         let n = stream.read(&mut tmp).await.ok()?;
         if n == 0 {
             return None;
         }
         buf.extend_from_slice(&tmp[..n]);
         if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
-            header_end = pos + 4;
-            break;
+            break pos + 4;
         }
-    }
-    let headers = String::from_utf8_lossy(&buf[..header_end]).to_string();
-    let content_length = headers
+    };
+    let head = String::from_utf8_lossy(&buf[..header_end]).to_string();
+    let content_len = head
         .lines()
         .find_map(|l| {
             let (k, v) = l.split_once(':')?;
-            if k.eq_ignore_ascii_case("content-length") {
-                v.trim().parse::<usize>().ok()
-            } else {
-                None
-            }
+            k.eq_ignore_ascii_case("content-length")
+                .then(|| v.trim().parse::<usize>().ok())
+                .flatten()
         })
         .unwrap_or(0);
-    while buf.len() < header_end + content_length {
+    while buf.len() < header_end + content_len {
         let n = stream.read(&mut tmp).await.ok()?;
         if n == 0 {
             break;
         }
         buf.extend_from_slice(&tmp[..n]);
     }
-    let first_line = headers.lines().next().unwrap_or("");
-    let mut parts = first_line.split_whitespace();
+    let mut parts = head.lines().next().unwrap_or("").split_whitespace();
     let method = parts.next().unwrap_or("").to_string();
     let path = parts.next().unwrap_or("").to_string();
-    let body = String::from_utf8_lossy(&buf[header_end..header_end + content_length]).to_string();
+    let body = String::from_utf8_lossy(&buf[header_end..header_end + content_len]).to_string();
     Some((method, path, body))
 }
 
@@ -134,6 +129,122 @@ async fn write_resp(
         body.len()
     );
     let _ = stream.write_all(resp.as_bytes()).await;
+}
+
+async fn handle_mock_request(
+    stream: &mut tokio::net::TcpStream,
+    method: &str,
+    path: &str,
+    body: &str,
+    base: &str,
+    booking_calls: &AtomicUsize,
+    otp_submitted: &Mutex<String>,
+) {
+    match (method, path) {
+        ("POST", "/api/v1/auth/login") => {
+            write_resp(stream, 200, "application/json", r#"{"token":"api-e2e-1"}"#).await;
+        }
+        ("GET", "/api/v1/customers/info") => {
+            write_resp(stream, 200, "application/json", r#"{"data":{"id":42}}"#).await;
+        }
+        ("GET", "/api/v1/GetBanks") => {
+            write_resp(
+                stream,
+                200,
+                "application/json",
+                r#"{"data":[{"code":"halkbank","image":"","available":true,"title_":"Altyn Asyr"}]}"#,
+            )
+            .await;
+        }
+        ("GET", "/api/v1/getCountries") => {
+            write_resp(
+                stream,
+                200,
+                "application/json",
+                r#"{"data":[{"id":216,"name":"Turkmenistan","dial_code":"+993"}]}"#,
+            )
+            .await;
+        }
+        ("POST", "/api/v1/GetAirAvailability") => {
+            let resp = serde_json::json!({
+                "data": {
+                    "isCaptcha": false,
+                    "needConfirm": false,
+                    "searchKey": "SK-E2E-1",
+                    "result": {
+                        "depart": {
+                            "selectedDate": [{
+                                "searchId": 101,
+                                "connectedFlight": [{
+                                    "depDate1_formatted": "01/12/2026",
+                                    "arrivDate_formatted": "01/12/2026",
+                                    "depTime_formatted": "08:00",
+                                    "arrivTime_formatted": "08:50",
+                                    "flightDepartPort_formatted": {"portcode": "ASB"},
+                                    "flightArrPort_formatted": {"portcode": "MYP"},
+                                    "flighSegDetails": {"flightNumber": "T5-110"},
+                                    "seat": 4,
+                                    "BookingClassList": [{
+                                        "bookingClassId": 701,
+                                        "cabin": "Economy",
+                                        "seat": 4,
+                                        "pricingInfo": {
+                                            "totalAmount": {"value": 256.0},
+                                            "ADLT": {"adultTotFareAmtVal": 256.0}
+                                        },
+                                        "fareBaggageAllowance": {
+                                            "maxAllowedWeight": {"weight": 20}
+                                        }
+                                    }]
+                                }]
+                            }]
+                        }
+                    }
+                }
+            })
+            .to_string();
+            write_resp(stream, 200, "application/json", &resp).await;
+        }
+        ("POST", "/api/v1/CreateBooking") => {
+            booking_calls.fetch_add(1, Ordering::SeqCst);
+            let resp = format!(
+                r#"{{"data":{{"message":"ok","checkoutUrl":"{base}/payment/merchants/tm/pay.html?mdOrder=air-md-e2e"}}}}"#
+            );
+            write_resp(stream, 200, "application/json", &resp).await;
+        }
+        ("POST", "/payment/rest/getSessionStatus.do") => {
+            write_resp(
+                stream,
+                200,
+                "application/json",
+                r#"{"orderStatus":0,"remainingSecs":900,"amount":"256.00"}"#,
+            )
+            .await;
+        }
+        ("POST", "/payment/rest/processform.do") => {
+            let resp = format!(
+                r#"{{"acsUrl":"{base}/acs/verify","paReq":"pareq-e2e","termUrl":"{base}/finish"}}"#
+            );
+            write_resp(stream, 200, "application/json", &resp).await;
+        }
+        ("POST", "/acs/verify") => {
+            let html = format!(
+                r#"<html><body><p>Telefon: +99363****56</p><form action="{base}/acs/submit" method="post"><input type="hidden" name="creq" value="abc" /><input type="text" name="otp" /></form></body></html>"#
+            );
+            write_resp(stream, 200, "text/html", &html).await;
+        }
+        ("POST", "/acs/submit") => {
+            *otp_submitted.lock().await = body.to_string();
+            write_resp(
+                stream,
+                200,
+                "text/html",
+                "<html><body>Üstünlikli töleg tamamlandy</body></html>",
+            )
+            .await;
+        }
+        _ => write_resp(stream, 404, "text/plain", "not found").await,
+    }
 }
 
 #[tokio::test]
@@ -157,117 +268,17 @@ async fn air_sniper_end_to_end_booking_and_rbs_3ds_payment_succeeds() {
             let otp_submitted = Arc::clone(&otp_submitted_srv);
             let base = base_url_srv.clone();
             tokio::spawn(async move {
-                let Some((method, path, body)) = read_req(&mut stream).await else {
-                    return;
-                };
-                match (method.as_str(), path.as_str()) {
-                    ("POST", "/api/v1/auth/login") => {
-                        write_resp(
-                            &mut stream,
-                            200,
-                            "application/json",
-                            r#"{"token":"api-e2e-1"}"#,
-                        )
-                        .await;
-                    }
-                    ("POST", "/api/v1/getAccount") => {
-                        write_resp(
-                            &mut stream,
-                            200,
-                            "application/json",
-                            r#"{"data":{"id":42,"phone":"+99363123456"}}"#,
-                        )
-                        .await;
-                    }
-                    ("POST", "/api/v1/GetAirAvailability") => {
-                        let resp = serde_json::json!({
-                            "data": {
-                                "searchKey": "SK-E2E-1",
-                                "depFlights": [{
-                                    "flightNo": "T5-110",
-                                    "flightType": "T5",
-                                    "depAir": "ASB",
-                                    "arrAir": "MYP",
-                                    "depDate": "2026-12-01",
-                                    "depTime": "08:00",
-                                    "arrTime": "08:50",
-                                    "bookingClasses": [{
-                                        "id": 701,
-                                        "class": "Y",
-                                        "cabinClass": "Economy",
-                                        "price": 256,
-                                        "seatCount": 4,
-                                        "baggage": "20",
-                                        "refundable": true
-                                    }]
-                                }]
-                            }
-                        })
-                        .to_string();
-                        write_resp(&mut stream, 200, "application/json", &resp).await;
-                    }
-                    ("POST", "/api/v1/order") => {
-                        booking_calls.fetch_add(1, Ordering::SeqCst);
-                        write_resp(
-                            &mut stream,
-                            200,
-                            "application/json",
-                            r#"{"success":true,"data":{"order_id":9001,"pnr":"PNR9001"}}"#,
-                        )
-                        .await;
-                    }
-                    ("POST", "/api/v1/order/history") => {
-                        write_resp(
-                            &mut stream,
-                            200,
-                            "application/json",
-                            r#"{"data":[{"id":9001,"pnr":"PNR9001","status":"PENDING","price":256,"depAir":"ASB","arrAir":"MYP","depDate":"2026-12-01","depTime":"08:00","arrTime":"08:50"}]}"#,
-                        )
-                        .await;
-                    }
-                    ("POST", "/api/v1/order/checkout") => {
-                        let resp = format!(
-                            r#"{{"url":"{base}/payment/merchants/tm/pay.html?mdOrder=air-md-e2e"}}"#
-                        );
-                        write_resp(&mut stream, 200, "application/json", &resp).await;
-                    }
-                    ("POST", "/payment/rest/getSessionStatus.do") => {
-                        write_resp(
-                            &mut stream,
-                            200,
-                            "application/json",
-                            r#"{"orderStatus":0,"remainingSecs":900,"amount":"256.00"}"#,
-                        )
-                        .await;
-                    }
-                    ("POST", "/payment/rest/processform.do") => {
-                        let resp = format!(
-                            r#"{{"acsUrl":"{base}/acs/verify","paReq":"pareq-e2e","termUrl":"{base}/finish"}}"#
-                        );
-                        write_resp(&mut stream, 200, "application/json", &resp).await;
-                    }
-                    ("POST", "/acs/verify") => {
-                        let html = format!(
-                            r#"<html><body>
-                            <p>Telefon: +99363****56</p>
-                            <form action="{base}/acs/submit" method="post">
-                              <input type="hidden" name="creq" value="abc" />
-                              <input type="text" name="otp" />
-                            </form></body></html>"#
-                        );
-                        write_resp(&mut stream, 200, "text/html", &html).await;
-                    }
-                    ("POST", "/acs/submit") => {
-                        *otp_submitted.lock().await = body;
-                        write_resp(
-                            &mut stream,
-                            200,
-                            "text/html",
-                            "<html><body>Üstünlikli töleg tamamlandy</body></html>",
-                        )
-                        .await;
-                    }
-                    _ => write_resp(&mut stream, 404, "text/plain", "not found").await,
+                if let Some((method, path, body)) = read_req(&mut stream).await {
+                    handle_mock_request(
+                        &mut stream,
+                        &method,
+                        &path,
+                        &body,
+                        &base,
+                        &booking_calls,
+                        &otp_submitted,
+                    )
+                    .await;
                 }
             });
         }
@@ -282,7 +293,7 @@ async fn air_sniper_end_to_end_booking_and_rbs_3ds_payment_succeeds() {
         Arc::clone(&pool),
         None,
     ));
-    aviation.set_customer_token("cust-jwt-e2e").await;
+    aviation.set_customer_token(Some("cust-jwt-e2e".into()));
 
     let gateway = Arc::new(TurkmenBankGateway::new(
         BankKind::AltynAsyr,
@@ -326,7 +337,7 @@ async fn air_sniper_end_to_end_booking_and_rbs_3ds_payment_succeeds() {
             email: "ali@example.tm".into(),
         },
         criteria: BookingCriteria::Air(AirCriteria {
-            preferred_cabin: Some(AirCabinClass::Economy),
+            cabin_priority: vec![AirCabinClass::Economy],
             allowed_flight_numbers: vec!["T5-110".into()],
             ..Default::default()
         }),
@@ -368,7 +379,7 @@ async fn air_sniper_end_to_end_booking_and_rbs_3ds_payment_succeeds() {
     assert!(otp_submitted.lock().await.contains("otp=654321"));
     let saved = repo.get_task(task.id).await.unwrap().unwrap();
     assert_eq!(saved.status, TaskStatus::Completed);
-    let hold = saved.hold.expect("saved booking hold");
+    let hold = saved.booking_hold.expect("saved booking hold");
     assert_eq!(hold.md_order.as_deref(), Some("air-md-e2e"));
     assert!(hold.expires_at_unix.is_some());
 }
