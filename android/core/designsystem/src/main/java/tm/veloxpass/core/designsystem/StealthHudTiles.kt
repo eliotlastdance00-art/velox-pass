@@ -38,27 +38,27 @@ internal fun HudMetricTile(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(9.dp),
         color = CyberPalette.CardSurface,
-        border = BorderStroke(1.dp, CyberPalette.Hairline),
+        border = BorderStroke(0.85.dp, CyberPalette.Hairline),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
                 text = label.uppercase(),
                 style = MaterialTheme.typography.labelSmall,
-                color = CyberPalette.TextSecondary,
-                fontSize = 9.5.sp,
+                color = CyberPalette.TextMuted,
+                fontSize = 9.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = value,
                 color = valueColor,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.ExtraBold,
+                style = CyberPalette.MonoTelemetry,
+                fontWeight = FontWeight.Bold,
                 fontSize = 12.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -89,7 +89,7 @@ internal fun HudActionChip(
         ),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {

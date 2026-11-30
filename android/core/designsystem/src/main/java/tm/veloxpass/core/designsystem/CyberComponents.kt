@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,14 +21,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -58,7 +54,7 @@ fun CyberCard(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(containerColor = containerColor),
-        border = BorderStroke(1.dp, borderColor),
+        border = BorderStroke(0.85.dp, borderColor),
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -79,10 +75,10 @@ fun CyberStatusChip(
         modifier = modifier,
         shape = RoundedCornerShape(6.dp),
         color = CyberPalette.ElevatedSurface,
-        border = BorderStroke(1.dp, CyberPalette.Hairline),
+        border = BorderStroke(0.75.dp, CyberPalette.Hairline),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
@@ -100,147 +96,6 @@ fun CyberStatusChip(
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-@Composable
-fun TacticalPrimaryButton(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    icon: ImageVector? = null,
-    containerColor: Color = CyberPalette.Cyan,
-) {
-    Button(
-        onClick = onClick,
-        enabled = enabled,
-        shape = RoundedCornerShape(9.dp),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = containerColor,
-            contentColor = Color(0xFF071014),
-            disabledContainerColor = CyberPalette.ElevatedSurface,
-            disabledContentColor = CyberPalette.TextMuted,
-        ),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-        modifier = modifier.height(42.dp),
-    ) {
-        if (icon != null) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
-        }
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
-fun TacticalSecondaryButton(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    icon: ImageVector? = null,
-    textColor: Color = CyberPalette.TextPrimary,
-) {
-    OutlinedButton(
-        onClick = onClick,
-        enabled = enabled,
-        shape = RoundedCornerShape(9.dp),
-        colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = CyberPalette.ElevatedSurface,
-            contentColor = textColor,
-            disabledContainerColor = CyberPalette.CardSurface,
-            disabledContentColor = CyberPalette.TextMuted,
-        ),
-        border = BorderStroke(1.dp, CyberPalette.BorderStrong),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-        modifier = modifier.height(40.dp),
-    ) {
-        if (icon != null) {
-            Icon(icon, contentDescription = null, tint = textColor.copy(alpha = 0.85f), modifier = Modifier.size(15.dp))
-            Spacer(Modifier.width(6.dp))
-        }
-        Text(
-            text = text,
-            color = if (enabled) textColor else CyberPalette.TextMuted,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
-fun TacticalDangerButton(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    icon: ImageVector? = null,
-) {
-    OutlinedButton(
-        onClick = onClick,
-        enabled = enabled,
-        shape = RoundedCornerShape(9.dp),
-        colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = CyberPalette.ElevatedSurface,
-            contentColor = CyberPalette.Coral,
-        ),
-        border = BorderStroke(1.dp, CyberPalette.Coral.copy(alpha = 0.30f)),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-        modifier = modifier.height(40.dp),
-    ) {
-        if (icon != null) {
-            Icon(icon, contentDescription = null, tint = CyberPalette.Coral, modifier = Modifier.size(15.dp))
-            Spacer(Modifier.width(6.dp))
-        }
-        Text(
-            text = text,
-            color = CyberPalette.Coral,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
-fun TacticalIconButton(
-    icon: ImageVector,
-    contentDescription: String?,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    tint: Color = CyberPalette.TextSecondary,
-    borderColor: Color = CyberPalette.Hairline,
-) {
-    Surface(
-        modifier = modifier
-            .size(38.dp)
-            .clip(RoundedCornerShape(9.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(9.dp),
-        color = CyberPalette.ElevatedSurface,
-        border = BorderStroke(1.dp, borderColor),
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = tint,
-                modifier = Modifier.size(17.dp),
             )
         }
     }
@@ -275,8 +130,8 @@ fun TransportModeSwitcher(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .background(Color(0xFF0C0F14))
-            .border(1.dp, CyberPalette.Hairline, RoundedCornerShape(10.dp))
+            .background(CyberPalette.TerminalWell)
+            .border(0.85.dp, CyberPalette.Hairline, RoundedCornerShape(10.dp))
             .padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
@@ -317,13 +172,13 @@ private fun ModeSegment(
             .height(36.dp)
             .clip(RoundedCornerShape(7.dp))
             .background(bg)
-            .border(1.dp, border, RoundedCornerShape(7.dp))
+            .border(0.85.dp, border, RoundedCornerShape(7.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = iconColor, modifier = Modifier.size(16.dp))
+        Icon(icon, contentDescription = null, tint = iconColor, modifier = Modifier.size(15.dp))
         Spacer(Modifier.width(6.dp))
         Text(
             text = label,
@@ -369,7 +224,7 @@ fun ErrorBanner(message: String, modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(9.dp),
         color = CyberPalette.Coral.copy(alpha = 0.08f),
-        border = BorderStroke(1.dp, CyberPalette.Coral.copy(alpha = 0.30f)),
+        border = BorderStroke(0.85.dp, CyberPalette.Coral.copy(alpha = 0.32f)),
     ) {
         Text(
             text = resolved,
@@ -417,13 +272,13 @@ fun StepProgressHeader(
                         },
                     )
                     .padding(vertical = 2.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(2.dp)
-                        .clip(RoundedCornerShape(1.dp))
+                        .height(2.5.dp)
+                        .clip(RoundedCornerShape(1.5.dp))
                         .background(
                             when {
                                 active -> CyberPalette.Cyan
@@ -435,7 +290,7 @@ fun StepProgressHeader(
                 Text(
                     text = "${idx + 1}. $label",
                     color = textColor,
-                    fontSize = 11.sp,
+                    fontSize = 10.5.sp,
                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

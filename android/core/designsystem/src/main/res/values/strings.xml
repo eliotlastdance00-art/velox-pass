@@ -283,13 +283,13 @@
     <string name="hud_ghost_cloak">GHOST CLOAK</string>
     <string name="hud_rate_gate">429 GATE</string>
     <string name="hud_armed">ARMED</string>
-    <string name="hud_standby">AUTO TERMINAL</string>
+    <string name="hud_standby">STANDBY · HUD</string>
     <string name="hud_tasks">TASKS</string>
     <string name="hud_clear">CLEAR</string>
-    <string name="hud_panic_stop">PANIC STOP</string>
+    <string name="hud_panic_stop">STOP ALL</string>
     <string name="hud_ghost">GHOST</string>
     <string name="hud_unmask">UNMASK</string>
-    <string name="hud_test_siren">TEST SIREN</string>
+    <string name="hud_test_siren">SIREN</string>
     <string name="hud_cooldown_fmt">%1$ds COOLDOWN</string>
 
     <string name="notif_channel_sniper">VeloxPass Sniper</string>

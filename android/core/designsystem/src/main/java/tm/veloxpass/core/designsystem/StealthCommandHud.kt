@@ -159,7 +159,7 @@ fun VeloxMaskBrandTitle(
 
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(9.dp))
             .clickable {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 triggerCount++
@@ -167,16 +167,16 @@ fun VeloxMaskBrandTitle(
             }
             .padding(end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(9.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(
             modifier = Modifier
-                .size(36.dp)
+                .size(34.dp)
                 .offset { IntOffset(glitchOffsetX.value.roundToInt(), 0) }
                 .graphicsLayer(scaleX = glitchScale.value, scaleY = glitchScale.value)
-                .clip(RoundedCornerShape(9.dp))
-                .background(Color(0xFF0B0D11))
-                .border(1.dp, badgeBorder, RoundedCornerShape(9.dp)),
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color(0xFF0A0D12))
+                .border(0.85.dp, badgeBorder, RoundedCornerShape(8.dp)),
             contentAlignment = Alignment.Center,
         ) {
             Image(
@@ -191,9 +191,9 @@ fun VeloxMaskBrandTitle(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(1.5.dp)
+                        .height(1.2.dp)
                         .align(Alignment.TopCenter)
-                        .offset { IntOffset(0, (scanProgress * 36.dp.toPx()).roundToInt()) }
+                        .offset { IntOffset(0, (scanProgress * 34.dp.toPx()).roundToInt()) }
                         .background(
                             Brush.horizontalGradient(
                                 listOf(
@@ -213,7 +213,7 @@ fun VeloxMaskBrandTitle(
                 color = CyberPalette.TextPrimary,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 13.5.sp,
+                fontSize = 13.sp,
                 letterSpacing = 0.8.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -240,7 +240,7 @@ fun VeloxMaskBrandTitle(
                     color = CyberPalette.TextSecondary,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Medium,
-                    fontSize = 10.sp,
+                    fontSize = 9.5.sp,
                     letterSpacing = 0.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -276,15 +276,15 @@ fun StealthCommandHudDrawer(
 
     AnimatedVisibility(
         visible = visible,
-        enter = expandVertically(animationSpec = tween(220)) + fadeIn(animationSpec = tween(180)),
-        exit = shrinkVertically(animationSpec = tween(180)) + fadeOut(animationSpec = tween(150)),
+        enter = expandVertically(animationSpec = tween(200)) + fadeIn(animationSpec = tween(160)),
+        exit = shrinkVertically(animationSpec = tween(160)) + fadeOut(animationSpec = tween(130)),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0xFF0A0F16))
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .background(CyberPalette.TerminalWell)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
