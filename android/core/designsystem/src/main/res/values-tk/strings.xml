@@ -317,6 +317,12 @@
     <string name="schedule_cached_offline">Awtonom keş — iň soňky ýüklenen tertip görkezilýär</string>
 
     <string name="vault_bank_visa">VISA</string>
+    <string name="vault_bank_other">Başga banklar</string>
+    <string name="vault_bank_other_short">Başga</string>
+    <string name="vault_card_other_hint">Rysgal · Halkbank · Daýhanbank · Türkmenbaşy</string>
+    <string name="vault_card_valid_thru">MÖHLETI</string>
+    <string name="vault_card_expiry_short">AA / ÝÝ</string>
+    <string name="vault_card_holder_default">KART EÝESI</string>
     <string name="vault_security_alerts_title">Howpsuzlyk we Duýduryş</string>
     <string name="vault_alarm_pick_custom">+ Öz sesiňi goş (MP3 / Audio)</string>
     <string name="vault_alarm_custom_selected">Saýlanan ses</string>

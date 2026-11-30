@@ -29,5 +29,6 @@ internal fun localizedPaymentPolicy(policy: PaymentPolicyKind): String = when (p
 internal fun localizedBankLabel(bank: VaultBankKind): String = when (bank) {
     VaultBankKind.ALTYN_ASYR -> stringResource(R.string.vault_bank_altyn_asyr)
     VaultBankKind.SENAGAT_BANK -> stringResource(R.string.vault_bank_senagat)
+    VaultBankKind.OTHER -> stringResource(R.string.vault_bank_other)
     VaultBankKind.VISA -> stringResource(R.string.vault_bank_visa)
 }

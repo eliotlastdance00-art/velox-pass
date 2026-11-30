@@ -317,6 +317,12 @@
     <string name="schedule_cached_offline">Offline cache — showing last synced timetable</string>
 
     <string name="vault_bank_visa">VISA</string>
+    <string name="vault_bank_other">Other Banks</string>
+    <string name="vault_bank_other_short">Other</string>
+    <string name="vault_card_other_hint">Rysgal · Halkbank · Daýhanbank · Türkmenbaşy</string>
+    <string name="vault_card_valid_thru">VALID THRU</string>
+    <string name="vault_card_expiry_short">MM / YY</string>
+    <string name="vault_card_holder_default">CARDHOLDER</string>
     <string name="vault_security_alerts_title">Security &amp; Alerts</string>
     <string name="vault_alarm_pick_custom">+ Add custom sound (MP3 / Audio)</string>
     <string name="vault_alarm_custom_selected">Custom sound</string>

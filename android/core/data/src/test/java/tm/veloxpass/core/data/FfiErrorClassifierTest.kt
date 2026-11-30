@@ -59,8 +59,9 @@ class FfiErrorClassifierTest {
     }
 
     @Test
-    fun mapsVisaCardToAltynAsyrFfiGateway() {
+    fun mapsVisaAndOtherCardsToAltynAsyrFfiGateway() {
         assertEquals(FfiBankKind.ALTYN_ASYR, VaultBankKind.VISA.toFfi())
+        assertEquals(FfiBankKind.ALTYN_ASYR, VaultBankKind.OTHER.toFfi())
         assertEquals(FfiBankKind.SENAGAT_BANK, VaultBankKind.SENAGAT_BANK.toFfi())
     }
 }

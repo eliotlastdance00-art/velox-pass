@@ -317,6 +317,12 @@
     <string name="schedule_cached_offline">Офлайн-кэш — показан последний загруженный график</string>
 
     <string name="vault_bank_visa">VISA</string>
+    <string name="vault_bank_other">Другие банки</string>
+    <string name="vault_bank_other_short">Другие</string>
+    <string name="vault_card_other_hint">Rysgal · Halkbank · Daýhanbank · Türkmenbaşy</string>
+    <string name="vault_card_valid_thru">СРОК</string>
+    <string name="vault_card_expiry_short">ММ / ГГ</string>
+    <string name="vault_card_holder_default">ВЛАДЕЛЕЦ</string>
     <string name="vault_security_alerts_title">Безопасность и Сигналы</string>
     <string name="vault_alarm_pick_custom">+ Свой звук (MP3 / Аудио)</string>
     <string name="vault_alarm_custom_selected">Свой сигнал</string>
