@@ -96,7 +96,6 @@ mod tests {
     use velox_domain::model::offer::{AirCriteria, BookingCriteria};
     use velox_domain::model::passenger::{ContactInfo, Gender, IdentityType, PassengerInput};
     use velox_domain::model::task::{PaymentPolicy, TriggerMode};
-    use velox_domain::model::ticket::BankKind;
     use velox_domain::model::transport::{Locale, LocationId};
 
     #[test]
