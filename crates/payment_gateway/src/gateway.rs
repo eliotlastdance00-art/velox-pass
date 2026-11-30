@@ -397,11 +397,8 @@ mod tests {
         assert!(!local_proxied);
 
         let (proxy_base, is_proxied) =
-            gw.resolve_rest_base("https://railway.gov.tm/paygw/halkbank/payment/pay.html");
-        assert_eq!(
-            proxy_base,
-            "https://railway.gov.tm/paygw/halkbank/payment/rest"
-        );
+            gw.resolve_rest_base("https://railway.gov.tm/paygw/altyn/payment/pay.html");
+        assert_eq!(proxy_base, "https://railway.gov.tm/paygw/altyn");
         assert!(is_proxied);
 
         assert_eq!(
