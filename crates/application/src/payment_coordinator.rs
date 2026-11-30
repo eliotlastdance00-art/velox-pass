@@ -55,8 +55,7 @@ pub async fn finalize_hold_payment(
                 return Err(DomainError::PaymentExpired);
             }
             Err(err) => {
-                let msg =
-                    format!("payment session pre-check failed (proceeding to charge): {err}");
+                let msg = format!("payment session pre-check failed (proceeding to charge): {err}");
                 let _ = repo.append_log(task_id, LogLevel::Warn, &msg).await;
                 sink.on_log(task_id, LogLevel::Warn, &msg);
             }

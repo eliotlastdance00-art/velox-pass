@@ -412,8 +412,7 @@ async fn transient_session_precheck_error_logs_warning_and_continues_to_payment(
         fn on_acs_fallback(&self, _task_id: i64, _bank: BankKind, _action_url: &str) {}
     }
 
-    let registry =
-        Arc::new(ProviderRegistry::new().register_gateway(Arc::new(PrecheckErrGateway)));
+    let registry = Arc::new(ProviderRegistry::new().register_gateway(Arc::new(PrecheckErrGateway)));
     let repo: Arc<dyn TaskRepository> = Arc::new(MockRepo {
         status: Mutex::new(TaskStatus::BookingLocked),
     });

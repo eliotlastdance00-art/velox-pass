@@ -19,6 +19,18 @@ fn is_auth_failure_status(status: reqwest::StatusCode) -> bool {
     status.as_u16() == 401 || status.as_u16() == 403
 }
 
+fn action_priority(action_name: &str) -> RequestPriority {
+    match action_name {
+        "createBooking" | "requestOtp" | "verifyOtp" => RequestPriority::High,
+        _ => RequestPriority::Normal,
+    }
+}
+
+enum ActionOutcome<R> {
+    Done(R),
+    RetryNotFound,
+}
+
 /// Low-level HTTP / Next.js Server Action transport for `railway.gov.tm`.
 pub struct RailwayClient {
     base_url: String,
@@ -137,6 +149,114 @@ impl RailwayClient {
         Ok(updated_total)
     }
 
+    fn header_value(raw: &str) -> Result<HeaderValue, DomainError> {
+        HeaderValue::from_str(raw).map_err(|e| DomainError::Protocol(e.to_string()))
+    }
+
+    fn build_action_headers(
+        &self,
+        referer_url: &str,
+        action_id: &str,
+    ) -> Result<HeaderMap, DomainError> {
+        let mut headers = HeaderMap::new();
+        headers.insert(ACCEPT, HeaderValue::from_static("text/x-component"));
+        headers.insert(
+            CONTENT_TYPE,
+            HeaderValue::from_static("text/plain;charset=UTF-8"),
+        );
+        headers.insert(ORIGIN, Self::header_value(&self.base_url)?);
+        headers.insert(REFERER, Self::header_value(referer_url)?);
+        headers.insert("Next-Action", Self::header_value(action_id)?);
+        Ok(headers)
+    }
+
+    async fn read_action_response<R: DeserializeOwned>(
+        &self,
+        action_name: &str,
+        priority: RequestPriority,
+        allow_not_found_retry: bool,
+        resp: reqwest::Response,
+    ) -> Result<ActionOutcome<R>, DomainError> {
+        let retry_hdr = parse_retry_after_header(resp.headers());
+        let final_url = resp.url().to_string();
+        let redirect_target = resp
+            .headers()
+            .get("x-nextjs-redirect")
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string);
+        let status = resp.status();
+
+        if is_login_redirect(&final_url, "")
+            || redirect_target
+                .as_deref()
+                .is_some_and(|target| is_login_redirect(target, ""))
+            || is_auth_failure_status(status)
+        {
+            return Err(DomainError::SessionExpired);
+        }
+
+        let not_found = resp
+            .headers()
+            .get("x-nextjs-action-not-found")
+            .and_then(|v| v.to_str().ok())
+            == Some("1");
+        if not_found {
+            return if allow_not_found_retry {
+                Ok(ActionOutcome::RetryNotFound)
+            } else {
+                Err(DomainError::Protocol(format!(
+                    "Next.js Server Action not found: {action_name}"
+                )))
+            };
+        }
+
+        let text = resp
+            .text()
+            .await
+            .map_err(|e| DomainError::Protocol(format!("action read failed: {e}")))?;
+
+        if is_login_redirect(&final_url, &text) {
+            return Err(DomainError::SessionExpired);
+        }
+
+        if status.as_u16() == 429 {
+            let wait_s = self
+                .pool
+                .governor()
+                .record_rate_limited_for(priority, retry_hdr)
+                .await;
+            return Err(DomainError::RateLimited {
+                retry_after_sec: Some(wait_s),
+            });
+        }
+        if !status.is_success() {
+            return Err(DomainError::Protocol(format!(
+                "action {action_name} returned HTTP {status}"
+            )));
+        }
+
+        match parse_action_response(&text) {
+            Ok(parsed) => {
+                self.pool.governor().record_success_for(priority).await;
+                Ok(ActionOutcome::Done(parsed))
+            }
+            Err(DomainError::RateLimited { retry_after_sec }) => {
+                let wait_s = self
+                    .pool
+                    .governor()
+                    .record_rate_limited_for(priority, retry_after_sec.or(retry_hdr))
+                    .await;
+                Err(DomainError::RateLimited {
+                    retry_after_sec: Some(wait_s),
+                })
+            }
+            Err(other) => {
+                self.pool.governor().record_success_for(priority).await;
+                Err(other)
+            }
+        }
+    }
+
     pub async fn call_server_action<P: Serialize + ?Sized, R: DeserializeOwned>(
         &self,
         locale: Locale,
@@ -146,10 +266,7 @@ impl RailwayClient {
     ) -> Result<R, DomainError> {
         let payload = serde_json::to_string(args)
             .map_err(|e| DomainError::Protocol(format!("action args serialize failed: {e}")))?;
-        let priority = match action_name {
-            "createBooking" | "requestOtp" | "verifyOtp" => RequestPriority::High,
-            _ => RequestPriority::Normal,
-        };
+        let priority = action_priority(action_name);
 
         for attempt in 0..2 {
             self.pool.governor().acquire(priority).await?;
@@ -162,27 +279,7 @@ impl RailwayClient {
             };
 
             let url = self.localized_url(locale, page_path);
-            let mut headers = HeaderMap::new();
-            headers.insert(ACCEPT, HeaderValue::from_static("text/x-component"));
-            headers.insert(
-                CONTENT_TYPE,
-                HeaderValue::from_static("text/plain;charset=UTF-8"),
-            );
-            headers.insert(
-                ORIGIN,
-                HeaderValue::from_str(&self.base_url)
-                    .map_err(|e| DomainError::Protocol(e.to_string()))?,
-            );
-            headers.insert(
-                REFERER,
-                HeaderValue::from_str(&url).map_err(|e| DomainError::Protocol(e.to_string()))?,
-            );
-            headers.insert(
-                "Next-Action",
-                HeaderValue::from_str(&action_id)
-                    .map_err(|e| DomainError::Protocol(e.to_string()))?,
-            );
-
+            let headers = self.build_action_headers(&url, &action_id)?;
             let req_started = Instant::now();
             let resp = self
                 .pool
@@ -196,85 +293,18 @@ impl RailwayClient {
 
             self.pool
                 .update_clock_offset_with_rtt(resp.headers(), req_started.elapsed());
-            let retry_hdr = parse_retry_after_header(resp.headers());
-            let final_url = resp.url().to_string();
-            let redirect_target = resp
-                .headers()
-                .get("x-nextjs-redirect")
-                .and_then(|v| v.to_str().ok())
-                .map(str::to_string);
-            let status = resp.status();
 
-            if is_login_redirect(&final_url, "")
-                || redirect_target
-                    .as_deref()
-                    .is_some_and(|target| is_login_redirect(target, ""))
-                || is_auth_failure_status(status)
+            match self
+                .read_action_response(action_name, priority, attempt == 0, resp)
+                .await?
             {
-                return Err(DomainError::SessionExpired);
-            }
-
-            let not_found = resp
-                .headers()
-                .get("x-nextjs-action-not-found")
-                .and_then(|v| v.to_str().ok())
-                == Some("1");
-            if not_found && attempt == 0 {
-                match self.refresh_actions_from_page(locale, page_path).await {
-                    Err(err @ DomainError::RateLimited { .. })
-                    | Err(err @ DomainError::SessionExpired) => return Err(err),
-                    Ok(_) | Err(_) => continue,
-                }
-            }
-            if not_found {
-                return Err(DomainError::Protocol(format!(
-                    "Next.js Server Action not found: {action_name}"
-                )));
-            }
-
-            let text = resp
-                .text()
-                .await
-                .map_err(|e| DomainError::Protocol(format!("action read failed: {e}")))?;
-
-            if is_login_redirect(&final_url, &text) {
-                return Err(DomainError::SessionExpired);
-            }
-
-            if status.as_u16() == 429 {
-                let wait_s = self
-                    .pool
-                    .governor()
-                    .record_rate_limited_for(priority, retry_hdr)
-                    .await;
-                return Err(DomainError::RateLimited {
-                    retry_after_sec: Some(wait_s),
-                });
-            }
-            if !status.is_success() {
-                return Err(DomainError::Protocol(format!(
-                    "action {action_name} returned HTTP {status}"
-                )));
-            }
-
-            match parse_action_response(&text) {
-                Ok(parsed) => {
-                    self.pool.governor().record_success_for(priority).await;
-                    return Ok(parsed);
-                }
-                Err(DomainError::RateLimited { retry_after_sec }) => {
-                    let wait_s = self
-                        .pool
-                        .governor()
-                        .record_rate_limited_for(priority, retry_after_sec.or(retry_hdr))
-                        .await;
-                    return Err(DomainError::RateLimited {
-                        retry_after_sec: Some(wait_s),
-                    });
-                }
-                Err(other) => {
-                    self.pool.governor().record_success_for(priority).await;
-                    return Err(other);
+                ActionOutcome::Done(parsed) => return Ok(parsed),
+                ActionOutcome::RetryNotFound => {
+                    match self.refresh_actions_from_page(locale, page_path).await {
+                        Err(err @ DomainError::RateLimited { .. })
+                        | Err(err @ DomainError::SessionExpired) => return Err(err),
+                        Ok(_) | Err(_) => continue,
+                    }
                 }
             }
         }

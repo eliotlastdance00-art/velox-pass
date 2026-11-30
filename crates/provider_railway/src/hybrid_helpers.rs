@@ -314,7 +314,11 @@ async fn submit_hybrid_hold(
                 .map(MobileBookingPassenger::from)
                 .collect(),
         };
-        match ctx.mobile_client.create_booking(&mobile_req, req.locale).await {
+        match ctx
+            .mobile_client
+            .create_booking(&mobile_req, req.locale)
+            .await
+        {
             Ok(created) if !created.booking.form_url.trim().is_empty() => {
                 return Ok(created.booking.form_url);
             }
