@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use chrono::NaiveDate;
 use velox_domain::model::offer::AirCabinClass;
 use velox_domain::model::passenger::{ContactInfo, Gender, IdentityType, PassengerInput, Tariff};
