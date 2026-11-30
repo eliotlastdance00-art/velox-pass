@@ -1,5 +1,6 @@
 package tm.veloxpass.feature.checkout
 
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -52,6 +53,7 @@ class CheckoutViewModel @Inject constructor(
 
     private var smsJob: Job? = null
     private var countdownJob: Job? = null
+    private var deadlineElapsedMs: Long? = null
 
     fun attachHold(hold: BookingHoldDomain) {
         val cards = vault.getCards()
@@ -64,6 +66,7 @@ class CheckoutViewModel @Inject constructor(
         val initialRemaining = hold.expiresAtUnix?.let { exp ->
             (exp - (System.currentTimeMillis() / 1000L)).coerceAtLeast(0L)
         }
+        deadlineElapsedMs = initialRemaining?.let { SystemClock.elapsedRealtime() + it * 1_000L }
         _uiState.value = CheckoutUiState(
             hold = hold,
             cards = cards,
@@ -84,13 +87,10 @@ class CheckoutViewModel @Inject constructor(
                 delay(1_000L)
                 val st = _uiState.value
                 if (st.completed) break
-                val rem = st.remainingSecs ?: continue
-                if (rem > 0L) {
-                    _uiState.update {
-                        val nextRem = ((it.remainingSecs ?: 0L) - 1L).coerceAtLeast(0L)
-                        it.copy(remainingSecs = nextRem)
-                    }
-                }
+                val deadline = deadlineElapsedMs ?: continue
+                val nextRem = ((deadline - SystemClock.elapsedRealtime()) / 1_000L).coerceAtLeast(0L)
+                _uiState.update { it.copy(remainingSecs = nextRem) }
+                if (nextRem == 0L) break
             }
         }
     }
@@ -112,9 +112,15 @@ class CheckoutViewModel @Inject constructor(
         viewModelScope.launch {
             repo.getPaymentSessionInfo(hold.bank, mdOrder).onSuccess { info ->
                 if (info.isPaid) {
+                    countdownJob?.cancel()
                     _uiState.update { it.copy(completed = true, fallbackUrl = null) }
                 } else {
-                    _uiState.update { it.copy(remainingSecs = info.remainingSecs) }
+                    info.remainingSecs?.let { secs ->
+                        deadlineElapsedMs = SystemClock.elapsedRealtime() + secs * 1_000L
+                    }
+                    _uiState.update {
+                        it.copy(remainingSecs = info.remainingSecs ?: it.remainingSecs)
+                    }
                 }
             }
         }

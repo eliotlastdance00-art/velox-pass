@@ -67,11 +67,47 @@ fn matches_regex(re_opt: &Option<Regex>, input: &str) -> bool {
     re_opt.as_ref().is_some_and(|re| re.is_match(input))
 }
 
+/// Resolve an ACS `<form action="...">` either through the Railway proxy or directly.
+pub fn resolve_acs_form_action(
+    bank: BankKind,
+    raw_action: Option<&str>,
+    fallback_url: &str,
+    acs_origin: Option<&str>,
+    is_proxied: bool,
+) -> String {
+    if is_proxied {
+        return raw_action
+            .and_then(|a| rewrite_acs_proxy_url(bank, a, acs_origin))
+            .unwrap_or_else(|| fallback_url.to_string());
+    }
+    let Some(action) = raw_action.map(str::trim).filter(|a| !a.is_empty()) else {
+        return fallback_url.to_string();
+    };
+    if action.starts_with("http://") || action.starts_with("https://") {
+        return action.to_string();
+    }
+    let base = acs_origin.unwrap_or(fallback_url);
+    Url::parse(base)
+        .ok()
+        .and_then(|u| u.join(action).ok())
+        .map_or_else(|| fallback_url.to_string(), |u| u.to_string())
+}
+
 pub fn parse_acs_html(
     bank: BankKind,
     proxy_url_used: &str,
     acs_origin: Option<&str>,
     html_str: &str,
+) -> AcsParsedPage {
+    parse_acs_html_with_mode(bank, proxy_url_used, acs_origin, html_str, true)
+}
+
+pub fn parse_acs_html_with_mode(
+    bank: BankKind,
+    url_used: &str,
+    acs_origin: Option<&str>,
+    html_str: &str,
+    is_proxied: bool,
 ) -> AcsParsedPage {
     let doc = Html::parse_document(html_str);
     let (Ok(form_sel), Ok(input_sel)) = (Selector::parse("form"), Selector::parse("input")) else {
@@ -96,10 +132,13 @@ pub fn parse_acs_html(
         };
     };
 
-    let raw_action = form.value().attr("action");
-    let resolved_action = raw_action
-        .and_then(|a| rewrite_acs_proxy_url(bank, a, acs_origin))
-        .unwrap_or_else(|| proxy_url_used.to_string());
+    let resolved_action = resolve_acs_form_action(
+        bank,
+        form.value().attr("action"),
+        url_used,
+        acs_origin,
+        is_proxied,
+    );
 
     let mut otp_fields = HashSet::new();
     let preferred_ids = ["passwordEdit", "pwdInputMasked", "pwdInputVisible"];

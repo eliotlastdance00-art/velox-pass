@@ -41,6 +41,11 @@ internal suspend fun scanRadarDays(
     }
 }
 
+private data class AirMonthMatrixResult(
+    val entriesByDate: Map<String, ScheduleEntryDomain>,
+    val authoritativeMonths: Set<String>,
+)
+
 private suspend fun scanAirRadarDays(
     repo: VeloxRepository,
     originId: String,
@@ -48,8 +53,8 @@ private suspend fun scanAirRadarDays(
     dates: List<String>,
     onDayUpdate: (index: Int, day: SeatRadarDay, abortRemaining: Boolean) -> Unit,
 ) {
-    val liveByDate = fetchAirMonthMatrix(repo, originId, destinationId, dates)
-    if (liveByDate.isEmpty()) {
+    val matrix = fetchAirMonthMatrix(repo, originId, destinationId, dates)
+    if (matrix.authoritativeMonths.isEmpty()) {
         scanDirectAvailabilityDays(
             repo = repo,
             mode = TransportVertical.AIR,
@@ -61,11 +66,17 @@ private suspend fun scanAirRadarDays(
         return
     }
 
-    val verifyIndices = seedAirMatrixDays(dates, liveByDate, onDayUpdate)
+    val verifyIndices = seedAirMatrixDays(dates, matrix, onDayUpdate)
     for (idx in verifyIndices) {
         if (!currentCoroutineContext().isActive) break
         val dateIso = dates[idx]
-        val (day, abort) = verifyAirDate(repo, originId, destinationId, dateIso, liveByDate[dateIso])
+        val (day, abort) = verifyAirDate(
+            repo,
+            originId,
+            destinationId,
+            dateIso,
+            matrix.entriesByDate[dateIso],
+        )
         onDayUpdate(idx, day, abort)
         if (abort) break
     }
@@ -76,30 +87,35 @@ private suspend fun fetchAirMonthMatrix(
     originId: String,
     destinationId: String,
     dates: List<String>,
-): Map<String, ScheduleEntryDomain> {
+): AirMonthMatrixResult {
     val liveByDate = mutableMapOf<String, ScheduleEntryDomain>()
+    val authoritativeMonths = mutableSetOf<String>()
     for (seedDate in dates.distinctBy { it.take(7) }) {
         if (!currentCoroutineContext().isActive) break
         val monthRes = withTimeoutOrNull(18_000L) {
             repo.searchSchedules(TransportVertical.AIR, originId, destinationId, seedDate)
         }
         monthRes?.onSuccess { entries ->
-            entries.filter { it.summaryNote != null && it.departureTime.length >= 10 }
-                .forEach { liveByDate[it.departureTime.take(10)] = it }
+            val liveEntries = entries.filter { it.summaryNote != null && it.departureTime.length >= 10 }
+            if (liveEntries.isNotEmpty()) {
+                authoritativeMonths += seedDate.take(7)
+                liveEntries.forEach { liveByDate[it.departureTime.take(10)] = it }
+            }
         }
     }
-    return liveByDate
+    return AirMonthMatrixResult(liveByDate, authoritativeMonths)
 }
 
 private fun seedAirMatrixDays(
     dates: List<String>,
-    liveByDate: Map<String, ScheduleEntryDomain>,
+    matrix: AirMonthMatrixResult,
     onDayUpdate: (index: Int, day: SeatRadarDay, abortRemaining: Boolean) -> Unit,
 ): List<Int> {
     val verifyIndices = mutableListOf<Int>()
     for ((idx, dateIso) in dates.withIndex()) {
-        val entry = liveByDate[dateIso]
-        if (entry == null) {
+        val entry = matrix.entriesByDate[dateIso]
+        val monthKnown = dateIso.take(7) in matrix.authoritativeMonths
+        if (entry == null && monthKnown) {
             val emptyDay = SeatRadarDay(
                 dateIso = dateIso,
                 loading = false,
@@ -108,7 +124,7 @@ private fun seedAirMatrixDays(
             )
             onDayUpdate(idx, emptyDay, false)
         } else {
-            val est = parseRadarNote(entry.summaryNote)
+            val est = parseRadarNote(entry?.summaryNote)
             val seeded = SeatRadarDay(
                 dateIso = dateIso,
                 loading = true,

@@ -141,7 +141,11 @@ internal fun TicketQrDialog(
                     }
                 }
                 Text(
-                    text = if (cloak) "PNR: ••••••" else "PNR: ${ticket.bookingReference}",
+                    text = if (cloak) {
+                        stringResource(R.string.tickets_pnr_masked)
+                    } else {
+                        stringResource(R.string.tickets_pnr_fmt, ticket.bookingReference)
+                    },
                     color = CyberPalette.Cyan,
                     fontFamily = FontFamily.Monospace,
                     style = MaterialTheme.typography.labelMedium,

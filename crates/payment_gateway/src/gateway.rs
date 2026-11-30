@@ -58,10 +58,10 @@ impl TurkmenBankGateway {
     fn try_direct_rest_base(checkout_url: &str) -> Option<String> {
         let parsed = Url::parse(checkout_url).ok()?;
         let scheme = parsed.scheme();
-        if scheme != "https" && scheme != "http" {
+        let host = parsed.host_str()?;
+        if !Self::is_trusted_direct_host(scheme, host) {
             return None;
         }
-        let host = parsed.host_str()?;
         let origin = parsed.port().map_or_else(
             || format!("{scheme}://{host}"),
             |p| format!("{scheme}://{host}:{p}"),
@@ -71,6 +71,26 @@ impl TurkmenBankGateway {
             .find("/payment/rest")
             .map_or("", |idx| parsed.path()[..idx].trim_end_matches('/'));
         Some(format!("{origin}{prefix}/payment/rest"))
+    }
+
+    fn is_trusted_direct_host(scheme: &str, host: &str) -> bool {
+        let lower = host.to_ascii_lowercase();
+        let is_loopback = lower == "127.0.0.1" || lower == "localhost" || lower == "[::1]";
+        if is_loopback {
+            return scheme == "http" || scheme == "https";
+        }
+        if scheme != "https" {
+            return false;
+        }
+        lower == "mpi.gov.tm"
+            || lower.ends_with(".mpi.gov.tm")
+            || lower == "railway.gov.tm"
+            || lower == "turkmenistanairlines.tm"
+            || lower.ends_with(".tm")
+                && (lower.contains("bank")
+                    || lower.contains("altyn")
+                    || lower.contains("senagat")
+                    || lower.contains("mpi"))
     }
 
     fn extract_order_id(checkout_url: &str) -> Option<String> {
@@ -409,5 +429,10 @@ mod tests {
             TurkmenBankGateway::extract_order_id("https://mpi.gov.tm/pay?MDORDER=MD-77"),
             Some("MD-77".into())
         );
+
+        let (untrusted_base, untrusted_proxied) =
+            gw.resolve_rest_base("https://evil.example/payment/pay.html?mdOrder=x");
+        assert_eq!(untrusted_base, "https://railway.gov.tm/paygw/altyn");
+        assert!(untrusted_proxied);
     }
 }

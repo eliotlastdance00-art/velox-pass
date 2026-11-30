@@ -233,7 +233,7 @@ async fn handle_mock_request(
             );
             write_resp(stream, 200, "text/html", &html).await;
         }
-        ("POST", "/acs/submit") | ("POST", "/paygw/altyn-acs/acs/submit") => {
+        ("POST", "/acs/submit") => {
             *otp_submitted.lock().await = body.to_string();
             write_resp(
                 stream,
