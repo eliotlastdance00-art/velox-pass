@@ -1,4 +1,7 @@
 import org.gradle.api.GradleException
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.ValueSource
+import org.gradle.api.provider.ValueSourceParameters
 import java.util.Properties
 
 plugins {
@@ -134,7 +137,50 @@ kotlin {
     }
 }
 
+abstract class RustlsPlatformVerifierVersion : ValueSource<String, RustlsPlatformVerifierVersion.Params> {
+    interface Params : ValueSourceParameters {
+        val lockFile: RegularFileProperty
+    }
+
+    override fun obtain(): String {
+        val lock = parameters.lockFile.get().asFile
+        if (!lock.isFile) {
+            return DEFAULT_VERSION
+        }
+        val lines = lock.readLines()
+        val nameIdx = lines.indexOfFirst { it.trim() == "name = \"$CRATE_NAME\"" }
+        if (nameIdx < 0) {
+            return DEFAULT_VERSION
+        }
+        return lines.drop(nameIdx + 1)
+            .firstOrNull { it.trimStart().startsWith("version = ") }
+            ?.substringAfter('"', "")
+            ?.substringBefore('"', "")
+            ?.takeIf { it.isNotEmpty() }
+            ?: DEFAULT_VERSION
+    }
+
+    companion object {
+        const val CRATE_NAME = "rustls-platform-verifier-android"
+        const val DEFAULT_VERSION = "0.2.0"
+    }
+}
+
+val rustlsPlatformVerifierVersion = providers.of(RustlsPlatformVerifierVersion::class.java) {
+    parameters.lockFile.set(layout.projectDirectory.file("../../Cargo.lock"))
+}
+
+configurations.configureEach {
+    resolutionStrategy.eachDependency {
+        if (requested.group == "org.rustls" && requested.name == "rustls-platform-verifier") {
+            useVersion(rustlsPlatformVerifierVersion.get())
+            because("native component version must match ${RustlsPlatformVerifierVersion.CRATE_NAME}")
+        }
+    }
+}
+
 dependencies {
+    implementation(libs.rustls.platform.verifier)
     implementation(project(":core:model"))
     implementation(project(":core:designsystem"))
     implementation(project(":core:security"))

@@ -25,3 +25,15 @@ pub use engine::{
     validate_luhn_pan, VeloxEngine,
 };
 pub use error::FfiError;
+
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub extern "system" fn Java_tm_veloxpass_app_VeloxApplication_initRustlsPlatformVerifier<'caller>(
+    mut unowned_env: jni::EnvUnowned<'caller>,
+    _this: jni::objects::JObject<'caller>,
+    context: jni::objects::JObject<'caller>,
+) {
+    unowned_env
+        .with_env(|env| rustls_platform_verifier::android::init_with_env(env, context))
+        .resolve::<jni::errors::ThrowRuntimeExAndDefault>();
+}

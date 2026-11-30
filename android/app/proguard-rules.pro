@@ -1,3 +1,6 @@
+# Preserve rustls-platform-verifier Android TrustManager JNI classes
+-keep, includedescriptorclasses class org.rustls.platformverifier.** { *; }
+
 # Preserve JNA & UniFFI native bindings
 -keep class com.sun.jna.** { *; }
 -keep class * implements com.sun.jna.Library { *; }
