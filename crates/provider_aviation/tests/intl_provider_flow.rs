@@ -8,9 +8,11 @@ use velox_domain::model::money::Currency;
 use velox_domain::model::offer::{AirCabinClass, AirCriteria, BookingCriteria};
 use velox_domain::model::passenger::{ContactInfo, Gender, IdentityType, PassengerInput, Tariff};
 use velox_domain::model::ticket::BankKind;
-use velox_domain::model::transport::{AvailabilityQuery, Locale, RouteQuery, StationCode};
+use velox_domain::model::transport::{
+    AvailabilityQuery, Locale, LocationId, RouteQuery, TransportMode,
+};
 use velox_domain::ports::TransportProvider;
-use velox_infra_http::{HttpPoolConfig, HttpSessionPool};
+use velox_infra_http::HttpSessionPool;
 use velox_provider_aviation::{AviationConfig, AviationProvider};
 
 async fn spawn_http_mock<F>(handler: F) -> String
@@ -24,25 +26,53 @@ where
         while let Ok((mut stream, _)) = listener.accept().await {
             let handler = Arc::clone(&handler);
             tokio::spawn(async move {
-                let mut buf = vec![0u8; 32 * 1024];
-                let n = stream.read(&mut buf).await.unwrap_or(0);
-                if n == 0 {
-                    return;
+                let mut buf = Vec::new();
+                let mut tmp = [0u8; 4096];
+                let header_end;
+                loop {
+                    let n = stream.read(&mut tmp).await.unwrap_or(0);
+                    if n == 0 {
+                        return;
+                    }
+                    buf.extend_from_slice(&tmp[..n]);
+                    if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                        header_end = pos + 4;
+                        break;
+                    }
                 }
-                let raw = String::from_utf8_lossy(&buf[..n]).to_string();
-                let mut lines = raw.split("\r\n");
-                let req_line = lines.next().unwrap_or("");
+                let hdrs = String::from_utf8_lossy(&buf[..header_end]).to_string();
+                let content_len = hdrs
+                    .lines()
+                    .find_map(|l| {
+                        let (k, v) = l.split_once(':')?;
+                        if k.trim().eq_ignore_ascii_case("content-length") {
+                            v.trim().parse::<usize>().ok()
+                        } else {
+                            None
+                        }
+                    })
+                    .unwrap_or(0);
+                while buf.len() < header_end + content_len {
+                    let n = stream.read(&mut tmp).await.unwrap_or(0);
+                    if n == 0 {
+                        break;
+                    }
+                    buf.extend_from_slice(&tmp[..n]);
+                }
+                let req_line = hdrs.lines().next().unwrap_or("");
                 let target = req_line.split_whitespace().nth(1).unwrap_or("/");
-                let header_end = raw.find("\r\n\r\n").unwrap_or(raw.len());
-                let headers = &raw[..header_end];
-                let body = if header_end + 4 <= raw.len() {
-                    &raw[header_end + 4..]
-                } else {
-                    ""
+                let body =
+                    String::from_utf8_lossy(&buf[header_end..header_end + content_len]).to_string();
+                let (code, ctype, resp_body) = handler(target, &hdrs, &body);
+                let reason = match code {
+                    200 => "OK",
+                    403 => "Forbidden",
+                    404 => "Not Found",
+                    503 => "Service Unavailable",
+                    _ => "Error",
                 };
-                let (code, ctype, resp_body) = handler(target, headers, body);
                 let resp = format!(
-                    "HTTP/1.1 {code} OK\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{resp_body}",
+                    "HTTP/1.1 {code} {reason}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{resp_body}",
                     resp_body.len()
                 );
                 let _ = stream.write_all(resp.as_bytes()).await;
@@ -73,7 +103,7 @@ async fn tm_external_type_flight_2_and_non_resident_booking_flow() {
     let seen_booking_c = Arc::clone(&seen_booking);
     let tm_url = spawn_http_mock(move |path, _hdrs, body| {
         if path.starts_with("/api/v1/auth/login") {
-            return (200, "application/json", r#"{"data":{"token":"app-tok"}}"#.into());
+            return (200, "application/json", r#"{"token":"app-tok"}"#.into());
         }
         if path.starts_with("/api/v1/GetExternalPorts") {
             return (200, "application/json", r#"{"data":[{"portcode":"IST","portname":"Istanbul","cityname":"Istanbul","countryname":"Turkey"}]}"#.into());
@@ -120,19 +150,16 @@ async fn tm_external_type_flight_2_and_non_resident_booking_flow() {
         (404, "application/json", "{}".into())
     }).await;
 
-    let pool = Arc::new(
-        HttpSessionPool::new(HttpPoolConfig {
-            min_request_interval_ms: 0,
-            ..Default::default()
-        })
-        .unwrap(),
-    );
-    let mut cfg = AviationConfig::default();
-    cfg.base_url = tm_url;
-    cfg.enable_com_fallback = false;
-    cfg.enable_tr_fallback = false;
+    let pool = Arc::new(HttpSessionPool::new().unwrap());
+    let cfg = AviationConfig {
+        base_url: tm_url,
+        enable_com_fallback: false,
+        enable_tr_fallback: false,
+        ..Default::default()
+    };
 
     let provider = AviationProvider::new(cfg, pool, None);
+    provider.set_customer_token(Some("cust-tok-9".into()));
     let ports = provider
         .fetch_ports_for_scope(false, Some("ASB"), Locale::En)
         .await;
@@ -141,8 +168,9 @@ async fn tm_external_type_flight_2_and_non_resident_booking_flow() {
     let offers = provider
         .search_availability(
             &AvailabilityQuery {
-                origin: StationCode("ASB".into()),
-                destination: StationCode("IST".into()),
+                mode: TransportMode::Air,
+                origin: LocationId::new("ASB"),
+                destination: LocationId::new("IST"),
                 travel_date: "2026-12-20".into(),
                 return_date: None,
                 adult_count: 1,
@@ -221,25 +249,22 @@ async fn international_route_falls_back_to_com_drct_when_tm_geoblocked() {
         (404, "application/json", "{}".into())
     }).await;
 
-    let pool = Arc::new(
-        HttpSessionPool::new(HttpPoolConfig {
-            min_request_interval_ms: 0,
-            ..Default::default()
-        })
-        .unwrap(),
-    );
-    let mut cfg = AviationConfig::default();
-    cfg.base_url = tm_403;
-    cfg.com_base_url = com_url;
-    cfg.com_csrf_token = Some("csrf-123".into());
-    cfg.com_recaptcha_token = Some("rc-456".into());
+    let pool = Arc::new(HttpSessionPool::new().unwrap());
+    let cfg = AviationConfig {
+        base_url: tm_403,
+        com_base_url: com_url,
+        com_csrf_token: Some("csrf-123".into()),
+        com_recaptcha_token: Some("rc-456".into()),
+        ..Default::default()
+    };
 
     let provider = AviationProvider::new(cfg, pool, None);
     let schedules = provider
         .search_schedules(
             &RouteQuery {
-                origin: StationCode("ASB".into()),
-                destination: StationCode("FRA".into()),
+                mode: TransportMode::Air,
+                origin: LocationId::new("ASB"),
+                destination: LocationId::new("FRA"),
                 departure_date: "2026-12-22".into(),
                 return_date: None,
             },
@@ -257,8 +282,9 @@ async fn international_route_falls_back_to_com_drct_when_tm_geoblocked() {
     let offers = provider
         .search_availability(
             &AvailabilityQuery {
-                origin: StationCode("ASB".into()),
-                destination: StationCode("FRA".into()),
+                mode: TransportMode::Air,
+                origin: LocationId::new("ASB"),
+                destination: LocationId::new("FRA"),
                 travel_date: "2026-12-22".into(),
                 return_date: None,
                 adult_count: 1,
@@ -309,24 +335,21 @@ async fn international_route_falls_back_to_tr_portal_when_tm_and_com_fail() {
         (404, "text/html", "".into())
     }).await;
 
-    let pool = Arc::new(
-        HttpSessionPool::new(HttpPoolConfig {
-            min_request_interval_ms: 0,
-            ..Default::default()
-        })
-        .unwrap(),
-    );
-    let mut cfg = AviationConfig::default();
-    cfg.base_url = fail_url.clone();
-    cfg.com_base_url = fail_url;
-    cfg.tr_base_url = tr_url;
+    let pool = Arc::new(HttpSessionPool::new().unwrap());
+    let cfg = AviationConfig {
+        base_url: fail_url.clone(),
+        com_base_url: fail_url,
+        tr_base_url: tr_url,
+        ..Default::default()
+    };
 
     let provider = AviationProvider::new(cfg, pool, None);
     let offers = provider
         .search_availability(
             &AvailabilityQuery {
-                origin: StationCode("IST".into()),
-                destination: StationCode("ASB".into()),
+                mode: TransportMode::Air,
+                origin: LocationId::new("IST"),
+                destination: LocationId::new("ASB"),
                 travel_date: "2026-12-25".into(),
                 return_date: None,
                 adult_count: 1,

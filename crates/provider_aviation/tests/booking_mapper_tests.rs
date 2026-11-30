@@ -164,7 +164,7 @@ fn international_booking_enforces_expiry_and_maps_foreign_citizenid() {
     .is_err());
 
     pax.passport_expiry = Some("2030-06-15".into());
-    let split2 = split_passenger_tariffs(&[pax], today).unwrap();
+    let split2 = split_passenger_tariffs(std::slice::from_ref(&pax), today).unwrap();
     let payload = build_create_booking_json(&CreateBookingPayloadParams {
         search_key: "SK-EXT",
         captcha_key: "",
