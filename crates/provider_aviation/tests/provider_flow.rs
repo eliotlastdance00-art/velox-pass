@@ -731,7 +731,7 @@ async fn customer_scoped_403_clears_stale_customer_token() {
                     ("POST", "/api/v1/auth/login") | ("POST", "/api/v1/refresh_api_token") => {
                         write_http_response(&mut stream, 200, r#"{"token":"api-fresh"}"#).await;
                     }
-                    ("GET", "/api/v1/OperationHistory") => {
+                    ("POST", "/api/v1/customers/booking/list") => {
                         write_http_response(&mut stream, 403, r#"{"message":"forbidden"}"#).await;
                     }
                     _ => write_http_response(&mut stream, 404, "{}").await,
