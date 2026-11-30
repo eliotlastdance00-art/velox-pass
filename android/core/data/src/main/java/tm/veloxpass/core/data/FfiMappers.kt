@@ -7,6 +7,7 @@ import tm.veloxpass.core.model.AirCabinOptionDomain
 import tm.veloxpass.core.model.AirportItem
 import tm.veloxpass.core.model.AppLanguage
 import tm.veloxpass.core.model.BookingHoldDomain
+import tm.veloxpass.core.model.CurrencyDomain
 import tm.veloxpass.core.model.HoldSummaryDomain
 import tm.veloxpass.core.model.LicenseStatusKind
 import tm.veloxpass.core.model.LicenseUiState
@@ -30,6 +31,7 @@ import uniffi.velox_app_ffi.FfiAirport
 import uniffi.velox_app_ffi.FfiBankKind
 import uniffi.velox_app_ffi.FfiBookingHold
 import uniffi.velox_app_ffi.FfiCardCredentials
+import uniffi.velox_app_ffi.FfiCurrency
 import uniffi.velox_app_ffi.FfiGender
 import uniffi.velox_app_ffi.FfiHoldSummary
 import uniffi.velox_app_ffi.FfiIdentityType
@@ -128,6 +130,20 @@ fun FfiStation.toDomain(): StationItem = StationItem(
     titleEn = titleEn,
 )
 
+fun FfiCurrency.toDomain(): CurrencyDomain = when (this) {
+    FfiCurrency.TMT -> CurrencyDomain.TMT
+    FfiCurrency.USD -> CurrencyDomain.USD
+    FfiCurrency.EUR -> CurrencyDomain.EUR
+    FfiCurrency.TRY -> CurrencyDomain.TRY
+}
+
+fun CurrencyDomain.toFfi(): FfiCurrency = when (this) {
+    CurrencyDomain.TMT -> FfiCurrency.TMT
+    CurrencyDomain.USD -> FfiCurrency.USD
+    CurrencyDomain.EUR -> FfiCurrency.EUR
+    CurrencyDomain.TRY -> FfiCurrency.TRY
+}
+
 fun FfiAirport.toDomain(): AirportItem = AirportItem(
     code = code,
     titleTk = titleTk,
@@ -136,6 +152,7 @@ fun FfiAirport.toDomain(): AirportItem = AirportItem(
     cityTk = cityTk,
     cityRu = cityRu,
     cityEn = cityEn,
+    isDomestic = isDomestic,
 )
 
 fun FfiScheduleEntry.toDomain(): ScheduleEntryDomain = ScheduleEntryDomain(
@@ -158,6 +175,7 @@ fun FfiAirCabinOption.toDomain(): AirCabinOptionDomain = AirCabinOptionDomain(
         FfiAirCabinClass.BUSINESS -> AirCabinDomain.BUSINESS
     },
     priceDirham = priceDirham.toLong(),
+    displayAmountMinor = displayAmountMinor?.toLong(),
     seatsLeft = seatsLeft.toInt(),
     baggageKg = baggageKg.toInt(),
     refundable = refundable,
@@ -173,6 +191,8 @@ fun FfiTripOffer.toDomain(): TripOfferDomain = TripOfferDomain(
     originLabel = originLabel,
     destinationLabel = destinationLabel,
     minPriceDirham = minPriceDirham.toLong(),
+    currency = currency.toDomain(),
+    displayAmountMinor = displayAmountMinor?.toLong(),
     availableCount = availableCount.toInt(),
     railWagonClasses = railWagonClasses,
     airCabins = airCabins.map { it.toDomain() },
@@ -187,6 +207,8 @@ fun FfiHoldSummary.toDomain(): HoldSummaryDomain = HoldSummaryDomain(
     arrivalAt = arrivalAt,
     unitLabel = unitLabel,
     totalDirham = totalDirham.toLong(),
+    currency = currency.toDomain(),
+    displayAmountMinor = displayAmountMinor?.toLong(),
     pnrOrBookingCode = pnrOrBookingCode,
 )
 
@@ -199,6 +221,8 @@ fun HoldSummaryDomain.toFfi(): FfiHoldSummary = FfiHoldSummary(
     arrivalAt = arrivalAt,
     unitLabel = unitLabel,
     totalDirham = totalDirham.toULong(),
+    currency = currency.toFfi(),
+    displayAmountMinor = displayAmountMinor?.toULong(),
     pnrOrBookingCode = pnrOrBookingCode,
 )
 
@@ -208,6 +232,8 @@ fun FfiBookingHold.toDomain(): BookingHoldDomain = BookingHoldDomain(
     bank = bank.toVault(),
     mdOrder = mdOrder,
     totalDirham = totalDirham.toLong(),
+    currency = currency.toDomain(),
+    displayAmountMinor = displayAmountMinor?.toLong(),
     expiresAtUnix = expiresAtUnix,
     summary = summary.toDomain(),
 )
@@ -218,6 +244,8 @@ fun BookingHoldDomain.toFfi(): FfiBookingHold = FfiBookingHold(
     bank = bank.toFfi(),
     mdOrder = mdOrder,
     totalDirham = totalDirham.toULong(),
+    currency = currency.toFfi(),
+    displayAmountMinor = displayAmountMinor?.toULong(),
     expiresAtUnix = expiresAtUnix,
     summary = summary.toFfi(),
 )
@@ -234,6 +262,8 @@ fun FfiTicketPass.toDomain(): TicketPassDomain = TicketPassDomain(
     passengerName = passengerName,
     unitAssignment = unitAssignment,
     totalDirham = totalDirham.toLong(),
+    currency = currency.toDomain(),
+    displayAmountMinor = displayAmountMinor?.toLong(),
     qrPayload = qrPayload,
     statusLabel = statusLabel,
     pdfUrl = pdfUrl,

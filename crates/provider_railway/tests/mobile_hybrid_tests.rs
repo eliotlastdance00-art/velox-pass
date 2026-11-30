@@ -356,6 +356,8 @@ async fn round_trip_inventory_taken_excludes_both_outbound_and_inbound_seats_on_
         origin_label: "Aşgabat".into(),
         destination_label: "Türkmenbaşy".into(),
         min_price_dirham: 6000,
+                currency: Default::default(),
+                display_amount_minor: None,
         available_count: 2,
         details: velox_domain::model::offer::OfferDetails::Rail(
             velox_domain::model::offer::RailOfferDetails {

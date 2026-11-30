@@ -27,12 +27,20 @@ data class AirportItem(
     val cityTk: String,
     val cityRu: String,
     val cityEn: String,
+    val isDomestic: Boolean = true,
 ) {
     fun localizedLabel(lang: AppLanguage): String = when (lang) {
         AppLanguage.TK -> "${cityTk.ifBlank { titleTk }} ($code)"
         AppLanguage.RU -> "${cityRu.ifBlank { titleRu }} ($code)"
         AppLanguage.EN -> "${cityEn.ifBlank { titleEn }} ($code)"
     }
+}
+
+enum class CurrencyDomain(val code: String) {
+    TMT("TMT"),
+    USD("USD"),
+    EUR("EUR"),
+    TRY("TRY"),
 }
 
 enum class AirCabinDomain {
@@ -52,6 +60,7 @@ data class AirCabinOptionDomain(
     val fareId: String,
     val cabin: AirCabinDomain,
     val priceDirham: Long,
+    val displayAmountMinor: Long? = null,
     val seatsLeft: Int,
     val baggageKg: Int,
     val refundable: Boolean,
@@ -80,6 +89,8 @@ data class TripOfferDomain(
     val originLabel: String,
     val destinationLabel: String,
     val minPriceDirham: Long,
+    val currency: CurrencyDomain = CurrencyDomain.TMT,
+    val displayAmountMinor: Long? = null,
     val availableCount: Int,
     val railWagonClasses: List<String> = emptyList(),
     val airCabins: List<AirCabinOptionDomain> = emptyList(),
@@ -94,6 +105,8 @@ data class HoldSummaryDomain(
     val arrivalAt: String,
     val unitLabel: String,
     val totalDirham: Long,
+    val currency: CurrencyDomain = CurrencyDomain.TMT,
+    val displayAmountMinor: Long? = null,
     val pnrOrBookingCode: String? = null,
 )
 
@@ -103,6 +116,8 @@ data class BookingHoldDomain(
     val bank: VaultBankKind,
     val mdOrder: String? = null,
     val totalDirham: Long,
+    val currency: CurrencyDomain = CurrencyDomain.TMT,
+    val displayAmountMinor: Long? = null,
     val expiresAtUnix: Long? = null,
     val summary: HoldSummaryDomain,
 )
@@ -156,6 +171,8 @@ data class TicketPassDomain(
     val passengerName: String,
     val unitAssignment: String,
     val totalDirham: Long,
+    val currency: CurrencyDomain = CurrencyDomain.TMT,
+    val displayAmountMinor: Long? = null,
     val qrPayload: String,
     val statusLabel: String,
     val pdfUrl: String? = null,
@@ -286,4 +303,21 @@ fun formatDirhamAsTmt(dirham: Long): String {
     val manat = dirham / 100L
     val tenge = dirham % 100L
     return if (tenge == 0L) "$manat TMT" else "$manat.${tenge.toString().padStart(2, '0')} TMT"
+}
+
+fun formatMoneyAmount(
+    dirham: Long,
+    currency: CurrencyDomain = CurrencyDomain.TMT,
+    displayAmountMinor: Long? = null,
+): String {
+    if (currency == CurrencyDomain.TMT || displayAmountMinor == null) {
+        return formatDirhamAsTmt(dirham)
+    }
+    val major = displayAmountMinor / 100L
+    val minor = displayAmountMinor % 100L
+    return if (minor == 0L) {
+        "$major ${currency.code}"
+    } else {
+        "$major.${minor.toString().padStart(2, '0')} ${currency.code}"
+    }
 }

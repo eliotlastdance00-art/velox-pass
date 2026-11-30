@@ -60,6 +60,8 @@ async fn atomic_task_lifecycle_and_kv_work() {
         bank: BankKind::AltynAsyr,
         md_order: Some("md-1".into()),
         total_dirham: 4500,
+        currency: Default::default(),
+        display_amount_minor: None,
         expires_at_unix: Some(1_900_000_000),
         summary: HoldSummary {
             mode: TransportMode::Rail,
@@ -70,6 +72,8 @@ async fn atomic_task_lifecycle_and_kv_work() {
             arrival_at: "06:15".into(),
             unit_label: "Wagon 4".into(),
             total_dirham: 4500,
+            currency: Default::default(),
+            display_amount_minor: None,
             pnr_or_booking_code: None,
         },
     };
@@ -104,6 +108,8 @@ async fn paying_crash_recovers_to_booking_locked_and_logs_are_pruned_to_500() {
         bank: BankKind::AltynAsyr,
         md_order: Some("md-crash".into()),
         total_dirham: 5000,
+        currency: Default::default(),
+        display_amount_minor: None,
         expires_at_unix: Some(1_900_000_900),
         summary: HoldSummary {
             mode: TransportMode::Rail,
@@ -114,6 +120,8 @@ async fn paying_crash_recovers_to_booking_locked_and_logs_are_pruned_to_500() {
             arrival_at: "06:15".into(),
             unit_label: "Wagon 2".into(),
             total_dirham: 5000,
+            currency: Default::default(),
+            display_amount_minor: None,
             pnr_or_booking_code: None,
         },
     };

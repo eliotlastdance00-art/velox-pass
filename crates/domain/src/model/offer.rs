@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use super::money::Currency;
 use super::transport::TransportMode;
 
 /// Provider-agnostic candidate trip or flight returned by `TransportProvider::search_availability`.
@@ -18,8 +19,14 @@ pub struct TripOffer {
     pub arrival_time: String,
     pub origin_label: String,
     pub destination_label: String,
-    /// Lowest unit price in dirhams / tenne (1 TMT = 100 dirham).
+    /// Lowest unit price normalized to TMT dirhams (1 TMT = 100 dirham).
     pub min_price_dirham: u64,
+    /// Native settlement currency (`TMT` for domestic `.tm` / `.tm` external, `USD`/`EUR`/`TRY` for `.com`/`.tr`).
+    #[serde(default)]
+    pub currency: Currency,
+    /// Price in native `currency` minor units when non-TMT (or `None` when already in `TMT`).
+    #[serde(default)]
+    pub display_amount_minor: Option<u64>,
     /// Number of available seats/inventories across matching options.
     pub available_count: usize,
     /// Provider-specific details (`Rail` wagons/berths or `Air` cabin/fare options).
@@ -52,6 +59,8 @@ pub struct AirCabinOption {
     pub fare_id: String,
     pub cabin: AirCabinClass,
     pub price_dirham: u64,
+    #[serde(default)]
+    pub display_amount_minor: Option<u64>,
     pub seats_left: usize,
     pub baggage_kg: u16,
     pub refundable: bool,
@@ -184,6 +193,9 @@ pub struct AirCriteria {
     pub refundable_only: bool,
     #[serde(default)]
     pub preferred_bank: Option<crate::model::ticket::BankKind>,
+    /// `None` / `Some(true)` uses resident flag `"1"` on `.tm`; `Some(false)` sends `"0"` for foreign non-residents.
+    #[serde(default)]
+    pub resident: Option<bool>,
 }
 
 #[cfg(test)]
@@ -202,6 +214,8 @@ mod tests {
             origin_label: "ASB".into(),
             destination_label: "KRW".into(),
             min_price_dirham: 25_000,
+            currency: Currency::Tmt,
+            display_amount_minor: None,
             available_count: 3,
             details: OfferDetails::Air(AirOfferDetails {
                 flight_id: "f-101".into(),
@@ -211,6 +225,7 @@ mod tests {
                     fare_id: "ECO-LIGHT".into(),
                     cabin: AirCabinClass::Economy,
                     price_dirham: 25_000,
+                    display_amount_minor: None,
                     seats_left: 3,
                     baggage_kg: 0,
                     refundable: false,

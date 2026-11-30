@@ -23,7 +23,7 @@ import tm.veloxpass.core.designsystem.CyberStatusChip
 import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.model.BookingHoldDomain
 import tm.veloxpass.core.model.VaultBankKind
-import tm.veloxpass.core.model.formatDirhamAsTmt
+import tm.veloxpass.core.model.formatMoneyAmount
 
 @Composable
 fun BookedTicketSummaryCard(
@@ -60,7 +60,10 @@ fun BookedTicketSummaryCard(
                     }
                     CyberStatusChip(bankLabel, CyberPalette.Amber)
                 }
-                CyberStatusChip(formatDirhamAsTmt(hold.totalDirham), CyberPalette.Emerald)
+                CyberStatusChip(
+                    formatMoneyAmount(hold.totalDirham, hold.currency, hold.displayAmountMinor),
+                    CyberPalette.Emerald,
+                )
             }
 
             Text(

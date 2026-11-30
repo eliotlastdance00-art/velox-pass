@@ -1,29 +1,73 @@
 use std::collections::HashMap;
 
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use velox_domain::error::DomainError;
 use velox_domain::model::offer::{AirCabinClass, AirCriteria, AirOfferDetails};
-use velox_domain::model::transport::{Locale, ScheduleEntry, TransportMode};
+use velox_domain::model::transport::{Locale, RouteQuery, ScheduleEntry, TransportMode};
 use velox_domain::policy::trigger::ASHGABAT_OFFSET_SECS;
 
-use crate::airports::AirportCatalog;
+use crate::airports::{Airport, AirportCatalog, AirportScope};
 use crate::booking_mapper::wire_date_to_iso;
-use crate::models::RawAvailableDate;
+use crate::config::AviationConfig;
+use crate::drct_client::DrctClient;
+use crate::intl_routing::search_com_drct_schedules;
+use crate::models::{
+    AvailableDatesForm, RawAirport, RawAvailableDate, TM_RESIDENT_FLAG, TM_TRIP_ONE_WAY,
+    TM_TRIP_ROUND_TRIP, TM_TYPE_FLIGHT_DOMESTIC, TM_TYPE_FLIGHT_EXTERNAL,
+};
+use crate::tm_client::TmClient;
 
-pub(crate) fn resolve_domestic_port(raw: &str) -> Result<String, DomainError> {
+pub(crate) async fn fetch_ports_with_fallback(
+    tm: &TmClient,
+    drct: &DrctClient,
+    cfg: &AviationConfig,
+    is_domestic: bool,
+    from_port: Option<&str>,
+    locale: Locale,
+) -> Vec<Airport> {
+    let cat = AirportCatalog::global();
+    if is_domestic {
+        if let Ok(raw) = tm.fetch_internal_ports(from_port, locale).await {
+            return cat.merge_remote_with_scope(&raw, locale, AirportScope::Domestic);
+        }
+        return cat.domestic_airports().into_iter().cloned().collect();
+    }
+    if let Ok(raw) = tm.fetch_external_ports(from_port, locale).await {
+        return cat.merge_remote_with_scope(&raw, locale, AirportScope::International);
+    }
+    if cfg.enable_com_fallback {
+        if let Ok(drct_ports) = drct.fetch_airports(locale).await {
+            let raw: Vec<RawAirport> = drct_ports
+                .into_iter()
+                .map(|p| RawAirport {
+                    portcode: p.code,
+                    portname: p.name,
+                    cityname: p.city,
+                    countryname: p.country,
+                })
+                .collect();
+            return cat.merge_remote_with_scope(&raw, locale, AirportScope::International);
+        }
+    }
+    cat.all().to_vec()
+}
+
+/// Resolve domestic OR international airport codes/localized names into a 3-letter IATA code.
+pub(crate) fn resolve_port(raw: &str) -> Result<String, DomainError> {
     let catalog = AirportCatalog::global();
     if let Some(a) = catalog.find_by_name_or_code(raw) {
         return Ok(a.code.clone());
     }
     let upper = raw.trim().to_uppercase();
     if upper.len() == 3 && upper.chars().all(|c| c.is_ascii_alphabetic()) {
-        return Err(DomainError::InvalidForm(format!(
-            "airport '{upper}' is not a supported domestic port"
-        )));
+        return Ok(upper);
     }
-    Err(DomainError::InvalidForm(format!(
-        "unknown domestic airport: {raw}"
-    )))
+    Err(DomainError::InvalidForm(format!("unknown airport: {raw}")))
+}
+
+pub(crate) fn is_domestic_route(origin_code: &str, dest_code: &str) -> bool {
+    let cat = AirportCatalog::global();
+    cat.is_domestic_code(origin_code) && cat.is_domestic_code(dest_code)
 }
 
 pub(crate) fn current_ashgabat_date() -> NaiveDate {
@@ -111,4 +155,81 @@ pub(crate) fn evaluate_uncached_air_offer(
         }
     }
     None
+}
+
+pub(crate) async fn execute_schedule_search(
+    tm: &TmClient,
+    drct: &DrctClient,
+    cfg: &AviationConfig,
+    query: &RouteQuery,
+    locale: Locale,
+) -> Result<Vec<ScheduleEntry>, DomainError> {
+    let origin_code = resolve_port(&query.origin.0)?;
+    let dest_code = resolve_port(&query.destination.0)?;
+    let is_domestic = is_domestic_route(&origin_code, &dest_code);
+
+    let dep_date = NaiveDate::parse_from_str(query.departure_date.trim(), "%Y-%m-%d")
+        .map_err(|_| DomainError::InvalidForm("invalid departure_date".into()))?;
+    let month_first = dep_date.with_day(1).unwrap_or(dep_date);
+    let form = AvailableDatesForm {
+        depart_port: origin_code.clone(),
+        arrival_port: dest_code.clone(),
+        depart_month_mm_dd_yyyy: month_first.format("%m/%d/%Y").to_string(),
+        resident: TM_RESIDENT_FLAG.to_string(),
+        trip_type: if query.return_date.is_some() {
+            TM_TRIP_ROUND_TRIP.into()
+        } else {
+            TM_TRIP_ONE_WAY.into()
+        },
+        adult: "1".into(),
+        child: "0".into(),
+        infant: "0".into(),
+        type_flight: if is_domestic {
+            TM_TYPE_FLIGHT_DOMESTIC
+        } else {
+            TM_TYPE_FLIGHT_EXTERNAL
+        }
+        .into(),
+        key: String::new(),
+        captcha_api: String::new(),
+    };
+
+    match tm.fetch_available_dates(form, locale).await {
+        Ok(map) => {
+            let entries = map_available_dates_to_schedules(map, &origin_code, &dest_code, locale);
+            if !entries.is_empty() || is_domestic || !cfg.enable_com_fallback {
+                return Ok(entries);
+            }
+            search_com_drct_schedules(drct, &origin_code, &dest_code, locale).await
+        }
+        Err(err) => {
+            if !is_domestic && cfg.enable_com_fallback {
+                if let Ok(drct_res) =
+                    search_com_drct_schedules(drct, &origin_code, &dest_code, locale).await
+                {
+                    if !drct_res.is_empty() {
+                        return Ok(drct_res);
+                    }
+                }
+            }
+            if is_domestic
+                && (err.is_retryable()
+                    || matches!(
+                        err,
+                        DomainError::CaptchaRequired { .. } | DomainError::SessionExpired
+                    ))
+            {
+                let fallback = crate::AirTimetableCatalog::global().find_route(
+                    &origin_code,
+                    &dest_code,
+                    Some(query.departure_date.trim()),
+                    locale,
+                );
+                if !fallback.is_empty() {
+                    return Ok(fallback);
+                }
+            }
+            Err(err)
+        }
+    }
 }

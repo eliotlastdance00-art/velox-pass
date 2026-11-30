@@ -151,6 +151,8 @@ pub(crate) fn build_rail_hold_summary(
     outbound_leg: &CheckoutLeg,
     allocation: &LegAllocation,
     total_dirham: u64,
+    currency: Default::default(),
+    display_amount_minor: None,
 ) -> HoldSummary {
     let journey_id = allocation.journey_selections.first().map(|j| j.id);
     let journey = journey_id
@@ -225,6 +227,8 @@ pub(crate) fn map_trip_options_to_offers(
             origin_label: src_label.clone(),
             destination_label: dst_label.clone(),
             min_price_dirham: 0,
+                currency: Default::default(),
+                display_amount_minor: None,
             available_count: 1,
             details: OfferDetails::Rail(RailOfferDetails {
                 checkout_path: opt.checkout_path,
@@ -241,6 +245,8 @@ pub(crate) fn build_hold_from_form_url(
     outbound_leg: &CheckoutLeg,
     out_alloc: &LegAllocation,
     total_dirham: u64,
+    currency: Default::default(),
+    display_amount_minor: None,
 ) -> velox_domain::model::ticket::BookingHold {
     let md_order = url::Url::parse(&form_url).ok().and_then(|u| {
         u.query_pairs()

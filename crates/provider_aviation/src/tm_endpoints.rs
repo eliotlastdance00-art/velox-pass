@@ -88,6 +88,24 @@ impl TmClient {
         Ok(env.data)
     }
 
+    pub async fn fetch_external_ports(
+        &self,
+        from_port: Option<&str>,
+        locale: Locale,
+    ) -> Result<Vec<RawAirport>, DomainError> {
+        let path = match from_port.filter(|s| !s.trim().is_empty()) {
+            Some(from) => format!(
+                "api/v1/GetExternalPorts?from={}",
+                from.trim().to_uppercase()
+            ),
+            None => "api/v1/GetExternalPorts".to_string(),
+        };
+        let env: DataEnvelope<Vec<RawAirport>> = self
+            .get_json(&path, locale, RequestPriority::Normal, false)
+            .await?;
+        Ok(env.data)
+    }
+
     pub async fn fetch_countries(&self, locale: Locale) -> Result<Vec<RawCountry>, DomainError> {
         let env: DataEnvelope<Vec<RawCountry>> = self
             .get_json(

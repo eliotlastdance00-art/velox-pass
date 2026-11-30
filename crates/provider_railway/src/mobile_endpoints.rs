@@ -290,6 +290,8 @@ pub fn map_mobile_trips_to_offers(
                 origin_label: origin.clone(),
                 destination_label: dest.clone(),
                 min_price_dirham: tmt_to_dirham(wt.price),
+                currency: Default::default(),
+                display_amount_minor: None,
                 available_count: 1,
                 details: OfferDetails::Rail(RailOfferDetails {
                     checkout_path,

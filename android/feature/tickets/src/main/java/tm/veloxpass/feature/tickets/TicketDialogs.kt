@@ -37,7 +37,7 @@ import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.model.TicketPassDomain
 import tm.veloxpass.core.model.TransportVertical
-import tm.veloxpass.core.model.formatDirhamAsTmt
+import tm.veloxpass.core.model.formatMoneyAmount
 
 @Composable
 internal fun TicketPdfViewerDialog(
@@ -162,8 +162,13 @@ internal fun TicketQrDialog(
                     color = CyberPalette.TextPrimary,
                     fontWeight = FontWeight.SemiBold,
                 )
+                val amountText = formatMoneyAmount(
+                    ticket.totalDirham,
+                    ticket.currency,
+                    ticket.displayAmountMinor,
+                )
                 Text(
-                    text = "${ticket.departureAt} · ${formatDirhamAsTmt(ticket.totalDirham)}",
+                    text = "${ticket.departureAt} · $amountText",
                     color = CyberPalette.TextSecondary,
                     style = MaterialTheme.typography.bodySmall,
                 )
