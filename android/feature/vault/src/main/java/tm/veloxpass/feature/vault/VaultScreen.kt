@@ -77,6 +77,8 @@ fun VaultScreen(
 
     var showAddCardSheet by remember { mutableStateOf(false) }
     var showAddPassengerSheet by remember { mutableStateOf(false) }
+    var editingPassengerId by remember { mutableStateOf<String?>(null) }
+    val editingPassenger = state.passengers.firstOrNull { it.id == editingPassengerId }
 
     SecureScreenEffect(alwaysSecure = state.section == VaultSection.CARDS)
 
@@ -108,6 +110,15 @@ fun VaultScreen(
             vm = viewModel,
             errorMessage = state.errorMessage,
             onDismiss = { showAddPassengerSheet = false },
+        )
+    }
+
+    if (editingPassenger != null) {
+        EditPassengerDialog(
+            passenger = editingPassenger,
+            errorMessage = state.errorMessage,
+            vm = viewModel,
+            onDismiss = { editingPassengerId = null },
         )
     }
 
@@ -160,7 +171,7 @@ fun VaultScreen(
             }
         }
 
-        if (!showAddCardSheet && !showAddPassengerSheet) {
+        if (!showAddCardSheet && !showAddPassengerSheet && editingPassenger == null) {
             state.errorMessage?.let { item { ErrorBanner(it) } }
         }
 
@@ -244,14 +255,6 @@ fun VaultScreen(
                     }
                 }
                 items(state.passengers, key = { it.id }) { p ->
-                    var editing by remember(p.id) { mutableStateOf(false) }
-                    if (editing) {
-                        EditPassengerDialog(
-                            passenger = p,
-                            vm = viewModel,
-                            onDismiss = { editing = false },
-                        )
-                    }
                     val initials = listOf(p.name, p.surname)
                         .mapNotNull { it.trim().firstOrNull()?.uppercaseChar() }
                         .joinToString("")
@@ -319,7 +322,7 @@ fun VaultScreen(
                                 TacticalIconButton(
                                     icon = Icons.Outlined.Edit,
                                     contentDescription = stringResource(R.string.btn_edit),
-                                    onClick = { editing = true },
+                                    onClick = { editingPassengerId = p.id },
                                     tint = CyberPalette.TextSecondary,
                                 )
                                 TacticalIconButton(

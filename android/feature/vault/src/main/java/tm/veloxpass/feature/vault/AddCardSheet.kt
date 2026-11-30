@@ -219,7 +219,7 @@ private fun AddCardInputFields(form: CardFormState) {
         OutlinedTextField(
             value = form.month,
             onValueChange = { form.month = it.filter(Char::isDigit).take(2) },
-            label = { Text("MM") },
+            label = { Text(stringResource(R.string.vault_card_expiry_mm)) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             singleLine = true,
             modifier = Modifier.weight(1f),
@@ -227,7 +227,7 @@ private fun AddCardInputFields(form: CardFormState) {
         OutlinedTextField(
             value = form.year,
             onValueChange = { form.year = it.filter(Char::isDigit).take(4) },
-            label = { Text("YY/YYYY") },
+            label = { Text(stringResource(R.string.vault_card_expiry_yy)) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             singleLine = true,
             modifier = Modifier.weight(1f),

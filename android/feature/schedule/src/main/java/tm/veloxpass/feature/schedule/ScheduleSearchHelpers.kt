@@ -23,11 +23,16 @@ internal fun defaultRailRoute(
         ?: stations.firstOrNull { it.titleEn.contains("Ashgabat", ignoreCase = true) }
     val tmb = stations.firstOrNull { it.id == 4L }
         ?: stations.firstOrNull { it.titleEn.contains("Turkmenbashy", ignoreCase = true) }
+    val (fallbackOrigin, fallbackDest) = when (lang) {
+        AppLanguage.RU -> "Ашхабад" to "Туркменбаши"
+        AppLanguage.EN -> "Ashgabat" to "Turkmenbashy"
+        AppLanguage.TK -> "Aşgabat" to "Türkmenbaşy"
+    }
     return RouteSeed(
         originId = ash?.id?.toString() ?: "17",
-        originLabel = ash?.localizedTitle(lang) ?: "Aşgabat",
+        originLabel = ash?.localizedTitle(lang) ?: fallbackOrigin,
         destinationId = tmb?.id?.toString() ?: "4",
-        destinationLabel = tmb?.localizedTitle(lang) ?: "Türkmenbaşy",
+        destinationLabel = tmb?.localizedTitle(lang) ?: fallbackDest,
     )
 }
 
@@ -37,11 +42,16 @@ internal fun defaultAirRoute(
 ): RouteSeed {
     val asb = airports.firstOrNull { it.code == "ASB" } ?: airports.firstOrNull()
     val krw = airports.firstOrNull { it.code == "KRW" } ?: airports.lastOrNull()
+    val (fallbackOrigin, fallbackDest) = when (lang) {
+        AppLanguage.RU -> "Ашхабад (ASB)" to "Туркменбаши (KRW)"
+        AppLanguage.EN -> "Ashgabat (ASB)" to "Turkmenbashy (KRW)"
+        AppLanguage.TK -> "Aşgabat (ASB)" to "Türkmenbaşy (KRW)"
+    }
     return RouteSeed(
         originId = asb?.code ?: "ASB",
-        originLabel = asb?.localizedLabel(lang) ?: "Aşgabat (ASB)",
+        originLabel = asb?.localizedLabel(lang) ?: fallbackOrigin,
         destinationId = krw?.code ?: "KRW",
-        destinationLabel = krw?.localizedLabel(lang) ?: "Türkmenbaşy (KRW)",
+        destinationLabel = krw?.localizedLabel(lang) ?: fallbackDest,
     )
 }
 

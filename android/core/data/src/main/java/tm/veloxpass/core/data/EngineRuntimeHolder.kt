@@ -44,9 +44,9 @@ class EngineRuntimeHolder @Inject constructor(
     private val _startupError = MutableStateFlow<String?>(null)
     val startupError: StateFlow<String?> = _startupError.asStateFlow()
 
-    fun engineOrNull(): VeloxEngine? = engineRef
+    internal fun engineOrNull(): VeloxEngine? = engineRef
 
-    fun requireEngine(): VeloxEngine {
+    internal fun requireEngine(): VeloxEngine {
         engineRef?.let { return it }
         synchronized(engineLock) {
             engineRef?.let { return it }
@@ -106,7 +106,7 @@ class EngineRuntimeHolder @Inject constructor(
         }
     }
 
-    fun syncSessionSecretsToVault(eng: VeloxEngine) {
+    internal fun syncSessionSecretsToVault(eng: VeloxEngine) {
         val secrets = eng.exportSessionSecrets()
         vault.setRailCookiesJson(secrets.railCookiesJson)
         vault.setRailMobileTokensJson(secrets.railMobileTokensJson)

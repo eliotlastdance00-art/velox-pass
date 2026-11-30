@@ -119,6 +119,7 @@ internal fun AddPassengerBottomSheet(
 @Composable
 internal fun EditPassengerDialog(
     passenger: PassengerDraft,
+    errorMessage: String?,
     vm: VaultViewModel,
     onDismiss: () -> Unit,
 ) {
@@ -139,6 +140,7 @@ internal fun EditPassengerDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                errorMessage?.let { ErrorBanner(it) }
                 PassengerFormFields(form = form, showDateHints = false)
             }
         },

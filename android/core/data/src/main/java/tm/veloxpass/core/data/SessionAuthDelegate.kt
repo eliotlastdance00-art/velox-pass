@@ -28,9 +28,9 @@ class SessionAuthDelegate @Inject constructor(
 
     suspend fun checkSession(mode: TransportVertical): Boolean {
         val startedNs = System.nanoTime()
-        val locale = runtime.language.value.toFfi()
         val result = runFfiCatching {
             val eng = runtime.requireEngine()
+            val locale = runtime.language.value.toFfi()
             if (mode == TransportVertical.AIR) {
                 eng.checkBookingSessionAlive(mode.toFfi(), locale)
             } else {

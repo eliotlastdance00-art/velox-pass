@@ -11,7 +11,10 @@ class ScheduleSearchHelpersTest {
     fun resolvesDefaultRailAndAirRoutesWithFallbackAndCatalog() {
         val railFallback = defaultRailRoute(emptyList(), AppLanguage.TK)
         assertEquals("17", railFallback.originId)
+        assertEquals("Aşgabat", railFallback.originLabel)
         assertEquals("4", railFallback.destinationId)
+        assertEquals("Ашхабад", defaultRailRoute(emptyList(), AppLanguage.RU).originLabel)
+        assertEquals("Ashgabat", defaultRailRoute(emptyList(), AppLanguage.EN).originLabel)
 
         val stations = listOf(
             StationItem(17L, "Aşgabat", "Ашхабад", "Ashgabat"),

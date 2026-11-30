@@ -120,7 +120,11 @@ private fun RailLiveTripHeader(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
-                val dur = "${trip.travelTimeMin / 60}s ${trip.travelTimeMin % 60}m"
+                val dur = stringResource(
+                    R.string.schedule_duration_hm_fmt,
+                    trip.travelTimeMin / 60,
+                    trip.travelTimeMin % 60,
+                )
                 Text(
                     text = "${trip.source} → ${trip.destination} · $dur",
                     color = CyberPalette.TextSecondary,
