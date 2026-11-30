@@ -151,6 +151,7 @@ impl DrctClient {
             .collect())
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub async fn search_offers(
         &self,
         from: &str,

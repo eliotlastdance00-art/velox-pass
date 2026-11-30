@@ -94,14 +94,6 @@ pub(crate) async fn search_intl_fallback_offers(
     last_err.map_or_else(|| Ok(Vec::new()), Err)
 }
 
-pub(crate) fn evaluate_cached_drct_or_tr(
-    offer: &TripOffer,
-    ac: &AirCriteria,
-    split: &SplitPassengers<'_>,
-) -> Option<u64> {
-    select_drct_cabin_totals(offer, ac, split).map(|t| t.0)
-}
-
 pub(crate) fn select_drct_cabin_totals(
     offer: &TripOffer,
     ac: &AirCriteria,
@@ -203,6 +195,7 @@ pub(crate) async fn search_com_drct_offers(
         .collect())
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn create_drct_hold(
     drct: &DrctClient,
     raw_offer_id: &str,
@@ -336,6 +329,7 @@ pub(crate) async fn create_drct_hold(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn create_tr_hold(
     tr: &TrClient,
     flight_id: &str,

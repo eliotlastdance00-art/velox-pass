@@ -273,7 +273,7 @@ pub fn drct_offer_to_trip_offer(
         .or_else(|| cabins.first());
 
     let available_count = cabins.iter().map(|c| c.seats_left).max().unwrap_or(0);
-    let direct_flight = raw.direct.unwrap_or_else(|| raw.segments.len() <= 1);
+    let direct_flight = raw.direct.unwrap_or(raw.segments.len() <= 1);
     let airline_code = if raw.airline_code.trim().is_empty() {
         "T5".to_string()
     } else {
