@@ -68,14 +68,14 @@ jobs:
         run: gradle assembleDebug assembleRelease :app:assembleDebugAndroidTest :core:security:assembleDebugAndroidTest
 
       - name: Upload Debug APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: veloxpass-debug-apk
           path: android/app/build/outputs/apk/debug/*.apk
           retention-days: 3
 
       - name: Upload Release APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: veloxpass-release-apk
           path: android/app/build/outputs/apk/release/*.apk
