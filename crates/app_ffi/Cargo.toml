@@ -10,8 +10,15 @@ description = "Thin UniFFI facade exposing VeloxPass multi-transport engine to A
 name = "velox_app_ffi"
 crate-type = ["cdylib", "rlib"]
 
-[lints]
-workspace = true
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
 
 [dependencies]
 async-trait.workspace = true

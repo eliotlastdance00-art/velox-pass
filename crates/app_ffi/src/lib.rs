@@ -27,8 +27,11 @@ pub use engine::{
 pub use error::FfiError;
 
 #[cfg(target_os = "android")]
+#[allow(unsafe_code)]
 #[no_mangle]
-pub extern "system" fn Java_tm_veloxpass_app_VeloxApplication_initRustlsPlatformVerifier<'caller>(
+pub extern "system" fn Java_tm_veloxpass_app_VeloxApplication_initRustlsPlatformVerifier<
+    'caller,
+>(
     mut unowned_env: jni::EnvUnowned<'caller>,
     _this: jni::objects::JObject<'caller>,
     context: jni::objects::JObject<'caller>,
