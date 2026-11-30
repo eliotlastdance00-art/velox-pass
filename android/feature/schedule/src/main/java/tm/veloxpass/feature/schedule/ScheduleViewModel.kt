@@ -79,8 +79,9 @@ class ScheduleViewModel @Inject constructor(
 
     private val ashgabatZone = ZoneId.of("Asia/Ashgabat")
     private val stations: List<StationItem> by lazy { repo.allStations() }
-    private val airports: List<AirportItem> by lazy { repo.allAirports() }
     private var radarJob: Job? = null
+
+    private fun airports(): List<AirportItem> = repo.allAirports()
 
     private val _uiState = MutableStateFlow(createInitialState())
     val uiState: StateFlow<ScheduleUiState> = _uiState.asStateFlow()
@@ -151,8 +152,9 @@ class ScheduleViewModel @Inject constructor(
                 )
             }
         } else if (mode == TransportVertical.AIR) {
-            val asb = airports.firstOrNull { it.code == "ASB" } ?: airports.firstOrNull()
-            val krw = airports.firstOrNull { it.code == "KRW" } ?: airports.lastOrNull()
+            val currentAirports = airports()
+            val asb = currentAirports.firstOrNull { it.code == "ASB" } ?: currentAirports.firstOrNull()
+            val krw = currentAirports.firstOrNull { it.code == "KRW" } ?: currentAirports.lastOrNull()
             _uiState.update {
                 it.copy(
                     mode = mode,
@@ -170,6 +172,7 @@ class ScheduleViewModel @Inject constructor(
                     errorMessage = null,
                 )
             }
+            viewModelScope.launch { repo.refreshAirports() }
         } else {
             val (oId, oLbl, dId, dLbl) = defaultRailRoute()
             _uiState.update {
@@ -263,7 +266,7 @@ class ScheduleViewModel @Inject constructor(
         return if (_uiState.value.mode == TransportVertical.RAIL) {
             stations.map { LocationChoice(it.id.toString(), it.localizedTitle(lang), it.titleEn) }
         } else {
-            airports.map { LocationChoice(it.code, it.localizedLabel(lang), it.cityEn) }
+            airports().map { LocationChoice(it.code, it.localizedLabel(lang), it.cityEn) }
         }
     }
 
@@ -404,6 +407,39 @@ class ScheduleViewModel @Inject constructor(
                 }.onFailure { err ->
                     _uiState.update {
                         it.copy(loading = false, errorMessage = classifyFfiError(err).message)
+                    }
+                }
+            } else if (s.mode == TransportVertical.AIR) {
+                val routeKey = "${s.mode.name}:${s.originId}:${s.destinationId}"
+                val timetable = repo.getAirTimetable(s.originId, s.destinationId, s.travelDateIso)
+                    .ifEmpty { repo.getAirTimetable(s.originId, s.destinationId, null) }
+                repo.searchSchedules(
+                    mode = s.mode,
+                    origin = s.originId,
+                    destination = s.destinationId,
+                    departureDate = s.travelDateIso,
+                ).onSuccess { liveList ->
+                    val dayNote = liveList.firstOrNull { it.departureTime == s.travelDateIso }?.summaryNote
+                    val merged = if (timetable.isNotEmpty()) {
+                        timetable.map { row ->
+                            if (dayNote != null) row.copy(summaryNote = dayNote) else row
+                        }
+                    } else {
+                        liveList
+                    }
+                    settings.saveCachedSchedules(routeKey, merged)
+                    _uiState.update {
+                        it.copy(loading = false, schedules = merged, isCachedOffline = false)
+                    }
+                }.onFailure { err ->
+                    val fallback = timetable.ifEmpty { settings.getCachedSchedules(routeKey) }
+                    _uiState.update {
+                        it.copy(
+                            loading = false,
+                            schedules = fallback,
+                            isCachedOffline = timetable.isEmpty() && fallback.isNotEmpty(),
+                            errorMessage = if (timetable.isEmpty()) classifyFfiError(err).message else null,
+                        )
                     }
                 }
             } else {

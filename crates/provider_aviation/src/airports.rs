@@ -59,7 +59,7 @@ impl Airport {
     }
 }
 
-/// Embedded catalog of Turkmenistan domestic airports (`ASB`, `KRW`, `TAZ`, `CRZ`, `MYP`, `LBZ`, `BKN`).
+/// Embedded catalog of Turkmenistan domestic airports (`ASB`, `KRW`, `TAZ`, `CRZ`, `MYP`, `KEA`, `BKN`).
 pub struct AirportCatalog {
     airports: Vec<Airport>,
 }
@@ -146,7 +146,11 @@ mod tests {
         assert_eq!(asb.localized_title(Locale::Tk), "Aşgabat");
         assert_eq!(cat.find_by_name_or_code("Türkmenbaşy").unwrap().code, "KRW");
         assert_eq!(cat.find_by_name_or_code("Дашогуз").unwrap().code, "TAZ");
+        assert_eq!(cat.find_by_name_or_code("Kerki").unwrap().code, "KEA");
+        assert_eq!(cat.find_by_name_or_code("LBZ").unwrap().code, "KEA");
+        assert_eq!(cat.find_by_name_or_code("Jebel").unwrap().code, "BKN");
         assert!(cat.is_domestic_code("CRZ"));
+        assert!(cat.is_domestic_code("KEA"));
         assert!(!cat.is_domestic_code("IST"));
     }
 

@@ -496,3 +496,55 @@ async fn reject_captcha_prompt_fails_fast_with_captcha_required() {
         }
     );
 }
+
+#[tokio::test]
+async fn search_schedules_falls_back_to_embedded_t5_timetable_on_rate_limit() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut stream, _)) = listener.accept().await else {
+                break;
+            };
+            tokio::spawn(async move {
+                let Some(req) = read_http_request(&mut stream).await else {
+                    return;
+                };
+                match (req.method.as_str(), req.path.as_str()) {
+                    ("POST", "/api/v1/auth/login") => {
+                        write_http_response(&mut stream, 200, r#"{"token":"api-tok-1"}"#).await;
+                    }
+                    ("POST", "/api/v1/GetAirAvailabilityForMonth") => {
+                        write_http_response(&mut stream, 429, r#"{"message":"limit exceeded"}"#)
+                            .await;
+                    }
+                    _ => write_http_response(&mut stream, 404, "{}").await,
+                }
+            });
+        }
+    });
+
+    let pool = Arc::new(HttpSessionPool::new().unwrap());
+    let cfg = AviationConfig {
+        base_url: format!("http://{addr}"),
+        ..Default::default()
+    };
+    let provider = AviationProvider::new(cfg, pool, None);
+    let fallback = provider
+        .search_schedules(
+            &RouteQuery {
+                mode: TransportMode::Air,
+                origin: LocationId::new("ASB"),
+                destination: LocationId::new("LBZ"),
+                departure_date: "2026-11-23".into(),
+                return_date: None,
+            },
+            Locale::Tk,
+        )
+        .await
+        .unwrap();
+    assert_eq!(fallback.len(), 1);
+    assert_eq!(fallback[0].service_number, "T5-313");
+    assert_eq!(fallback[0].destination_label, "Kerki");
+}

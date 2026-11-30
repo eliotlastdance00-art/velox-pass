@@ -47,7 +47,8 @@ class TaskBuilderViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val stations: List<StationItem> by lazy { repo.allStations() }
-    private val airports: List<AirportItem> by lazy { repo.allAirports() }
+
+    private fun airports(): List<AirportItem> = repo.allAirports()
 
     private val _uiState = MutableStateFlow(initialState())
     val uiState: StateFlow<TaskBuilderUiState> = _uiState.asStateFlow()
@@ -131,7 +132,8 @@ class TaskBuilderViewModel @Inject constructor(
         if (_uiState.value.mode == mode) return
         val lang = repo.language.value
         val route = if (mode == TransportVertical.AIR) {
-            TaskBuilderHelper.defaultAirRoute(airports, lang)
+            viewModelScope.launch { repo.refreshAirports() }
+            TaskBuilderHelper.defaultAirRoute(airports(), lang)
         } else {
             TaskBuilderHelper.defaultRailRoute(stations, lang)
         }
@@ -213,7 +215,7 @@ class TaskBuilderViewModel @Inject constructor(
         return if (_uiState.value.mode == TransportVertical.RAIL) {
             stations.map { LocationChoice(it.id.toString(), it.localizedTitle(lang), it.titleEn) }
         } else {
-            airports.map { LocationChoice(it.code, it.localizedLabel(lang), it.cityEn) }
+            airports().map { LocationChoice(it.code, it.localizedLabel(lang), it.cityEn) }
         }
     }
 

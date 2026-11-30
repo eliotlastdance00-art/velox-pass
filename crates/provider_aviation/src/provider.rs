@@ -166,13 +166,34 @@ impl TransportProvider for AviationProvider {
             captcha_api: String::new(),
         };
 
-        let map = self.client.fetch_available_dates(form, locale).await?;
-        Ok(map_available_dates_to_schedules(
-            map,
-            &origin_code,
-            &dest_code,
-            locale,
-        ))
+        match self.client.fetch_available_dates(form, locale).await {
+            Ok(map) => Ok(map_available_dates_to_schedules(
+                map,
+                &origin_code,
+                &dest_code,
+                locale,
+            )),
+            Err(err)
+                if err.is_retryable()
+                    || matches!(
+                        err,
+                        DomainError::CaptchaRequired { .. } | DomainError::SessionExpired
+                    ) =>
+            {
+                let fallback = crate::AirTimetableCatalog::global().find_route(
+                    &origin_code,
+                    &dest_code,
+                    Some(query.departure_date.trim()),
+                    locale,
+                );
+                if fallback.is_empty() {
+                    Err(err)
+                } else {
+                    Ok(fallback)
+                }
+            }
+            Err(err) => Err(err),
+        }
     }
 
     async fn search_availability(

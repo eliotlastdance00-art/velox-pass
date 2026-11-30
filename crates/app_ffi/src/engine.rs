@@ -25,9 +25,9 @@ use crate::dto_common::{
 use crate::dto_offers::FfiRailTransportMode;
 use crate::dto_tasks::FfiTaskLogEntry;
 use crate::engine_helpers::{
-    configure_license_sync, get_airports_sync, get_all_stations_sync, get_logs_sync,
-    get_wagon_layout_sync, normalize_phone_sync, search_stations_sync, validate_luhn_pan_sync,
-    DynamicPromptHolder,
+    configure_license_sync, get_air_timetable_sync, get_airports_sync, get_all_stations_sync,
+    get_logs_sync, get_wagon_layout_sync, normalize_phone_sync, search_stations_sync,
+    validate_luhn_pan_sync, DynamicPromptHolder,
 };
 use crate::error::FfiError;
 use crate::license_ops::LicenseGuard;
@@ -65,6 +65,16 @@ pub fn get_wagon_layout(layout_code: String) -> Option<FfiWagonLayout> {
 #[uniffi::export]
 pub fn get_airports() -> Vec<FfiAirport> {
     get_airports_sync()
+}
+
+#[uniffi::export]
+pub fn get_air_timetable(
+    origin: String,
+    destination: String,
+    date_iso: Option<String>,
+    locale: FfiLocale,
+) -> Vec<FfiScheduleEntry> {
+    get_air_timetable_sync(origin, destination, date_iso, locale)
 }
 
 #[derive(uniffi::Object)]

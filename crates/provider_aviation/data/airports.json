@@ -17,7 +17,7 @@
     "city_tk": "Türkmenbaşy",
     "city_ru": "Туркменбаши",
     "city_en": "Turkmenbashi",
-    "aliases": ["turkmenbashi", "turkmenbasy", "krasnovodsk", "туркменбаши"]
+    "aliases": ["turkmenbashi", "turkmenbasy", "krasnovodsk", "awaza", "туркменбаши", "аваза"]
   },
   {
     "code": "TAZ",
@@ -37,7 +37,7 @@
     "city_tk": "Türkmenabat",
     "city_ru": "Туркменабат",
     "city_en": "Turkmenabat",
-    "aliases": ["turkmenabat", "chardzhou", "туркменабат"]
+    "aliases": ["turkmenabat", "turkmenabad", "chardzhou", "туркменабат", "туркменабад"]
   },
   {
     "code": "MYP",
@@ -50,14 +50,14 @@
     "aliases": ["mary", "мары"]
   },
   {
-    "code": "LBZ",
+    "code": "KEA",
     "title_tk": "Kerki",
     "title_ru": "Керки",
     "title_en": "Kerki",
     "city_tk": "Kerki",
     "city_ru": "Керки",
     "city_en": "Kerki",
-    "aliases": ["kerki", "kerkiçi", "керки"]
+    "aliases": ["kerki", "kerkiçi", "керки", "lbz"]
   },
   {
     "code": "BKN",
@@ -67,6 +67,6 @@
     "city_tk": "Balkanabat",
     "city_ru": "Балканабат",
     "city_en": "Balkanabat",
-    "aliases": ["balkanabat", "nebitdag", "балканабат"]
+    "aliases": ["balkanabat", "nebitdag", "jebel", "dzhebel", "балканабат", "джебел"]
   }
 ]

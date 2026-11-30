@@ -36,6 +36,7 @@ import tm.veloxpass.core.security.SecureVault
 import tm.veloxpass.core.security.SettingsStore
 import uniffi.velox_app_ffi.FfiSessionSecrets
 import uniffi.velox_app_ffi.VeloxEngine
+import uniffi.velox_app_ffi.getAirTimetable
 import uniffi.velox_app_ffi.getAirports
 import uniffi.velox_app_ffi.getAllStations
 import uniffi.velox_app_ffi.getWagonLayout
@@ -170,9 +171,23 @@ class VeloxRepository @Inject constructor(
         getAllStations().map { it.toDomain() }
     }.getOrDefault(emptyList())
 
-    fun allAirports(): List<AirportItem> = runCatching {
+    fun allAirports(): List<AirportItem> = cachedRemoteAirports ?: runCatching {
         getAirports().map { it.toDomain() }
     }.getOrDefault(emptyList())
+
+    @Volatile
+    private var cachedRemoteAirports: List<AirportItem>? = null
+
+    suspend fun refreshAirports(): Result<List<AirportItem>> = runFfiCatching {
+        val list = requireEngine().refreshAirports(_language.value.toFfi()).map { it.toDomain() }
+        if (list.isNotEmpty()) cachedRemoteAirports = list
+        list
+    }
+
+    fun getAirTimetable(origin: String, destination: String, dateIso: String? = null): List<ScheduleEntryDomain> =
+        runCatching {
+            getAirTimetable(origin, destination, dateIso, _language.value.toFfi()).map { it.toDomain() }
+        }.getOrDefault(emptyList())
 
     fun getWagonLayoutByCode(code: String): WagonLayoutDomain? = runCatching {
         getWagonLayout(code)?.toDomain()

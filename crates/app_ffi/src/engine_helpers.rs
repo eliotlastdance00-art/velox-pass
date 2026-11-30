@@ -3,11 +3,11 @@ use std::sync::Arc;
 use velox_domain::model::transport::Locale;
 use velox_domain::ports::CaptchaPrompt;
 use velox_infra_sqlite::SqliteTaskRepository;
-use velox_provider_aviation::AirportCatalog;
+use velox_provider_aviation::{AirTimetableCatalog, AirportCatalog};
 use velox_provider_railway::stations::{StationCatalog, WAGON_LAYOUTS};
 
 use crate::callbacks::{DynamicCaptchaPrompt, FfiCaptchaSolver};
-use crate::dto_common::{FfiAirport, FfiLocale, FfiStation, FfiWagonLayout};
+use crate::dto_common::{FfiAirport, FfiLocale, FfiScheduleEntry, FfiStation, FfiWagonLayout};
 use crate::dto_tasks::FfiTaskLogEntry;
 
 use crate::dto_common::FfiLicenseState;
@@ -64,6 +64,20 @@ pub fn get_airports_sync() -> Vec<FfiAirport> {
         .all()
         .iter()
         .map(FfiAirport::from)
+        .collect()
+}
+
+pub fn get_air_timetable_sync(
+    origin: String,
+    destination: String,
+    date_iso: Option<String>,
+    locale: FfiLocale,
+) -> Vec<FfiScheduleEntry> {
+    let loc: Locale = locale.into();
+    AirTimetableCatalog::global()
+        .find_route(&origin, &destination, date_iso.as_deref(), loc)
+        .into_iter()
+        .map(Into::into)
         .collect()
 }
 
