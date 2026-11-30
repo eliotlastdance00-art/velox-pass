@@ -414,7 +414,8 @@ mod tests {
         assert!(split_passenger_tariffs(&[inf1.clone()], today).is_err());
 
         // 1 adult + 2 under-5 infants => 1 lap infant + 1 overflow CHD seated child.
-        let split = split_passenger_tariffs(&[adult, inf1, inf2], today).unwrap();
+        let pax = [adult, inf1, inf2];
+        let split = split_passenger_tariffs(&pax, today).unwrap();
         assert_eq!(split.adults.len(), 1);
         assert_eq!(split.infants.len(), 1);
         assert_eq!(split.children.len(), 1);
