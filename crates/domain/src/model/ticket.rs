@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use super::money::Currency;
 use super::transport::TransportMode;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -41,6 +42,10 @@ pub struct HoldSummary {
     /// Rail: `"Wagon 4 · Seats 12, 14"`; Air: `"Economy · PNR AB12CD"`.
     pub unit_label: String,
     pub total_dirham: u64,
+    #[serde(default)]
+    pub currency: Currency,
+    #[serde(default)]
+    pub display_amount_minor: Option<u64>,
     pub pnr_or_booking_code: Option<String>,
 }
 
@@ -52,6 +57,10 @@ pub struct BookingHold {
     pub bank: BankKind,
     pub md_order: Option<String>,
     pub total_dirham: u64,
+    #[serde(default)]
+    pub currency: Currency,
+    #[serde(default)]
+    pub display_amount_minor: Option<u64>,
     pub expires_at_unix: Option<i64>,
     pub summary: HoldSummary,
 }
@@ -96,6 +105,10 @@ pub struct TicketPass {
     pub passenger_name: String,
     pub unit_assignment: String,
     pub total_dirham: u64,
+    #[serde(default)]
+    pub currency: Currency,
+    #[serde(default)]
+    pub display_amount_minor: Option<u64>,
     pub qr_payload: String,
     pub status_label: String,
     #[serde(default)]

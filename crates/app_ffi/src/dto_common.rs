@@ -1,3 +1,4 @@
+use velox_domain::model::money::Currency;
 use velox_domain::model::ticket::BankKind;
 use velox_domain::model::transport::{Locale, ScheduleEntry, TransportMode};
 use velox_domain::ports::{CaptchaChallenge, CaptchaKind};
@@ -61,6 +62,36 @@ impl From<TransportMode> for FfiTransportMode {
 pub enum FfiBankKind {
     AltynAsyr,
     SenagatBank,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum FfiCurrency {
+    Tmt,
+    Usd,
+    Eur,
+    Try,
+}
+
+impl From<Currency> for FfiCurrency {
+    fn from(v: Currency) -> Self {
+        match v {
+            Currency::Tmt => Self::Tmt,
+            Currency::Usd => Self::Usd,
+            Currency::Eur => Self::Eur,
+            Currency::Try => Self::Try,
+        }
+    }
+}
+
+impl From<FfiCurrency> for Currency {
+    fn from(v: FfiCurrency) -> Self {
+        match v {
+            FfiCurrency::Tmt => Self::Tmt,
+            FfiCurrency::Usd => Self::Usd,
+            FfiCurrency::Eur => Self::Eur,
+            FfiCurrency::Try => Self::Try,
+        }
+    }
 }
 
 impl From<FfiBankKind> for BankKind {
@@ -273,6 +304,7 @@ impl From<&Station> for FfiStation {
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct FfiAirport {
     pub code: String,
+    pub is_domestic: bool,
     pub title_tk: String,
     pub title_ru: String,
     pub title_en: String,
@@ -285,6 +317,7 @@ impl From<&Airport> for FfiAirport {
     fn from(a: &Airport) -> Self {
         Self {
             code: a.code.clone(),
+            is_domestic: a.is_domestic(),
             title_tk: a.title_tk.clone(),
             title_ru: a.title_ru.clone(),
             title_en: a.title_en.clone(),

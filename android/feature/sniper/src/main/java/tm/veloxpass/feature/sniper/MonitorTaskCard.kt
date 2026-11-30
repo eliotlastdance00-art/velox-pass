@@ -50,7 +50,7 @@ import tm.veloxpass.core.designsystem.formatShortDate
 import tm.veloxpass.core.model.BookingHoldDomain
 import tm.veloxpass.core.model.SniperTaskDomain
 import tm.veloxpass.core.model.TaskStatusDomain
-import tm.veloxpass.core.model.formatDirhamAsTmt
+import tm.veloxpass.core.model.formatMoneyAmount
 
 @Composable
 internal fun MonitorTaskCard(
@@ -180,7 +180,7 @@ internal fun MonitorTaskCard(
                             )
                         }
                         Text(
-                            text = formatDirhamAsTmt(hold.totalDirham),
+                            text = formatMoneyAmount(hold.totalDirham, hold.currency, hold.displayAmountMinor),
                             color = CyberPalette.Emerald,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.SemiBold,

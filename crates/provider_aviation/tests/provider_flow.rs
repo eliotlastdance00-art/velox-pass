@@ -377,6 +377,7 @@ async fn domestic_search_captcha_hold_and_ticket_history_work_against_mock_tm() 
         require_baggage: true,
         refundable_only: false,
         preferred_bank: Some(BankKind::AltynAsyr),
+        resident: None,
     });
     let pax = sample_passengers();
     let est = provider

@@ -3,11 +3,12 @@ use std::collections::BTreeMap;
 use chrono::{Datelike, NaiveDate};
 use serde_json::{json, Value};
 use velox_domain::error::DomainError;
+use velox_domain::model::money::{Currency, CurrencyRates, Money};
 use velox_domain::model::offer::{AirCabinClass, AirCabinOption};
 use velox_domain::model::passenger::{ContactInfo, Gender, PassengerInput, Tariff};
 use velox_domain::model::ticket::BankKind;
 
-use crate::models::{RawBank, RawBookingClass, TM_TRIP_ONE_WAY, TM_TRIP_ROUND_TRIP};
+use crate::models::{RawBank, RawBookingClass, RawCountry, TM_TRIP_ONE_WAY, TM_TRIP_ROUND_TRIP};
 
 pub fn default_bank_code(bank: BankKind) -> &'static str {
     match bank {
@@ -32,6 +33,28 @@ pub fn resolve_payment_type_code(bank: BankKind, banks: &[RawBank]) -> String {
     default_bank_code(bank).to_string()
 }
 
+pub fn resolve_citizen_country_id(
+    nationality: Option<&str>,
+    countries: &[RawCountry],
+    default_tm_id: i64,
+) -> i64 {
+    let Some(raw) = nationality.map(str::trim).filter(|s| !s.is_empty()) else {
+        return default_tm_id;
+    };
+    if let Ok(id) = raw.parse::<i64>() {
+        return id;
+    }
+    let lower = raw.to_lowercase();
+    if let Some(found) = countries.iter().find(|c| {
+        (!c.code.is_empty() && c.code.eq_ignore_ascii_case(raw))
+            || c.name.to_lowercase() == lower
+            || c.name.to_lowercase().contains(&lower)
+    }) {
+        return found.id;
+    }
+    default_tm_id
+}
+
 #[derive(Debug, Clone)]
 pub struct SplitPassengers<'a> {
     pub adults: Vec<&'a PassengerInput>,
@@ -45,11 +68,8 @@ impl<'a> SplitPassengers<'a> {
     }
 }
 
-/// Split passengers into `.tm` domestic tariff buckets per official Turkmenistan Airlines rules:
-/// - `< 5` years: up to **1 per accompanying adult** is `infant` (free, no separate seat);
-///   any additional `< 5` child overflows into `child` (50% fare with separate seat).
-/// - `5..12` years (or `Tariff::Child`): `child` (50% fare with separate seat).
-/// - `>= 12` years: `adult`.
+/// Split passengers into `.tm` tariff buckets per Turkmenistan Airlines rules:
+/// `<5` -> up to 1 lap `infant` per adult (overflow into `child`), `5..12` -> `child`, `>=12` -> `adult`.
 pub fn split_passenger_tariffs<'a>(
     passengers: &'a [PassengerInput],
     today: NaiveDate,
@@ -91,7 +111,6 @@ pub fn split_passenger_tariffs<'a>(
         if idx < max_lap_infants {
             infants.push(p);
         } else {
-            // Second+ under-5 child with the same adult occupies a separate 50% CHD seat.
             children.push(p);
         }
     }
@@ -103,89 +122,104 @@ pub fn split_passenger_tariffs<'a>(
     })
 }
 
-/// Build the exact `CreateBooking` JSON payload matching `SummaryRepository._createBookingRequest`
-/// & `_passengersToMap` (flat 1-based `{adult|child|infant}*` keys and `MM/dd/yyyy` dates).
-#[allow(clippy::too_many_arguments)]
-pub fn build_create_booking_json(
-    search_key: &str,
-    captcha_key: &str,
-    captcha_api: &str,
-    search_id: i64,
-    booking_class_id: i64,
-    return_leg: Option<(i64, i64)>,
-    payment_type: &str,
-    split: &SplitPassengers<'_>,
-    contact: &ContactInfo,
-    citizen_country_id: i64,
-    today: NaiveDate,
-) -> Result<Value, DomainError> {
+pub struct CreateBookingPayloadParams<'a> {
+    pub search_key: &'a str,
+    pub captcha_key: &'a str,
+    pub captcha_api: &'a str,
+    pub search_id: i64,
+    pub booking_class_id: i64,
+    pub return_leg: Option<(i64, i64)>,
+    pub payment_type: &'a str,
+    pub resident: bool,
+    pub require_passport_expiry: bool,
+    pub split: &'a SplitPassengers<'a>,
+    pub contact: &'a ContactInfo,
+    pub countries: &'a [RawCountry],
+    pub default_tm_country_id: i64,
+    pub today: NaiveDate,
+}
+
+/// Build the exact `CreateBooking` JSON payload (`resident = 1|0`, 1-based flat keys, `MM/dd/yyyy`).
+pub fn build_create_booking_json(p: &CreateBookingPayloadParams<'_>) -> Result<Value, DomainError> {
     let mut map = BTreeMap::<String, Value>::new();
-    map.insert("searchKey".into(), json!(search_key));
-    map.insert("key".into(), json!(captcha_key));
-    map.insert("captcha_api".into(), json!(captcha_api));
-    if let Some((ret_search_id, ret_bc_id)) = return_leg {
+    map.insert("searchKey".into(), json!(p.search_key));
+    map.insert("key".into(), json!(p.captcha_key));
+    map.insert("captcha_api".into(), json!(p.captcha_api));
+    if let Some((ret_search_id, ret_bc_id)) = p.return_leg {
         map.insert("tripType".into(), json!(TM_TRIP_ROUND_TRIP));
         map.insert("returnSearchId".into(), json!(ret_search_id));
         map.insert("returnBookingClassId".into(), json!(ret_bc_id));
     } else {
         map.insert("tripType".into(), json!(TM_TRIP_ONE_WAY));
     }
-    map.insert("resident".into(), json!(1));
-    map.insert("searchId".into(), json!(search_id));
-    map.insert("bookingClassId".into(), json!(booking_class_id));
-    map.insert("paymentType".into(), json!(payment_type));
+    map.insert("resident".into(), json!(if p.resident { 1 } else { 0 }));
+    map.insert("searchId".into(), json!(p.search_id));
+    map.insert("bookingClassId".into(), json!(p.booking_class_id));
+    map.insert("paymentType".into(), json!(p.payment_type));
 
-    let lead = split
+    let lead = p
+        .split
         .adults
         .first()
-        .or_else(|| split.children.first())
-        .or_else(|| split.infants.first());
-    let contact_name = lead.map(|p| p.name.trim()).unwrap_or("");
-    let contact_surname = lead.map(|p| p.surname.trim()).unwrap_or("");
-    let subscriber = if contact.phone_digits.starts_with("+993") {
-        contact.phone_digits.clone()
+        .or_else(|| p.split.children.first())
+        .or_else(|| p.split.infants.first());
+    let contact_name = lead.map(|x| x.name.trim()).unwrap_or("");
+    let contact_surname = lead.map(|x| x.surname.trim()).unwrap_or("");
+    let subscriber = if p.contact.phone_digits.starts_with("+") {
+        p.contact.phone_digits.trim().to_string()
     } else {
-        format!("+993{}", contact.phone_digits.trim())
+        format!("+993{}", p.contact.phone_digits.trim())
     };
     map.insert("contactName".into(), json!(contact_name));
     map.insert("contactSurname".into(), json!(contact_surname));
-    map.insert("contactEmail".into(), json!(contact.email.trim()));
+    map.insert("contactEmail".into(), json!(p.contact.email.trim()));
     map.insert("subscriberNumber".into(), json!(subscriber));
 
-    let default_exp = today
-        .with_year(today.year() + 10)
-        .unwrap_or(today)
+    let default_exp = p
+        .today
+        .with_year(p.today.year() + 10)
+        .unwrap_or(p.today)
         .format("%m/%d/%Y")
         .to_string();
 
     for (prefix, list) in [
-        ("adult", &split.adults),
-        ("child", &split.children),
-        ("infant", &split.infants),
+        ("adult", &p.split.adults),
+        ("child", &p.split.children),
+        ("infant", &p.split.infants),
     ] {
-        for (idx, p) in list.iter().enumerate() {
+        for (idx, pax) in list.iter().enumerate() {
             let one_based = idx + 1;
-            let gender = match p.gender {
+            let gender = match pax.gender {
                 Gender::Male => "male",
                 Gender::Female => "female",
             };
-            let dob_wire = iso_to_mm_dd_yyyy(&p.dob)?;
-            let exp_wire = match p.passport_expiry.as_deref() {
+            let dob_wire = iso_to_mm_dd_yyyy(&pax.dob)?;
+            let exp_wire = match pax.passport_expiry.as_deref() {
                 Some(raw) if !raw.trim().is_empty() => iso_to_mm_dd_yyyy(raw)?,
+                _ if p.require_passport_expiry => {
+                    return Err(DomainError::InvalidForm(format!(
+                        "international flights require passport expiry for {} {}",
+                        pax.name, pax.surname
+                    )));
+                }
                 _ => default_exp.clone(),
             };
-            let citizen = p
-                .nationality
-                .as_deref()
-                .and_then(|s| s.trim().parse::<i64>().ok())
-                .unwrap_or(citizen_country_id);
-            let docser = format!("{}{}", p.identity_prefix.trim(), p.identity_number.trim());
+            let citizen = resolve_citizen_country_id(
+                pax.nationality.as_deref(),
+                p.countries,
+                p.default_tm_country_id,
+            );
+            let docser = format!(
+                "{}{}",
+                pax.identity_prefix.trim(),
+                pax.identity_number.trim()
+            );
 
             map.insert(format!("{prefix}gender{one_based}"), json!(gender));
-            map.insert(format!("{prefix}name{one_based}"), json!(p.name.trim()));
+            map.insert(format!("{prefix}name{one_based}"), json!(pax.name.trim()));
             map.insert(
                 format!("{prefix}surname{one_based}"),
-                json!(p.surname.trim()),
+                json!(pax.surname.trim()),
             );
             map.insert(format!("{prefix}dob{one_based}"), json!(dob_wire));
             map.insert(format!("{prefix}citizenid{one_based}"), json!(citizen));
@@ -240,8 +274,21 @@ pub fn classify_cabin(raw: &str) -> AirCabinClass {
     }
 }
 
+pub fn raw_booking_class_currency(bc: &RawBookingClass) -> Currency {
+    bc.pricing_info
+        .as_ref()
+        .and_then(|p| p.total_amount.as_ref())
+        .and_then(|t| t.currency.as_ref())
+        .map(|c| Currency::from_code_lossy(&c.code))
+        .unwrap_or(Currency::Tmt)
+}
+
 pub fn to_cabin_option(bc: &RawBookingClass) -> AirCabinOption {
-    let price_tmt = bc
+    to_cabin_option_with_rates(bc, CurrencyRates::default())
+}
+
+pub fn to_cabin_option_with_rates(bc: &RawBookingClass, rates: CurrencyRates) -> AirCabinOption {
+    let price_val = bc
         .pricing_info
         .as_ref()
         .and_then(|p| p.total_amount.as_ref())
@@ -253,6 +300,8 @@ pub fn to_cabin_option(bc: &RawBookingClass) -> AirCabinOption {
                 .and_then(|a| a.val)
         })
         .unwrap_or(0.0);
+    let currency = raw_booking_class_currency(bc);
+    let money = Money::from_major_f64(price_val, currency);
     let baggage_kg = bc
         .fare_baggage_allowance
         .as_ref()
@@ -263,185 +312,14 @@ pub fn to_cabin_option(bc: &RawBookingClass) -> AirCabinOption {
     AirCabinOption {
         fare_id: bc.booking_class_id.to_string(),
         cabin: classify_cabin(&bc.cabin),
-        price_dirham: tmt_f64_to_dirham(price_tmt),
+        price_dirham: money.to_tmt_dirham(rates),
+        display_amount_minor: if currency == Currency::Tmt {
+            None
+        } else {
+            Some(money.minor_units)
+        },
         seats_left: bc.seat.unwrap_or(0).max(0) as usize,
         baggage_kg,
         refundable: true,
-    }
-}
-
-#[cfg(test)]
-#[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-    use crate::models::RawFlightSearchEnvelope;
-    use velox_domain::model::passenger::IdentityType;
-
-    #[test]
-    fn parses_flight_search_and_builds_flat_booking_payload() {
-        let raw = r#"{
-          "data": {
-            "isCaptcha": false,
-            "needConfirm": false,
-            "searchKey": "SK-999",
-            "result": {
-              "depart": {
-                "selectedDate": [{
-                  "searchId": 42,
-                  "connectedFlight": [{
-                    "depDate1_formatted": "05/12/2026",
-                    "arrivDate_formatted": "05/12/2026",
-                    "depTime_formatted": "06:20",
-                    "arrivTime_formatted": "07:20",
-                    "flightDepartPort_formatted": {"portcode":"ASB","portname":"Aşgabat","cityname":"Aşgabat","countryname":"TM"},
-                    "flightArrPort_formatted": {"portcode":"KRW","portname":"Türkmenbaşy","cityname":"Türkmenbaşy","countryname":"TM"},
-                    "duration_formatted": "01:00",
-                    "flighSegDetails": {"flightNumber": "T5-241", "distance": 520},
-                    "seat": 8,
-                    "BookingClassList": [{
-                      "bookingClassId": 777,
-                      "cabin": "Economy",
-                      "seat": 8,
-                      "pricingInfo": {
-                        "totalAmount": {"currency":{"code":"TMT"},"value": 250.50},
-                        "ADLT": {"adultTotFareAmtVal": 250.50},
-                        "CHLD": {"childTotFareAmtVal": 125.25}
-                      },
-                      "fareBaggageAllowance": {
-                        "maxAllowedWeight": {"weight": 20, "unitOfMeasureCode": "KG"}
-                      }
-                    }]
-                  }]
-                }]
-              }
-            }
-          }
-        }"#;
-        let parsed: RawFlightSearchEnvelope = serde_json::from_str(raw).unwrap();
-        assert!(!parsed.data.is_captcha);
-        assert_eq!(parsed.data.search_key, "SK-999");
-        let seg = &parsed.data.result.unwrap().depart.unwrap().selected_date[0].connected_flight[0];
-        let opt = to_cabin_option(&seg.booking_class_list[0]);
-        assert_eq!(opt.price_dirham, 25_050);
-        assert_eq!(opt.baggage_kg, 20);
-        assert_eq!(opt.cabin, AirCabinClass::Economy);
-
-        let today = NaiveDate::from_ymd_opt(2026, 11, 23).unwrap();
-        let pax = vec![
-            PassengerInput {
-                name: "ALI".into(),
-                surname: "WELIYEW".into(),
-                dob: "1994-05-10".into(),
-                gender: Gender::Male,
-                tariff: Tariff::Adult,
-                identity_type: IdentityType::Passport,
-                identity_prefix: "I-AS".into(),
-                identity_number: "123456".into(),
-                nationality: None,
-                passport_expiry: None,
-            },
-            PassengerInput {
-                name: "AYNA".into(),
-                surname: "WELIYEWA".into(),
-                dob: "2024-01-15".into(),
-                gender: Gender::Female,
-                tariff: Tariff::Child,
-                identity_type: IdentityType::BirthCertificate,
-                identity_prefix: "I-AS".into(),
-                identity_number: "654321".into(),
-                nationality: None,
-                passport_expiry: None,
-            },
-        ];
-        let split = split_passenger_tariffs(&pax, today).unwrap();
-        assert_eq!(split.adults.len(), 1);
-        assert_eq!(split.infants.len(), 1);
-        assert_eq!(split.seated_count(), 1);
-
-        let payload = build_create_booking_json(
-            "SK-999",
-            "CK-1",
-            "4821",
-            42,
-            777,
-            None,
-            "halkbank",
-            &split,
-            &ContactInfo {
-                phone_digits: "63123456".into(),
-                email: "ali@example.tm".into(),
-            },
-            1,
-            today,
-        )
-        .unwrap();
-        assert_eq!(payload["adultname1"], "ALI");
-        assert_eq!(payload["adultdob1"], "05/10/1994");
-        assert_eq!(payload["adultdocser1"], "I-AS123456");
-        assert_eq!(payload["infantname1"], "AYNA");
-        assert_eq!(payload["infantdob1"], "01/15/2024");
-        assert_eq!(payload["paymentType"], "halkbank");
-        assert_eq!(payload["resident"], 1);
-        assert_eq!(payload["tripType"], "ow");
-    }
-
-    #[test]
-    fn enforces_max_one_lap_infant_per_adult_and_round_trip_payload() {
-        let today = NaiveDate::from_ymd_opt(2026, 11, 23).unwrap();
-        let adult = PassengerInput {
-            name: "ALI".into(),
-            surname: "WELIYEW".into(),
-            dob: "1990-01-01".into(),
-            gender: Gender::Male,
-            tariff: Tariff::Adult,
-            identity_type: IdentityType::Passport,
-            identity_prefix: "I-AS".into(),
-            identity_number: "123456".into(),
-            nationality: None,
-            passport_expiry: None,
-        };
-        let mut inf1 = adult.clone();
-        inf1.name = "INF1".into();
-        inf1.dob = "2024-02-01".into();
-        inf1.identity_type = IdentityType::BirthCertificate;
-        inf1.identity_prefix.clear();
-
-        let mut inf2 = inf1.clone();
-        inf2.name = "INF2".into();
-        inf2.dob = "2025-03-01".into();
-
-        // Unaccompanied infant is rejected.
-        assert!(split_passenger_tariffs(&[inf1.clone()], today).is_err());
-
-        // 1 adult + 2 under-5 infants => 1 lap infant + 1 overflow CHD seated child.
-        let pax = [adult, inf1, inf2];
-        let split = split_passenger_tariffs(&pax, today).unwrap();
-        assert_eq!(split.adults.len(), 1);
-        assert_eq!(split.infants.len(), 1);
-        assert_eq!(split.children.len(), 1);
-        assert_eq!(split.seated_count(), 2);
-
-        let rt = build_create_booking_json(
-            "SK-RT",
-            "",
-            "",
-            101,
-            555,
-            Some((202, 666)),
-            "senagat",
-            &split,
-            &ContactInfo {
-                phone_digits: "63123456".into(),
-                email: "ali@example.tm".into(),
-            },
-            216,
-            today,
-        )
-        .unwrap();
-        assert_eq!(rt["tripType"], "rt");
-        assert_eq!(rt["returnSearchId"], 202);
-        assert_eq!(rt["returnBookingClassId"], 666);
-        assert_eq!(rt["infantname1"], "INF1");
-        assert_eq!(rt["childname1"], "INF2");
     }
 }

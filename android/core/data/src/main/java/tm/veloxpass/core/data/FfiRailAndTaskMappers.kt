@@ -197,6 +197,7 @@ fun CreateSniperTaskRequest.toFfiConfig(locale: AppLanguage): FfiSniperTaskConfi
                 requireBaggage = airRequireBaggage,
                 refundableOnly = airRefundableOnly,
                 preferredBank = preferredBank.toFfi(),
+                resident = null,
             ),
         )
     }

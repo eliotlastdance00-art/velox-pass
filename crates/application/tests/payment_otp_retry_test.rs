@@ -241,6 +241,8 @@ async fn second_otp_attempt_succeeds_after_first_wrong_otp() {
         bank: BankKind::AltynAsyr,
         md_order: Some("abc".into()),
         total_dirham: 4395,
+        currency: Default::default(),
+        display_amount_minor: None,
         expires_at_unix: None,
         summary: HoldSummary {
             mode: TransportMode::Rail,
@@ -251,6 +253,8 @@ async fn second_otp_attempt_succeeds_after_first_wrong_otp() {
             arrival_at: "2026-12-02T08:02:00+05:00".into(),
             unit_label: "Wagon 4".into(),
             total_dirham: 4395,
+            currency: Default::default(),
+            display_amount_minor: None,
             pnr_or_booking_code: None,
         },
     };
@@ -343,6 +347,8 @@ async fn precheck_order_already_paid_completes_idempotently_without_charging() {
         bank: BankKind::AltynAsyr,
         md_order: Some("paid-1".into()),
         total_dirham: 4395,
+        currency: Default::default(),
+        display_amount_minor: None,
         expires_at_unix: None,
         summary: HoldSummary {
             mode: TransportMode::Rail,
@@ -353,6 +359,8 @@ async fn precheck_order_already_paid_completes_idempotently_without_charging() {
             arrival_at: "2026-12-02T08:02:00+05:00".into(),
             unit_label: "Wagon 4".into(),
             total_dirham: 4395,
+            currency: Default::default(),
+            display_amount_minor: None,
             pnr_or_booking_code: None,
         },
     };
@@ -455,6 +463,8 @@ async fn transient_session_precheck_error_logs_warning_and_continues_to_payment(
         bank: BankKind::AltynAsyr,
         md_order: Some("warn-1".into()),
         total_dirham: 4395,
+        currency: Default::default(),
+        display_amount_minor: None,
         expires_at_unix: None,
         summary: HoldSummary {
             mode: TransportMode::Rail,
@@ -465,6 +475,8 @@ async fn transient_session_precheck_error_logs_warning_and_continues_to_payment(
             arrival_at: "2026-12-02T08:02:00+05:00".into(),
             unit_label: "Wagon 4".into(),
             total_dirham: 4395,
+            currency: Default::default(),
+            display_amount_minor: None,
             pnr_or_booking_code: None,
         },
     };

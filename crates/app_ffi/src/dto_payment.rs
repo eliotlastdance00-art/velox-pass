@@ -3,7 +3,7 @@ use velox_domain::model::ticket::{
     TicketPass,
 };
 
-use crate::dto_common::{FfiBankKind, FfiTransportMode};
+use crate::dto_common::{FfiBankKind, FfiCurrency, FfiTransportMode};
 
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct FfiCardCredentials {
@@ -38,6 +38,8 @@ pub struct FfiHoldSummary {
     pub arrival_at: String,
     pub unit_label: String,
     pub total_dirham: u64,
+    pub currency: FfiCurrency,
+    pub display_amount_minor: Option<u64>,
     pub pnr_or_booking_code: Option<String>,
 }
 
@@ -52,6 +54,8 @@ impl From<HoldSummary> for FfiHoldSummary {
             arrival_at: s.arrival_at,
             unit_label: s.unit_label,
             total_dirham: s.total_dirham,
+            currency: s.currency.into(),
+            display_amount_minor: s.display_amount_minor,
             pnr_or_booking_code: s.pnr_or_booking_code,
         }
     }
@@ -68,6 +72,8 @@ impl From<FfiHoldSummary> for HoldSummary {
             arrival_at: s.arrival_at,
             unit_label: s.unit_label,
             total_dirham: s.total_dirham,
+            currency: s.currency.into(),
+            display_amount_minor: s.display_amount_minor,
             pnr_or_booking_code: s.pnr_or_booking_code,
         }
     }
@@ -80,6 +86,8 @@ pub struct FfiBookingHold {
     pub bank: FfiBankKind,
     pub md_order: Option<String>,
     pub total_dirham: u64,
+    pub currency: FfiCurrency,
+    pub display_amount_minor: Option<u64>,
     pub expires_at_unix: Option<i64>,
     pub summary: FfiHoldSummary,
 }
@@ -92,6 +100,8 @@ impl From<BookingHold> for FfiBookingHold {
             bank: h.bank.into(),
             md_order: h.md_order,
             total_dirham: h.total_dirham,
+            currency: h.currency.into(),
+            display_amount_minor: h.display_amount_minor,
             expires_at_unix: h.expires_at_unix,
             summary: h.summary.into(),
         }
@@ -106,6 +116,8 @@ impl From<FfiBookingHold> for BookingHold {
             bank: h.bank.into(),
             md_order: h.md_order,
             total_dirham: h.total_dirham,
+            currency: h.currency.into(),
+            display_amount_minor: h.display_amount_minor,
             expires_at_unix: h.expires_at_unix,
             summary: h.summary.into(),
         }
@@ -198,6 +210,8 @@ pub struct FfiTicketPass {
     pub passenger_name: String,
     pub unit_assignment: String,
     pub total_dirham: u64,
+    pub currency: FfiCurrency,
+    pub display_amount_minor: Option<u64>,
     pub qr_payload: String,
     pub status_label: String,
     pub pdf_url: Option<String>,
@@ -217,6 +231,8 @@ impl From<TicketPass> for FfiTicketPass {
             passenger_name: t.passenger_name,
             unit_assignment: t.unit_assignment,
             total_dirham: t.total_dirham,
+            currency: t.currency.into(),
+            display_amount_minor: t.display_amount_minor,
             qr_payload: t.qr_payload,
             status_label: t.status_label,
             pdf_url: t.pdf_url,

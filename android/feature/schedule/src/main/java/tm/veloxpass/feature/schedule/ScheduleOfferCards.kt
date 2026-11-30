@@ -31,7 +31,7 @@ import tm.veloxpass.core.model.RailLiveTripAvailabilityDomain
 import tm.veloxpass.core.model.RailWagonAvailabilityDomain
 import tm.veloxpass.core.model.TransportVertical
 import tm.veloxpass.core.model.TripOfferDomain
-import tm.veloxpass.core.model.formatDirhamAsTmt
+import tm.veloxpass.core.model.formatMoneyAmount
 
 @Composable
 fun RailLiveTripCard(
@@ -244,7 +244,11 @@ fun TripOfferCard(
                 )
             }
             CyberStatusChip(
-                label = formatDirhamAsTmt(offer.minPriceDirham),
+                label = formatMoneyAmount(
+                    offer.minPriceDirham,
+                    offer.currency,
+                    offer.displayAmountMinor,
+                ),
                 color = CyberPalette.Emerald,
             )
         }
@@ -257,7 +261,12 @@ fun TripOfferCard(
             }
             Text(
                 text = offer.airCabins.joinToString(" · ") {
-                    "${it.cabin.name}: ${formatDirhamAsTmt(it.priceDirham)} (${it.seatsLeft})"
+                    val priceLabel = formatMoneyAmount(
+                        it.priceDirham,
+                        offer.currency,
+                        it.displayAmountMinor,
+                    )
+                    "${it.cabin.name}: $priceLabel (${it.seatsLeft})"
                 },
                 color = cabinColor,
                 style = MaterialTheme.typography.bodySmall,

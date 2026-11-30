@@ -38,7 +38,7 @@ import tm.veloxpass.core.designsystem.CyberStatusChip
 import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.designsystem.TacticalSecondaryButton
 import tm.veloxpass.core.model.TicketPassDomain
-import tm.veloxpass.core.model.formatDirhamAsTmt
+import tm.veloxpass.core.model.formatMoneyAmount
 
 @Composable
 internal fun TicketPassCard(
@@ -219,7 +219,7 @@ internal fun TicketPassCard(
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        text = formatDirhamAsTmt(pass.totalDirham),
+                        text = formatMoneyAmount(pass.totalDirham, pass.currency, pass.displayAmountMinor),
                         color = CyberPalette.Emerald,
                         fontFamily = FontFamily.Monospace,
                         style = MaterialTheme.typography.labelSmall,

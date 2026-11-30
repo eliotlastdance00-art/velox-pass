@@ -1,3 +1,4 @@
+use velox_domain::model::money::{Currency, CurrencyRates, Money};
 use velox_domain::model::offer::{
     AirCabinClass, AirCabinOption, AirCriteria, AirOfferDetails, OfferDetails, TripOffer,
 };
@@ -5,7 +6,8 @@ use velox_domain::model::ticket::TicketPass;
 use velox_domain::model::transport::TransportMode;
 
 use crate::booking_mapper::{
-    tmt_f64_to_dirham, to_cabin_option, wire_date_to_iso, SplitPassengers,
+    raw_booking_class_currency, tmt_f64_to_dirham, to_cabin_option, to_cabin_option_with_rates,
+    wire_date_to_iso, SplitPassengers,
 };
 use crate::models::{RawBookingClass, RawOperationHistoryTicket, RawTicketItem};
 
@@ -14,6 +16,22 @@ pub fn ticket_item_to_offer(
     fallback_date_iso: &str,
     origin_code: &str,
     destination_code: &str,
+) -> Option<TripOffer> {
+    ticket_item_to_offer_with_rates(
+        item,
+        fallback_date_iso,
+        origin_code,
+        destination_code,
+        CurrencyRates::default(),
+    )
+}
+
+pub fn ticket_item_to_offer_with_rates(
+    item: &RawTicketItem,
+    fallback_date_iso: &str,
+    origin_code: &str,
+    destination_code: &str,
+    rates: CurrencyRates,
 ) -> Option<TripOffer> {
     let first_seg = item.connected_flight.first()?;
     let last_seg = item.connected_flight.last()?;
@@ -34,10 +52,16 @@ pub fn ticket_item_to_offer(
     let travel_date = wire_date_to_iso(&first_seg.dep_date_formatted)
         .unwrap_or_else(|| fallback_date_iso.to_string());
 
+    let currency = first_seg
+        .booking_class_list
+        .first()
+        .map(raw_booking_class_currency)
+        .unwrap_or(Currency::Tmt);
+
     let cabins: Vec<AirCabinOption> = first_seg
         .booking_class_list
         .iter()
-        .map(to_cabin_option)
+        .map(|bc| to_cabin_option_with_rates(bc, rates))
         .collect();
 
     let available_count = cabins
@@ -46,12 +70,12 @@ pub fn ticket_item_to_offer(
         .max()
         .unwrap_or_else(|| first_seg.seat.unwrap_or(0).max(0) as usize);
 
-    let min_price_dirham = cabins
+    let min_cabin = cabins
         .iter()
         .filter(|c| c.seats_left > 0 && c.price_dirham > 0)
-        .map(|c| c.price_dirham)
-        .min()
-        .unwrap_or(0);
+        .min_by_key(|c| c.price_dirham);
+    let min_price_dirham = min_cabin.map(|c| c.price_dirham).unwrap_or(0);
+    let display_amount_minor = min_cabin.and_then(|c| c.display_amount_minor);
 
     let origin_label = first_seg
         .flight_depart_port
@@ -77,6 +101,8 @@ pub fn ticket_item_to_offer(
         origin_label,
         destination_label,
         min_price_dirham,
+        currency,
+        display_amount_minor,
         available_count,
         details: OfferDetails::Air(AirOfferDetails {
             flight_id: item.search_id.to_string(),
@@ -155,11 +181,13 @@ pub fn calculate_total_dirham(bc: &RawBookingClass, split: &SplitPassengers<'_>)
 }
 
 pub fn history_row_to_ticket_pass(r: RawOperationHistoryTicket) -> TicketPass {
-    let total_tmt = r
+    let total_val = r
         .booking_total
         .as_f64()
         .or_else(|| r.booking_total.as_str().and_then(|s| s.parse::<f64>().ok()))
         .unwrap_or(0.0);
+    let currency = Currency::from_code_lossy(&r.currency);
+    let money = Money::from_major_f64(total_val, currency);
     let ref_code = if !r.pnr_number.trim().is_empty() {
         r.pnr_number.clone()
     } else {
@@ -188,7 +216,13 @@ pub fn history_row_to_ticket_pass(r: RawOperationHistoryTicket) -> TicketPass {
         } else {
             "OW · 20kg (5kg hand)".into()
         },
-        total_dirham: tmt_f64_to_dirham(total_tmt),
+        total_dirham: money.to_tmt_dirham(CurrencyRates::default()),
+        currency,
+        display_amount_minor: if currency == Currency::Tmt {
+            None
+        } else {
+            Some(money.minor_units)
+        },
         qr_payload: ref_code,
         status_label: format!("{} / {}", r.booking_status, r.payment_status),
         pdf_url: None,

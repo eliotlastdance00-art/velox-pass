@@ -10,7 +10,9 @@ pub use crate::flight_models::*;
 use crate::flight_models::{de_opt_f64, de_opt_i64};
 
 pub const TM_TYPE_FLIGHT_DOMESTIC: &str = "1";
+pub const TM_TYPE_FLIGHT_EXTERNAL: &str = "2";
 pub const TM_RESIDENT_FLAG: &str = "1";
+pub const TM_NON_RESIDENT_FLAG: &str = "0";
 pub const TM_TRIP_ONE_WAY: &str = "ow";
 pub const TM_TRIP_ROUND_TRIP: &str = "rt";
 
@@ -89,6 +91,8 @@ pub struct RawCountry {
     pub id: i64,
     #[serde(default)]
     pub name: String,
+    #[serde(default)]
+    pub code: String,
     #[serde(default)]
     pub dial_code: String,
 }

@@ -293,6 +293,8 @@ impl SniperRunner {
                         arrival_at: offer.arrival_time.clone(),
                         unit_label: format!("{} available", offer.available_count),
                         total_dirham: est_dirham,
+                        currency: Default::default(),
+                        display_amount_minor: None,
                         pnr_or_booking_code: None,
                     };
                     let _ = self.repo.mark_completed(task_id).await;

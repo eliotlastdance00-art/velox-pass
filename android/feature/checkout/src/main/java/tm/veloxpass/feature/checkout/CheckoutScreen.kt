@@ -65,7 +65,7 @@ import tm.veloxpass.core.designsystem.TacticalPrimaryButton
 import tm.veloxpass.core.designsystem.TacticalSecondaryButton
 import tm.veloxpass.core.designsystem.formatCountdownMmSs
 import tm.veloxpass.core.model.BookingHoldDomain
-import tm.veloxpass.core.model.formatDirhamAsTmt
+import tm.veloxpass.core.model.formatMoneyAmount
 import tm.veloxpass.core.security.BiometricHelper
 import tm.veloxpass.core.security.TicketAlarmPlayer
 
@@ -212,7 +212,10 @@ fun CheckoutScreen(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                CyberStatusChip(formatDirhamAsTmt(hold.totalDirham), CyberPalette.Emerald)
+                CyberStatusChip(
+                    formatMoneyAmount(hold.totalDirham, hold.currency, hold.displayAmountMinor),
+                    CyberPalette.Emerald,
+                )
             }
         }
 
@@ -371,7 +374,10 @@ fun CheckoutScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     TacticalPrimaryButton(
-                        text = stringResource(R.string.checkout_pay_amount, formatDirhamAsTmt(hold.totalDirham)),
+                        text = stringResource(
+                            R.string.checkout_pay_amount,
+                            formatMoneyAmount(hold.totalDirham, hold.currency, hold.displayAmountMinor),
+                        ),
                         onClick = {
                             if (state.biometricRequired && activity != null) {
                                 BiometricHelper.authenticate(

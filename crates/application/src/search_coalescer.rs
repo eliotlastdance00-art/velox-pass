@@ -193,6 +193,8 @@ mod tests {
                 departure_time: "22:10".into(),
                 arrival_time: "08:30".into(),
                 min_price_dirham: 5_000,
+                currency: Default::default(),
+                display_amount_minor: None,
                 available_count: 4,
                 details: OfferDetails::Rail(RailOfferDetails {
                     checkout_path: "/booking/1".into(),

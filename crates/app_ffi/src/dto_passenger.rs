@@ -232,6 +232,7 @@ pub struct FfiAirCriteria {
     pub require_baggage: bool,
     pub refundable_only: bool,
     pub preferred_bank: Option<FfiBankKind>,
+    pub resident: Option<bool>,
 }
 
 impl From<FfiAirCriteria> for AirCriteria {
@@ -243,6 +244,7 @@ impl From<FfiAirCriteria> for AirCriteria {
             require_baggage: c.require_baggage,
             refundable_only: c.refundable_only,
             preferred_bank: c.preferred_bank.map(Into::into),
+            resident: c.resident,
         }
     }
 }
@@ -256,6 +258,7 @@ impl From<AirCriteria> for FfiAirCriteria {
             require_baggage: c.require_baggage,
             refundable_only: c.refundable_only,
             preferred_bank: c.preferred_bank.map(Into::into),
+            resident: c.resident,
         }
     }
 }

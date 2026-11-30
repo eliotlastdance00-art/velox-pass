@@ -17,7 +17,10 @@ async fn engine_catalogs_validation_and_task_crud_work() {
         Some(17)
     );
     assert!(get_wagon_layout("PL60".into()).is_some());
-    assert_eq!(get_airports().len(), 7);
+    let airports = get_airports();
+    assert_eq!(airports.len(), 23);
+    assert_eq!(airports.iter().filter(|a| a.is_domestic).count(), 7);
+    assert_eq!(airports.iter().filter(|a| !a.is_domestic).count(), 16);
     assert_eq!(
         normalize_phone("+993 63 12 34 56".into()).unwrap(),
         "63123456"

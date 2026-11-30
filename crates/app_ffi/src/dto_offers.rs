@@ -3,7 +3,7 @@ use velox_domain::model::offer::{
 };
 use velox_provider_railway::RailTransportMode;
 
-use crate::dto_common::FfiTransportMode;
+use crate::dto_common::{FfiCurrency, FfiTransportMode};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum FfiAirCabinClass {
@@ -37,6 +37,7 @@ pub struct FfiAirCabinOption {
     pub fare_id: String,
     pub cabin: FfiAirCabinClass,
     pub price_dirham: u64,
+    pub display_amount_minor: Option<u64>,
     pub seats_left: u32,
     pub baggage_kg: u16,
     pub refundable: bool,
@@ -48,6 +49,7 @@ impl From<AirCabinOption> for FfiAirCabinOption {
             fare_id: c.fare_id,
             cabin: c.cabin.into(),
             price_dirham: c.price_dirham,
+            display_amount_minor: c.display_amount_minor,
             seats_left: c.seats_left as u32,
             baggage_kg: c.baggage_kg,
             refundable: c.refundable,
@@ -66,6 +68,8 @@ pub struct FfiTripOffer {
     pub origin_label: String,
     pub destination_label: String,
     pub min_price_dirham: u64,
+    pub currency: FfiCurrency,
+    pub display_amount_minor: Option<u64>,
     pub available_count: u32,
     pub rail_checkout_path: Option<String>,
     pub rail_wagon_classes: Vec<String>,
@@ -91,6 +95,8 @@ impl From<TripOffer> for FfiTripOffer {
                 origin_label: o.origin_label,
                 destination_label: o.destination_label,
                 min_price_dirham: o.min_price_dirham,
+                currency: o.currency.into(),
+                display_amount_minor: o.display_amount_minor,
                 available_count: o.available_count as u32,
                 rail_checkout_path: Some(checkout_path),
                 rail_wagon_classes: wagon_classes,
@@ -114,6 +120,8 @@ impl From<TripOffer> for FfiTripOffer {
                 origin_label: o.origin_label,
                 destination_label: o.destination_label,
                 min_price_dirham: o.min_price_dirham,
+                currency: o.currency.into(),
+                display_amount_minor: o.display_amount_minor,
                 available_count: o.available_count as u32,
                 rail_checkout_path: None,
                 rail_wagon_classes: Vec::new(),

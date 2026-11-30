@@ -7,9 +7,19 @@ use crate::models::RawAirport;
 
 const AIRPORTS_JSON: &str = include_str!("../data/airports.json");
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum AirportScope {
+    #[default]
+    Domestic,
+    International,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Airport {
     pub code: String,
+    #[serde(default)]
+    pub scope: AirportScope,
     pub title_tk: String,
     pub title_ru: String,
     pub title_en: String,
@@ -21,6 +31,10 @@ pub struct Airport {
 }
 
 impl Airport {
+    pub fn is_domestic(&self) -> bool {
+        self.scope == AirportScope::Domestic
+    }
+
     pub fn localized_title(&self, locale: Locale) -> &str {
         match locale {
             Locale::Tk => &self.title_tk,
@@ -30,6 +44,10 @@ impl Airport {
     }
 
     pub fn from_raw(raw: &RawAirport, locale: Locale) -> Self {
+        Self::from_raw_with_scope(raw, locale, AirportScope::Domestic)
+    }
+
+    pub fn from_raw_with_scope(raw: &RawAirport, locale: Locale, scope: AirportScope) -> Self {
         let code = raw.portcode.trim().to_uppercase();
         let name = if raw.portname.trim().is_empty() {
             raw.cityname.trim().to_string()
@@ -41,16 +59,13 @@ impl Airport {
         } else {
             raw.cityname.trim().to_string()
         };
-        let (title_tk, title_ru, title_en) = match locale {
-            Locale::Tk => (name.clone(), name.clone(), name.clone()),
-            Locale::Ru => (name.clone(), name.clone(), name.clone()),
-            Locale::En => (name.clone(), name.clone(), name),
-        };
+        let _ = locale;
         Self {
             code,
-            title_tk,
-            title_ru,
-            title_en,
+            scope,
+            title_tk: name.clone(),
+            title_ru: name.clone(),
+            title_en: name,
             city_tk: city.clone(),
             city_ru: city.clone(),
             city_en: city,
@@ -59,7 +74,7 @@ impl Airport {
     }
 }
 
-/// Embedded catalog of Turkmenistan domestic airports (`ASB`, `KRW`, `TAZ`, `CRZ`, `MYP`, `KEA`, `BKN`).
+/// Embedded catalog of Turkmenistan domestic & international aviation hubs.
 pub struct AirportCatalog {
     airports: Vec<Airport>,
 }
@@ -78,6 +93,20 @@ impl AirportCatalog {
 
     pub fn all(&self) -> &[Airport] {
         &self.airports
+    }
+
+    pub fn domestic_airports(&self) -> Vec<&Airport> {
+        self.airports
+            .iter()
+            .filter(|a| a.scope == AirportScope::Domestic)
+            .collect()
+    }
+
+    pub fn international_airports(&self) -> Vec<&Airport> {
+        self.airports
+            .iter()
+            .filter(|a| a.scope == AirportScope::International)
+            .collect()
     }
 
     pub fn find_by_code(&self, code: &str) -> Option<&Airport> {
@@ -105,11 +134,24 @@ impl AirportCatalog {
     }
 
     pub fn is_domestic_code(&self, code: &str) -> bool {
-        self.find_by_code(code).is_some()
+        self.find_by_code(code).is_some_and(Airport::is_domestic)
     }
 
-    /// Merge live `GetInternalPorts` entries onto the embedded localized catalog.
+    pub fn is_international_code(&self, code: &str) -> bool {
+        self.find_by_code(code).is_some_and(|a| !a.is_domestic())
+    }
+
+    /// Merge live `GetInternalPorts` / `GetExternalPorts` entries onto the embedded catalog.
     pub fn merge_remote(&self, raw_ports: &[RawAirport], locale: Locale) -> Vec<Airport> {
+        self.merge_remote_with_scope(raw_ports, locale, AirportScope::Domestic)
+    }
+
+    pub fn merge_remote_with_scope(
+        &self,
+        raw_ports: &[RawAirport],
+        locale: Locale,
+        scope: AirportScope,
+    ) -> Vec<Airport> {
         let mut merged = self.airports.clone();
         for raw in raw_ports {
             let code = raw.portcode.trim().to_uppercase();
@@ -126,7 +168,7 @@ impl AirportCatalog {
                     }
                 }
             } else {
-                merged.push(Airport::from_raw(raw, locale));
+                merged.push(Airport::from_raw_with_scope(raw, locale, scope));
             }
         }
         merged
@@ -139,9 +181,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn embedded_catalog_resolves_domestic_ports() {
+    fn embedded_catalog_resolves_domestic_and_international_ports() {
         let cat = AirportCatalog::global();
-        assert!(cat.all().len() >= 7);
+        assert!(cat.domestic_airports().len() >= 7);
+        assert!(cat.international_airports().len() >= 12);
         let asb = cat.find_by_code("asb").unwrap();
         assert_eq!(asb.localized_title(Locale::Tk), "Aşgabat");
         assert_eq!(cat.find_by_name_or_code("Türkmenbaşy").unwrap().code, "KRW");
@@ -152,12 +195,17 @@ mod tests {
         assert!(cat.is_domestic_code("CRZ"));
         assert!(cat.is_domestic_code("KEA"));
         assert!(!cat.is_domestic_code("IST"));
+        assert!(cat.is_international_code("IST"));
+        assert!(cat.is_international_code("AUH"));
+        assert_eq!(cat.find_by_name_or_code("Стамбул").unwrap().code, "IST");
+        assert_eq!(cat.find_by_name_or_code("Frankfurt").unwrap().code, "FRA");
+        assert_eq!(cat.find_by_name_or_code("Dubai").unwrap().code, "DXB");
     }
 
     #[test]
     fn merge_remote_preserves_embedded_and_adds_new_ports() {
         let cat = AirportCatalog::global();
-        let merged = cat.merge_remote(
+        let merged = cat.merge_remote_with_scope(
             &[
                 RawAirport {
                     portcode: "ASB".into(),
@@ -167,17 +215,19 @@ mod tests {
                 },
                 RawAirport {
                     portcode: "NEW".into(),
-                    portname: "New Domestic".into(),
+                    portname: "New Intl".into(),
                     cityname: "New City".into(),
-                    countryname: "Turkmenistan".into(),
+                    countryname: "Other".into(),
                 },
             ],
             Locale::En,
+            AirportScope::International,
         );
         assert_eq!(
             merged.iter().find(|a| a.code == "ASB").unwrap().title_en,
             "Ashgabat Intl"
         );
-        assert!(merged.iter().any(|a| a.code == "NEW"));
+        let new_port = merged.iter().find(|a| a.code == "NEW").unwrap();
+        assert_eq!(new_port.scope, AirportScope::International);
     }
 }

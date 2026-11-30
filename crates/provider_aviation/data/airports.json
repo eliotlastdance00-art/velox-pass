@@ -1,6 +1,7 @@
 [
   {
     "code": "ASB",
+    "scope": "domestic",
     "title_tk": "Aşgabat",
     "title_ru": "Ашхабад",
     "title_en": "Ashgabat",
@@ -11,6 +12,7 @@
   },
   {
     "code": "KRW",
+    "scope": "domestic",
     "title_tk": "Türkmenbaşy",
     "title_ru": "Туркменбаши",
     "title_en": "Turkmenbashi",
@@ -21,6 +23,7 @@
   },
   {
     "code": "TAZ",
+    "scope": "domestic",
     "title_tk": "Daşoguz",
     "title_ru": "Дашогуз",
     "title_en": "Dashoguz",
@@ -31,6 +34,7 @@
   },
   {
     "code": "CRZ",
+    "scope": "domestic",
     "title_tk": "Türkmenabat",
     "title_ru": "Туркменабат",
     "title_en": "Turkmenabat",
@@ -41,6 +45,7 @@
   },
   {
     "code": "MYP",
+    "scope": "domestic",
     "title_tk": "Mary",
     "title_ru": "Мары",
     "title_en": "Mary",
@@ -51,6 +56,7 @@
   },
   {
     "code": "KEA",
+    "scope": "domestic",
     "title_tk": "Kerki",
     "title_ru": "Керки",
     "title_en": "Kerki",
@@ -61,6 +67,7 @@
   },
   {
     "code": "BKN",
+    "scope": "domestic",
     "title_tk": "Balkanabat",
     "title_ru": "Балканабат",
     "title_en": "Balkanabat",
@@ -68,5 +75,181 @@
     "city_ru": "Балканабат",
     "city_en": "Balkanabat",
     "aliases": ["balkanabat", "nebitdag", "jebel", "dzhebel", "балканабат", "джебел"]
+  },
+  {
+    "code": "IST",
+    "scope": "international",
+    "title_tk": "Stambul",
+    "title_ru": "Стамбул",
+    "title_en": "Istanbul",
+    "city_tk": "Stambul",
+    "city_ru": "Стамбул",
+    "city_en": "Istanbul",
+    "aliases": ["istanbul", "stambul", "стамбул", "ist", "iga"]
+  },
+  {
+    "code": "AUH",
+    "scope": "international",
+    "title_tk": "Abu-Dabi",
+    "title_ru": "Абу-Даби",
+    "title_en": "Abu Dhabi",
+    "city_tk": "Abu-Dabi",
+    "city_ru": "Абу-Даби",
+    "city_en": "Abu Dhabi",
+    "aliases": ["abu dhabi", "abu-dabi", "абу-даби", "абу даби"]
+  },
+  {
+    "code": "DXB",
+    "scope": "international",
+    "title_tk": "Dubaý",
+    "title_ru": "Дубай",
+    "title_en": "Dubai",
+    "city_tk": "Dubaý",
+    "city_ru": "Дубай",
+    "city_en": "Dubai",
+    "aliases": ["dubai", "dubay", "dubaý", "дубай"]
+  },
+  {
+    "code": "FRA",
+    "scope": "international",
+    "title_tk": "Frankfurt",
+    "title_ru": "Франкфурт",
+    "title_en": "Frankfurt",
+    "city_tk": "Frankfurt",
+    "city_ru": "Франкфурт",
+    "city_en": "Frankfurt",
+    "aliases": ["frankfurt", "франкфурт"]
+  },
+  {
+    "code": "LGW",
+    "scope": "international",
+    "title_tk": "London (Gatwik)",
+    "title_ru": "Лондон (Гатвик)",
+    "title_en": "London Gatwick",
+    "city_tk": "London",
+    "city_ru": "Лондон",
+    "city_en": "London",
+    "aliases": ["london", "gatwick", "лондон", "гатвик"]
+  },
+  {
+    "code": "MXP",
+    "scope": "international",
+    "title_tk": "Milan (Malpensa)",
+    "title_ru": "Милан (Мальпенса)",
+    "title_en": "Milan Malpensa",
+    "city_tk": "Milan",
+    "city_ru": "Милан",
+    "city_en": "Milan",
+    "aliases": ["milan", "milano", "malpensa", "милан"]
+  },
+  {
+    "code": "DEL",
+    "scope": "international",
+    "title_tk": "Deli",
+    "title_ru": "Дели",
+    "title_en": "Delhi",
+    "city_tk": "Deli",
+    "city_ru": "Дели",
+    "city_en": "New Delhi",
+    "aliases": ["delhi", "new delhi", "deli", "дели", "нью-дели"]
+  },
+  {
+    "code": "BKK",
+    "scope": "international",
+    "title_tk": "Bangkok",
+    "title_ru": "Бангкок",
+    "title_en": "Bangkok",
+    "city_tk": "Bangkok",
+    "city_ru": "Бангкок",
+    "city_en": "Bangkok",
+    "aliases": ["bangkok", "бангкок"]
+  },
+  {
+    "code": "KUL",
+    "scope": "international",
+    "title_tk": "Kuala-Lumpur",
+    "title_ru": "Куала-Лумпур",
+    "title_en": "Kuala Lumpur",
+    "city_tk": "Kuala-Lumpur",
+    "city_ru": "Куала-Лумпур",
+    "city_en": "Kuala Lumpur",
+    "aliases": ["kuala lumpur", "kuala-lumpur", "куала-лумпур"]
+  },
+  {
+    "code": "PEK",
+    "scope": "international",
+    "title_tk": "Pekin",
+    "title_ru": "Пекин",
+    "title_en": "Beijing",
+    "city_tk": "Pekin",
+    "city_ru": "Пекин",
+    "city_en": "Beijing",
+    "aliases": ["beijing", "pekin", "пекин"]
+  },
+  {
+    "code": "ICN",
+    "scope": "international",
+    "title_tk": "Seul (Inçhon)",
+    "title_ru": "Сеул (Инчхон)",
+    "title_en": "Seoul Incheon",
+    "city_tk": "Seul",
+    "city_ru": "Сеул",
+    "city_en": "Seoul",
+    "aliases": ["seoul", "incheon", "seul", "сеул", "инчхон"]
+  },
+  {
+    "code": "SGN",
+    "scope": "international",
+    "title_tk": "Hoşimin",
+    "title_ru": "Хошимин",
+    "title_en": "Ho Chi Minh City",
+    "city_tk": "Hoşimin",
+    "city_ru": "Хошимин",
+    "city_en": "Ho Chi Minh City",
+    "aliases": ["ho chi minh", "saigon", "hosimin", "hoşimin", "хошимин"]
+  },
+  {
+    "code": "JED",
+    "scope": "international",
+    "title_tk": "Jidda",
+    "title_ru": "Джидда",
+    "title_en": "Jeddah",
+    "city_tk": "Jidda",
+    "city_ru": "Джидда",
+    "city_en": "Jeddah",
+    "aliases": ["jeddah", "jidda", "джидда"]
+  },
+  {
+    "code": "DME",
+    "scope": "international",
+    "title_tk": "Moskwa (Domodedowo)",
+    "title_ru": "Москва (Домодедово)",
+    "title_en": "Moscow Domodedovo",
+    "city_tk": "Moskwa",
+    "city_ru": "Москва",
+    "city_en": "Moscow",
+    "aliases": ["moscow", "domodedovo", "moskwa", "москва", "домодедово"]
+  },
+  {
+    "code": "KZN",
+    "scope": "international",
+    "title_tk": "Kazan",
+    "title_ru": "Казань",
+    "title_en": "Kazan",
+    "city_tk": "Kazan",
+    "city_ru": "Казань",
+    "city_en": "Kazan",
+    "aliases": ["kazan", "казань"]
+  },
+  {
+    "code": "ALA",
+    "scope": "international",
+    "title_tk": "Almaty",
+    "title_ru": "Алматы",
+    "title_en": "Almaty",
+    "city_tk": "Almaty",
+    "city_ru": "Алматы",
+    "city_en": "Almaty",
+    "aliases": ["almaty", "алматы", "алма-ата"]
   }
 ]
