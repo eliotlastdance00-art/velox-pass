@@ -657,10 +657,7 @@ async fn round_trip_search_pairs_legs_and_submits_rt_booking() {
         ..Default::default()
     };
     let provider = AviationProvider::new(cfg, pool, None);
-    provider
-        .login_customer("63123456", "pw", Locale::Tk)
-        .await
-        .unwrap();
+    provider.login_customer("63123456", "pw", Locale::Tk).await.unwrap();
 
     let offers = provider
         .search_availability(
@@ -684,10 +681,7 @@ async fn round_trip_search_pairs_legs_and_submits_rt_booking() {
 
     let criteria = BookingCriteria::Air(AirCriteria::default());
     let pax = vec![sample_passengers()[0].clone()];
-    let est = provider
-        .evaluate_offer(&offers[0], &criteria, &pax, Locale::Tk)
-        .await
-        .unwrap();
+    let est = provider.evaluate_offer(&offers[0], &criteria, &pax, Locale::Tk).await.unwrap();
     assert_eq!(est, Some(50_000));
 
     let hold = provider

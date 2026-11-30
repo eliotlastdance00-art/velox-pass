@@ -264,10 +264,7 @@ impl TransportProvider for AviationProvider {
                 }
             }
         } else {
-            let ret_date = query
-                .return_date
-                .as_deref()
-                .unwrap_or(&query.travel_date);
+            let ret_date = query.return_date.as_deref().unwrap_or(&query.travel_date);
             for out_item in &items {
                 let Some(out_offer) =
                     ticket_item_to_offer(out_item, &query.travel_date, &origin_code, &dest_code)
@@ -287,9 +284,7 @@ impl TransportProvider for AviationProvider {
                     combined.min_price_dirham = out_offer
                         .min_price_dirham
                         .saturating_add(ret_offer.min_price_dirham);
-                    combined.available_count = out_offer
-                        .available_count
-                        .min(ret_offer.available_count);
+                    combined.available_count = out_offer.available_count.min(ret_offer.available_count);
                     cache.insert(
                         combined.offer_id.clone(),
                         CachedAirOffer {
