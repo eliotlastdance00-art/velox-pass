@@ -86,13 +86,14 @@ impl DrctClient {
             .headers(self.headers(locale, false))
             .send()
             .await
-            .map_err(|e| DrctGetError::Domain(DomainError::Protocol(format!("DRCT GET {path}: {e}"))))?;
+            .map_err(|e| {
+                DrctGetError::Domain(DomainError::Protocol(format!("DRCT GET {path}: {e}")))
+            })?;
 
         let status = resp.status();
-        let text = resp
-            .text()
-            .await
-            .map_err(|e| DrctGetError::Domain(DomainError::Protocol(format!("DRCT read {path}: {e}"))))?;
+        let text = resp.text().await.map_err(|e| {
+            DrctGetError::Domain(DomainError::Protocol(format!("DRCT read {path}: {e}")))
+        })?;
 
         if status.as_u16() == 429 {
             return Err(DrctGetError::Domain(DomainError::RateLimited {
@@ -109,14 +110,19 @@ impl DrctClient {
                 text.chars().take(200).collect::<String>()
             ))));
         }
-        serde_json::from_str(&text)
-            .map_err(|e| DrctGetError::Domain(DomainError::Protocol(format!("DRCT JSON decode ({path}): {e}"))))
+        serde_json::from_str(&text).map_err(|e| {
+            DrctGetError::Domain(DomainError::Protocol(format!(
+                "DRCT JSON decode ({path}): {e}"
+            )))
+        })
     }
 
     pub async fn fetch_airports(&self, locale: Locale) -> Result<Vec<DrctAirport>, DomainError> {
         let val = match self.get_json_value("api/airports", locale).await {
             Ok(v) => v,
-            Err(DrctGetError::NotFound(_)) => self.get_json_value("api/get-airports", locale).await?,
+            Err(DrctGetError::NotFound(_)) => {
+                self.get_json_value("api/get-airports", locale).await?
+            }
             Err(e) => return Err(e.into()),
         };
         let list = unwrap_drct_list(val);
