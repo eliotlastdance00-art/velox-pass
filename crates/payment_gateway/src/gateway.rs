@@ -62,9 +62,10 @@ impl TurkmenBankGateway {
             return None;
         }
         let host = parsed.host_str()?;
-        let origin = parsed
-            .port()
-            .map_or_else(|| format!("{scheme}://{host}"), |p| format!("{scheme}://{host}:{p}"));
+        let origin = parsed.port().map_or_else(
+            || format!("{scheme}://{host}"),
+            |p| format!("{scheme}://{host}:{p}"),
+        );
         let prefix = parsed
             .path()
             .find("/payment/rest")
