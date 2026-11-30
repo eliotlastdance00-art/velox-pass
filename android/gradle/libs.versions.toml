@@ -1,20 +1,20 @@
 [versions]
-agp = "8.6.1"
-kotlin = "2.0.21"
-ksp = "2.0.21-1.0.28"
-hilt = "2.52"
+agp = "8.13.2"
+kotlin = "2.3.21"
+ksp = "2.3.14"
+hilt = "2.58"
 hiltNavigationCompose = "1.2.0"
 composeBom = "2024.10.01"
 coreKtx = "1.15.0"
 lifecycle = "2.8.7"
 activityCompose = "1.9.3"
 navigationCompose = "2.8.4"
-coroutines = "1.8.1"
+coroutines = "1.11.0"
 serializationJson = "1.7.3"
 securityCrypto = "1.1.0-alpha06"
 biometric = "1.1.0"
-appcompat = "1.7.0"
-jna = "5.14.0"
+appcompat = "1.8.0"
+jna = "5.19.1"
 zxing = "3.5.3"
 junit = "4.13.2"
 androidxTestExtJunit = "1.2.1"
@@ -44,6 +44,7 @@ hilt-android = { group = "com.google.dagger", name = "hilt-android", version.ref
 hilt-compiler = { group = "com.google.dagger", name = "hilt-compiler", version.ref = "hilt" }
 androidx-hilt-navigation-compose = { group = "androidx.hilt", name = "hilt-navigation-compose", version.ref = "hiltNavigationCompose" }
 jna = { group = "net.java.dev.jna", name = "jna", version.ref = "jna" }
+rustls-platform-verifier = { group = "org.rustls", name = "rustls-platform-verifier" }
 zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-test-ext-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidxTestExtJunit" }

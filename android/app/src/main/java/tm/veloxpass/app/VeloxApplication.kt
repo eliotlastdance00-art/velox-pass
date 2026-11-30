@@ -1,6 +1,7 @@
 package tm.veloxpass.app
 
 import android.app.Application
+import android.content.Context
 import android.content.Intent
 import android.util.Log
 import dagger.hilt.android.HiltAndroidApp
@@ -15,7 +16,11 @@ class VeloxApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         installCrashHandler()
+        System.loadLibrary("velox_app_ffi")
+        initRustlsPlatformVerifier(applicationContext)
     }
+
+    private external fun initRustlsPlatformVerifier(context: Context)
 
     private fun installCrashHandler() {
         val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()

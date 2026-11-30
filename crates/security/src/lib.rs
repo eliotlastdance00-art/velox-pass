@@ -4,8 +4,8 @@ use std::time::Duration;
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine;
 use ed25519_dalek::{Signature, VerifyingKey};
-use rand::distributions::Alphanumeric;
-use rand::Rng;
+use rand::distr::Alphanumeric;
+use rand::RngExt;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use velox_domain::error::DomainError;
@@ -38,7 +38,7 @@ fn shared_license_client() -> Result<&'static reqwest::Client, DomainError> {
         return Ok(c);
     }
     let built = reqwest::Client::builder()
-        .use_rustls_tls()
+        .tls_backend_rustls()
         .https_only(true)
         .min_tls_version(reqwest::tls::Version::TLS_1_2)
         .connect_timeout(Duration::from_secs(10))
@@ -219,7 +219,7 @@ pub fn build_check_request_with_config(
     config: &LicenseConfig,
     identity: &DeviceIdentity,
 ) -> Result<(String, String, String), DomainError> {
-    let nonce: String = rand::thread_rng()
+    let nonce: String = rand::rng()
         .sample_iter(&Alphanumeric)
         .take(20)
         .map(char::from)

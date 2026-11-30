@@ -16,6 +16,9 @@ on:
           - "self-hosted"
           - "ubuntu-latest"
 
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
 
@@ -23,9 +26,9 @@ jobs:
   build-apk:
     runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
@@ -57,7 +60,7 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.9"
+          gradle-version: "8.13"
 
       - name: Run Android unit tests
         working-directory: android
@@ -68,14 +71,14 @@ jobs:
         run: gradle assembleDebug assembleRelease :app:assembleDebugAndroidTest :core:security:assembleDebugAndroidTest
 
       - name: Upload Debug APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: veloxpass-debug-apk
           path: android/app/build/outputs/apk/debug/*.apk
           retention-days: 3
 
       - name: Upload Release APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: veloxpass-release-apk
           path: android/app/build/outputs/apk/release/*.apk

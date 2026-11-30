@@ -49,6 +49,7 @@ fi
 echo "[3/3] Generating UniFFI Kotlin bindings into ${KT_OUT}..."
 cargo run --release -p velox_uniffi_bindgen -- generate \
   --library "${HOST_LIB}" \
+  --config "${ROOT_DIR}/crates/app_ffi/uniffi.toml" \
   --language kotlin \
   --out-dir "${KT_OUT}"
 

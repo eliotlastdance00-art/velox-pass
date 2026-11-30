@@ -10,6 +10,10 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        maven {
+            val base = "https://github.com/rustls/rustls-platform-verifier"
+            url = uri("$base/raw/maven-archive/android-release-support/maven/")
+        }
     }
 }
 
