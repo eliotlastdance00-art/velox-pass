@@ -9,7 +9,7 @@ use velox_domain::model::ticket::{BankKind, BookingHold, HoldSummary};
 use velox_domain::model::transport::{AvailabilityQuery, Locale, TransportMode};
 
 use crate::booking_mapper::{
-    build_create_booking_json, SplitPassengers, CreateBookingPayloadParams,
+    build_create_booking_json, CreateBookingPayloadParams, SplitPassengers,
 };
 use crate::models::{RawCountry, RawFlightSearchData, RawTicketItem};
 use crate::offer_mapper::{

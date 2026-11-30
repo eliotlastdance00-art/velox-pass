@@ -120,44 +120,61 @@ async fn tm_external_type_flight_2_and_non_resident_booking_flow() {
         (404, "application/json", "{}".into())
     }).await;
 
-    let pool = Arc::new(HttpSessionPool::new(HttpPoolConfig {
-        min_request_interval_ms: 0,
-        ..Default::default()
-    }).unwrap());
+    let pool = Arc::new(
+        HttpSessionPool::new(HttpPoolConfig {
+            min_request_interval_ms: 0,
+            ..Default::default()
+        })
+        .unwrap(),
+    );
     let mut cfg = AviationConfig::default();
     cfg.base_url = tm_url;
     cfg.enable_com_fallback = false;
     cfg.enable_tr_fallback = false;
 
     let provider = AviationProvider::new(cfg, pool, None);
-    let ports = provider.fetch_ports_for_scope(false, Some("ASB"), Locale::En).await;
+    let ports = provider
+        .fetch_ports_for_scope(false, Some("ASB"), Locale::En)
+        .await;
     assert!(ports.iter().any(|a| a.code == "IST"));
 
-    let offers = provider.search_availability(&AvailabilityQuery {
-        origin: StationCode("ASB".into()),
-        destination: StationCode("IST".into()),
-        travel_date: "2026-12-20".into(),
-        return_date: None,
-        adult_count: 1,
-        child_count: 0,
-        infant_count: 0,
-    }, Locale::En).await.unwrap();
+    let offers = provider
+        .search_availability(
+            &AvailabilityQuery {
+                origin: StationCode("ASB".into()),
+                destination: StationCode("IST".into()),
+                travel_date: "2026-12-20".into(),
+                return_date: None,
+                adult_count: 1,
+                child_count: 0,
+                infant_count: 0,
+            },
+            Locale::En,
+        )
+        .await
+        .unwrap();
     assert_eq!(offers.len(), 1);
     assert_eq!(offers[0].currency, Currency::Tmt);
     assert_eq!(offers[0].min_price_dirham, 320_000);
 
-    let hold = provider.create_booking_hold(
-        &offers[0],
-        &BookingCriteria::Air(AirCriteria {
-            cabin_priority: vec![AirCabinClass::Economy],
-            preferred_bank: Some(BankKind::AltynAsyr),
-            resident: Some(false),
-            ..Default::default()
-        }),
-        &intl_passengers(),
-        &ContactInfo { phone_digits: "+905551112233".into(), email: "k@example.com".into() },
-        Locale::En,
-    ).await.unwrap();
+    let hold = provider
+        .create_booking_hold(
+            &offers[0],
+            &BookingCriteria::Air(AirCriteria {
+                cabin_priority: vec![AirCabinClass::Economy],
+                preferred_bank: Some(BankKind::AltynAsyr),
+                resident: Some(false),
+                ..Default::default()
+            }),
+            &intl_passengers(),
+            &ContactInfo {
+                phone_digits: "+905551112233".into(),
+                email: "k@example.com".into(),
+            },
+            Locale::En,
+        )
+        .await
+        .unwrap();
     assert_eq!(hold.currency, Currency::Tmt);
     assert_eq!(hold.md_order.as_deref(), Some("ext-1"));
     let sent = seen_booking.lock().unwrap().clone();
@@ -204,10 +221,13 @@ async fn international_route_falls_back_to_com_drct_when_tm_geoblocked() {
         (404, "application/json", "{}".into())
     }).await;
 
-    let pool = Arc::new(HttpSessionPool::new(HttpPoolConfig {
-        min_request_interval_ms: 0,
-        ..Default::default()
-    }).unwrap());
+    let pool = Arc::new(
+        HttpSessionPool::new(HttpPoolConfig {
+            min_request_interval_ms: 0,
+            ..Default::default()
+        })
+        .unwrap(),
+    );
     let mut cfg = AviationConfig::default();
     cfg.base_url = tm_403;
     cfg.com_base_url = com_url;
@@ -215,36 +235,58 @@ async fn international_route_falls_back_to_com_drct_when_tm_geoblocked() {
     cfg.com_recaptcha_token = Some("rc-456".into());
 
     let provider = AviationProvider::new(cfg, pool, None);
-    let schedules = provider.search_schedules(&RouteQuery {
-        origin: StationCode("ASB".into()),
-        destination: StationCode("FRA".into()),
-        departure_date: "2026-12-22".into(),
-        return_date: None,
-    }, Locale::En).await.unwrap();
+    let schedules = provider
+        .search_schedules(
+            &RouteQuery {
+                origin: StationCode("ASB".into()),
+                destination: StationCode("FRA".into()),
+                departure_date: "2026-12-22".into(),
+                return_date: None,
+            },
+            Locale::En,
+        )
+        .await
+        .unwrap();
     assert_eq!(schedules.len(), 1);
-    assert!(schedules[0].summary_note.as_deref().unwrap().contains("USD"));
+    assert!(schedules[0]
+        .summary_note
+        .as_deref()
+        .unwrap()
+        .contains("USD"));
 
-    let offers = provider.search_availability(&AvailabilityQuery {
-        origin: StationCode("ASB".into()),
-        destination: StationCode("FRA".into()),
-        travel_date: "2026-12-22".into(),
-        return_date: None,
-        adult_count: 1,
-        child_count: 0,
-        infant_count: 0,
-    }, Locale::En).await.unwrap();
+    let offers = provider
+        .search_availability(
+            &AvailabilityQuery {
+                origin: StationCode("ASB".into()),
+                destination: StationCode("FRA".into()),
+                travel_date: "2026-12-22".into(),
+                return_date: None,
+                adult_count: 1,
+                child_count: 0,
+                infant_count: 0,
+            },
+            Locale::En,
+        )
+        .await
+        .unwrap();
     assert_eq!(offers.len(), 1);
     assert_eq!(offers[0].currency, Currency::Eur);
     assert_eq!(offers[0].display_amount_minor, Some(40_000));
     assert_eq!(offers[0].min_price_dirham, 152_000); // 400 EUR * 3.80
 
-    let hold = provider.create_booking_hold(
-        &offers[0],
-        &BookingCriteria::Air(AirCriteria::default()),
-        &intl_passengers(),
-        &ContactInfo { phone_digits: "63123456".into(), email: "k@example.com".into() },
-        Locale::En,
-    ).await.unwrap();
+    let hold = provider
+        .create_booking_hold(
+            &offers[0],
+            &BookingCriteria::Air(AirCriteria::default()),
+            &intl_passengers(),
+            &ContactInfo {
+                phone_digits: "63123456".into(),
+                email: "k@example.com".into(),
+            },
+            Locale::En,
+        )
+        .await
+        .unwrap();
     assert_eq!(hold.currency, Currency::Eur);
     assert_eq!(hold.display_amount_minor, Some(41_000));
     assert_eq!(hold.checkout_url, "https://pay.drct.example/3ds/77");
@@ -267,36 +309,53 @@ async fn international_route_falls_back_to_tr_portal_when_tm_and_com_fail() {
         (404, "text/html", "".into())
     }).await;
 
-    let pool = Arc::new(HttpSessionPool::new(HttpPoolConfig {
-        min_request_interval_ms: 0,
-        ..Default::default()
-    }).unwrap());
+    let pool = Arc::new(
+        HttpSessionPool::new(HttpPoolConfig {
+            min_request_interval_ms: 0,
+            ..Default::default()
+        })
+        .unwrap(),
+    );
     let mut cfg = AviationConfig::default();
     cfg.base_url = fail_url.clone();
     cfg.com_base_url = fail_url;
     cfg.tr_base_url = tr_url;
 
     let provider = AviationProvider::new(cfg, pool, None);
-    let offers = provider.search_availability(&AvailabilityQuery {
-        origin: StationCode("IST".into()),
-        destination: StationCode("ASB".into()),
-        travel_date: "2026-12-25".into(),
-        return_date: None,
-        adult_count: 1,
-        child_count: 0,
-        infant_count: 0,
-    }, Locale::En).await.unwrap();
+    let offers = provider
+        .search_availability(
+            &AvailabilityQuery {
+                origin: StationCode("IST".into()),
+                destination: StationCode("ASB".into()),
+                travel_date: "2026-12-25".into(),
+                return_date: None,
+                adult_count: 1,
+                child_count: 0,
+                infant_count: 0,
+            },
+            Locale::En,
+        )
+        .await
+        .unwrap();
     assert_eq!(offers.len(), 1);
     assert_eq!(offers[0].currency, Currency::Usd);
     assert_eq!(offers[0].display_amount_minor, Some(31_000));
 
-    let hold = provider.create_booking_hold(
-        &offers[0],
-        &BookingCriteria::Air(AirCriteria::default()),
-        &intl_passengers(),
-        &ContactInfo { phone_digits: "63123456".into(), email: "k@example.com".into() },
-        Locale::En,
-    ).await.unwrap();
-    assert!(hold.checkout_url.ends_with("/PaymentGate/TreeDLoader?tx=998"));
+    let hold = provider
+        .create_booking_hold(
+            &offers[0],
+            &BookingCriteria::Air(AirCriteria::default()),
+            &intl_passengers(),
+            &ContactInfo {
+                phone_digits: "63123456".into(),
+                email: "k@example.com".into(),
+            },
+            Locale::En,
+        )
+        .await
+        .unwrap();
+    assert!(hold
+        .checkout_url
+        .ends_with("/PaymentGate/TreeDLoader?tx=998"));
     assert_eq!(hold.currency, Currency::Usd);
 }

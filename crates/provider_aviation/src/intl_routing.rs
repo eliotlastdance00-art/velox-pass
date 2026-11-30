@@ -64,7 +64,7 @@ pub(crate) async fn search_intl_fallback_offers(
                 origin_code,
                 dest_code,
                 &query.travel_date,
-                query.adult_count.max(1),
+                usize::from(query.adult_count.max(1)),
                 locale,
                 cfg.currency_rates,
             )
@@ -189,9 +189,9 @@ pub(crate) async fn search_com_drct_offers(
             origin_code,
             dest_code,
             &query.travel_date,
-            query.adult_count.max(1),
-            query.child_count,
-            query.infant_count,
+            usize::from(query.adult_count.max(1)),
+            usize::from(query.child_count),
+            usize::from(query.infant_count),
             locale,
         )
         .await?;
@@ -264,7 +264,11 @@ pub(crate) async fn create_drct_hold(
                     .filter(|s| !s.is_empty())
                     .unwrap_or("TM")
                     .to_string(),
-                document_number: format!("{}{}", p.identity_prefix.trim(), p.identity_number.trim()),
+                document_number: format!(
+                    "{}{}",
+                    p.identity_prefix.trim(),
+                    p.identity_number.trim()
+                ),
                 document_expiry: p.passport_expiry.clone().unwrap_or_default(),
             }
         })

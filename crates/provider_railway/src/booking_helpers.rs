@@ -151,8 +151,6 @@ pub(crate) fn build_rail_hold_summary(
     outbound_leg: &CheckoutLeg,
     allocation: &LegAllocation,
     total_dirham: u64,
-    currency: Default::default(),
-    display_amount_minor: None,
 ) -> HoldSummary {
     let journey_id = allocation.journey_selections.first().map(|j| j.id);
     let journey = journey_id
@@ -191,6 +189,8 @@ pub(crate) fn build_rail_hold_summary(
         arrival_at: journey.map(|j| j.arrival_time.clone()).unwrap_or_default(),
         unit_label: format!("Wagon {} · Seats {}", wagon_num, seat_list.join(", ")),
         total_dirham,
+        currency: Default::default(),
+        display_amount_minor: None,
         pnr_or_booking_code: None,
     }
 }
@@ -227,8 +227,8 @@ pub(crate) fn map_trip_options_to_offers(
             origin_label: src_label.clone(),
             destination_label: dst_label.clone(),
             min_price_dirham: 0,
-                currency: Default::default(),
-                display_amount_minor: None,
+            currency: Default::default(),
+            display_amount_minor: None,
             available_count: 1,
             details: OfferDetails::Rail(RailOfferDetails {
                 checkout_path: opt.checkout_path,
@@ -245,8 +245,6 @@ pub(crate) fn build_hold_from_form_url(
     outbound_leg: &CheckoutLeg,
     out_alloc: &LegAllocation,
     total_dirham: u64,
-    currency: Default::default(),
-    display_amount_minor: None,
 ) -> velox_domain::model::ticket::BookingHold {
     let md_order = url::Url::parse(&form_url).ok().and_then(|u| {
         u.query_pairs()
@@ -263,6 +261,8 @@ pub(crate) fn build_hold_from_form_url(
         bank,
         md_order,
         total_dirham,
+        currency: Default::default(),
+        display_amount_minor: None,
         expires_at_unix: Some(Utc::now().timestamp() + RAIL_HOLD_TTL_SECS),
         summary,
     }
@@ -327,6 +327,8 @@ pub fn map_records_to_passes(records: Vec<BookingRecord>) -> Vec<TicketPass> {
                         )
                     },
                     total_dirham,
+                    currency: Default::default(),
+                    display_amount_minor: None,
                     qr_payload: ticket
                         .qr_code
                         .clone()

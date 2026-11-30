@@ -274,8 +274,8 @@ async fn create_booking_hold_refreshes_action_hash_from_parameterized_checkout_p
         origin_label: "Aşgabat".into(),
         destination_label: "Türkmenbaşy".into(),
         min_price_dirham: 2170,
-                currency: Default::default(),
-                display_amount_minor: None,
+        currency: Default::default(),
+        display_amount_minor: None,
         available_count: 1,
         details: OfferDetails::Rail(RailOfferDetails {
             checkout_path: checkout_path.into(),

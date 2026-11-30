@@ -63,13 +63,13 @@ impl TrClient {
             .headers(self.headers(locale))
             .send()
             .await
-            .map_err(|e| DomainError::Network(format!("TR portal GET: {e}")))?;
+            .map_err(|e| DomainError::Protocol(format!("TR portal GET: {e}")))?;
 
         let status = resp.status();
         let html = resp
             .text()
             .await
-            .map_err(|e| DomainError::Network(format!("TR portal read: {e}")))?;
+            .map_err(|e| DomainError::Protocol(format!("TR portal read: {e}")))?;
 
         if !status.is_success() {
             return Err(DomainError::Protocol(format!(
@@ -78,9 +78,7 @@ impl TrClient {
             )));
         }
 
-        Ok(parse_tr_availability_html(
-            &html, from, to, date_iso, rates,
-        ))
+        Ok(parse_tr_availability_html(&html, from, to, date_iso, rates))
     }
 
     pub async fn submit_ticketing(
@@ -105,7 +103,10 @@ impl TrClient {
                 format!("Passengers[{i}].Surname"),
                 p.surname.trim().to_string(),
             ));
-            form.push((format!("Passengers[{i}].BirthDate"), p.dob.trim().to_string()));
+            form.push((
+                format!("Passengers[{i}].BirthDate"),
+                p.dob.trim().to_string(),
+            ));
             form.push((
                 format!("Passengers[{i}].Gender"),
                 match p.gender {
@@ -117,7 +118,11 @@ impl TrClient {
                 format!("Passengers[{i}].DocumentNo"),
                 format!("{}{}", p.identity_prefix.trim(), p.identity_number.trim()),
             ));
-            if let Some(exp) = p.passport_expiry.as_deref().filter(|s| !s.trim().is_empty()) {
+            if let Some(exp) = p
+                .passport_expiry
+                .as_deref()
+                .filter(|s| !s.trim().is_empty())
+            {
                 form.push((
                     format!("Passengers[{i}].PassportExpiry"),
                     exp.trim().to_string(),
@@ -133,14 +138,14 @@ impl TrClient {
             .form(&form)
             .send()
             .await
-            .map_err(|e| DomainError::Network(format!("TR ticketing POST: {e}")))?;
+            .map_err(|e| DomainError::Protocol(format!("TR ticketing POST: {e}")))?;
 
         let final_url = resp.url().to_string();
         let status = resp.status();
         let body = resp
             .text()
             .await
-            .map_err(|e| DomainError::Network(format!("TR ticketing read: {e}")))?;
+            .map_err(|e| DomainError::Protocol(format!("TR ticketing read: {e}")))?;
 
         if !status.is_success() && !status.is_redirection() {
             return Err(DomainError::Protocol(format!(

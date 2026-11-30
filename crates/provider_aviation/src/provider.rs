@@ -369,7 +369,11 @@ impl TransportProvider for AviationProvider {
         }
     }
 
-    async fn cancel_booking(&self, _hold: &BookingHold, _locale: Locale) -> Result<(), DomainError> {
+    async fn cancel_booking(
+        &self,
+        _hold: &BookingHold,
+        _locale: Locale,
+    ) -> Result<(), DomainError> {
         Ok(())
     }
 

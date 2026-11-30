@@ -12,6 +12,20 @@ use crate::drct_models::{
     DrctOrderResponse, DrctPriceInfo,
 };
 
+enum DrctGetError {
+    NotFound(String),
+    Domain(DomainError),
+}
+
+impl From<DrctGetError> for DomainError {
+    fn from(e: DrctGetError) -> Self {
+        match e {
+            DrctGetError::NotFound(p) => Self::Protocol(format!("DRCT endpoint not found: {p}")),
+            DrctGetError::Domain(d) => d,
+        }
+    }
+}
+
 /// Client for `https://turkmenistanairlines.com/` (Nuxt 3 + DRCT NDC JSON API).
 pub struct DrctClient {
     config: AviationConfig,
@@ -59,11 +73,12 @@ impl DrctClient {
         h
     }
 
-    async fn get_json_value(&self, path: &str, locale: Locale) -> Result<Value, DomainError> {
+    async fn get_json_value(&self, path: &str, locale: Locale) -> Result<Value, DrctGetError> {
         self.pool
             .governor()
             .acquire(RequestPriority::Normal)
-            .await?;
+            .await
+            .map_err(DrctGetError::Domain)?;
         let resp = self
             .pool
             .http()
@@ -71,40 +86,38 @@ impl DrctClient {
             .headers(self.headers(locale, false))
             .send()
             .await
-            .map_err(|e| DomainError::Network(format!("DRCT GET {path}: {e}")))?;
+            .map_err(|e| DrctGetError::Domain(DomainError::Protocol(format!("DRCT GET {path}: {e}"))))?;
 
         let status = resp.status();
         let text = resp
             .text()
             .await
-            .map_err(|e| DomainError::Network(format!("DRCT read {path}: {e}")))?;
+            .map_err(|e| DrctGetError::Domain(DomainError::Protocol(format!("DRCT read {path}: {e}"))))?;
 
         if status.as_u16() == 429 {
-            return Err(DomainError::RateLimited {
+            return Err(DrctGetError::Domain(DomainError::RateLimited {
                 retry_after_sec: Some(30),
-            });
+            }));
         }
         if status.as_u16() == 404 {
-            return Err(DomainError::UnsupportedRoute(path.to_string()));
+            return Err(DrctGetError::NotFound(path.to_string()));
         }
         if !status.is_success() {
-            return Err(DomainError::Protocol(format!(
+            return Err(DrctGetError::Domain(DomainError::Protocol(format!(
                 "DRCT HTTP {}: {}",
                 status.as_u16(),
                 text.chars().take(200).collect::<String>()
-            )));
+            ))));
         }
         serde_json::from_str(&text)
-            .map_err(|e| DomainError::Protocol(format!("DRCT JSON decode ({path}): {e}")))
+            .map_err(|e| DrctGetError::Domain(DomainError::Protocol(format!("DRCT JSON decode ({path}): {e}"))))
     }
 
     pub async fn fetch_airports(&self, locale: Locale) -> Result<Vec<DrctAirport>, DomainError> {
         let val = match self.get_json_value("api/airports", locale).await {
             Ok(v) => v,
-            Err(DomainError::UnsupportedRoute(_)) => {
-                self.get_json_value("api/get-airports", locale).await?
-            }
-            Err(e) => return Err(e),
+            Err(DrctGetError::NotFound(_)) => self.get_json_value("api/get-airports", locale).await?,
+            Err(e) => return Err(e.into()),
         };
         let list = unwrap_drct_list(val);
         Ok(list
@@ -153,7 +166,7 @@ impl DrctClient {
         );
         let val = match self.get_json_value(&primary, locale).await {
             Ok(v) => v,
-            Err(DomainError::UnsupportedRoute(_)) => {
+            Err(DrctGetError::NotFound(_)) => {
                 let alt = format!(
                     "api/get-flights?from={}&to={}&date={}&adt={}&chd={}&inf={}",
                     from.trim().to_uppercase(),
@@ -165,7 +178,7 @@ impl DrctClient {
                 );
                 self.get_json_value(&alt, locale).await?
             }
-            Err(e) => return Err(e),
+            Err(e) => return Err(e.into()),
         };
         let list = unwrap_drct_list(val);
         Ok(list
@@ -181,7 +194,10 @@ impl DrctClient {
     ) -> Result<DrctPriceInfo, DomainError> {
         let path = format!("api/price?id={}", offer_id.trim());
         let val = self.get_json_value(&path, locale).await?;
-        let target = val.get("payload").or_else(|| val.get("data")).unwrap_or(&val);
+        let target = val
+            .get("payload")
+            .or_else(|| val.get("data"))
+            .unwrap_or(&val);
         serde_json::from_value(target.clone())
             .map_err(|e| DomainError::Protocol(format!("DRCT price decode: {e}")))
     }
@@ -204,13 +220,13 @@ impl DrctClient {
                 .json(&body)
                 .send()
                 .await
-                .map_err(|e| DomainError::Network(format!("DRCT POST {path}: {e}")))?;
+                .map_err(|e| DomainError::Protocol(format!("DRCT POST {path}: {e}")))?;
 
             let status = resp.status();
             let text = resp
                 .text()
                 .await
-                .map_err(|e| DomainError::Network(format!("DRCT read {path}: {e}")))?;
+                .map_err(|e| DomainError::Protocol(format!("DRCT read {path}: {e}")))?;
 
             if status.as_u16() == 404 && path == "api/order" {
                 continue;
@@ -238,6 +254,8 @@ impl DrctClient {
                 .map_err(|e| DomainError::Protocol(format!("DRCT order shape: {e}")));
         }
 
-        Err(DomainError::Protocol("DRCT order endpoint not found".into()))
+        Err(DomainError::Protocol(
+            "DRCT order endpoint not found".into(),
+        ))
     }
 }
