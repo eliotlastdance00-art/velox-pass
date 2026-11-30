@@ -19,8 +19,8 @@ use velox_provider_railway::RailTransportMode;
 
 use crate::callbacks::FfiCaptchaSolver;
 use crate::dto_common::{
-    FfiAirport, FfiLicenseRequest, FfiLicenseState, FfiLocale, FfiSessionSecrets, FfiStation,
-    FfiWagonLayout,
+    FfiAirport, FfiLicenseRequest, FfiLicenseState, FfiLocale, FfiScheduleEntry, FfiSessionSecrets,
+    FfiStation, FfiWagonLayout,
 };
 use crate::dto_offers::FfiRailTransportMode;
 use crate::dto_tasks::FfiTaskLogEntry;
