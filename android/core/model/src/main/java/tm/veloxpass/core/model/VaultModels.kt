@@ -20,6 +20,7 @@ enum class AlarmSoundPreset(val id: String) {
 enum class VaultBankKind {
     ALTYN_ASYR,
     SENAGAT_BANK,
+    OTHER,
     VISA,
 }
 

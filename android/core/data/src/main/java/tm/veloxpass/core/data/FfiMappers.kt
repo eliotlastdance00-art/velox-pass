@@ -75,6 +75,7 @@ fun FfiTransportMode.toDomain(): TransportVertical = when (this) {
 fun VaultBankKind.toFfi(): FfiBankKind = when (this) {
     VaultBankKind.ALTYN_ASYR -> FfiBankKind.ALTYN_ASYR
     VaultBankKind.SENAGAT_BANK -> FfiBankKind.SENAGAT_BANK
+    VaultBankKind.OTHER -> FfiBankKind.ALTYN_ASYR
     VaultBankKind.VISA -> FfiBankKind.ALTYN_ASYR
 }
 
