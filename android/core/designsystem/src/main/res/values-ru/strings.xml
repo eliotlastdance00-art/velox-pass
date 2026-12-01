@@ -133,7 +133,7 @@
     <string name="task_label_to">Куда</string>
     <string name="auth_rail_subtitle">Введите 8-значный номер для получения SMS-кода</string>
     <string name="auth_air_subtitle">Войдите по телефону и паролю Turkmen Airlines</string>
-    <string name="auth_air_hint">Используйте аккаунт turkmenistanairlines.tm (телефон +993, email и пароль; SMS через 0757). Поиск рейсов доступен гостю; вход обязателен для бронирования.</string>
+    <string name="auth_air_hint">Войдите через аккаунт turkmenistanairlines.tm (телефон +993 и пароль). Нет аккаунта? Сначала зарегистрируйтесь на turkmenistanairlines.tm (SMS от 0757).</string>
     <string name="auth_otp_sent_to">SMS-код отправлен на +993 %1$s</string>
     <string name="auth_change_phone">Изменить</string>
     <string name="auth_resend_otp">Повторить SMS</string>
@@ -409,4 +409,12 @@
     <string name="vault_card_expiry_mm">Месяц (MM)</string>
     <string name="vault_card_expiry_yy">Год (YY/YYYY)</string>
     <string name="err_vault_encryption_unavailable">Аппаратное шифрование (Keystore) недоступно; сохранение карт и паролей в открытом виде заблокировано.</string>
+    <string name="err_invalid_credentials">Неверный телефон/пароль или аккаунт turkmenistanairlines.tm ещё не создан.</string>
+    <string name="auth_air_create_account">Создать аккаунт (turkmenistanairlines.tm)</string>
+    <string name="vault_pax_scope_rail_domestic">ЖД и внутренние</string>
+    <string name="vault_pax_scope_air_intl">Авиа (+ зарубежные)</string>
+    <string name="vault_pax_hint_rail_domestic">Для ЖД и внутренних рейсов — срок паспорта не требуется.</string>
+    <string name="vault_pax_hint_air_intl">Срок паспорта и гражданство нужны для Авиа (обязательны для зарубежных рейсов).</string>
+    <string name="vault_pax_exp_badge">СРОК %1$s</string>
+    <string name="vault_pax_rail_only">Только ЖД</string>
 </resources>

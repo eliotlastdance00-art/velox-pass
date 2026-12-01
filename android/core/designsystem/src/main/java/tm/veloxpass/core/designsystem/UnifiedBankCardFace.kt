@@ -47,10 +47,18 @@ import tm.veloxpass.core.model.VaultBankKind
 
 private const val ISO_7810_ID1_RATIO = 1.586f
 
+@Composable
 private fun defaultBankTitle(bank: VaultBankKind): String = when (bank) {
     VaultBankKind.ALTYN_ASYR -> "ALTYN ASYR"
     VaultBankKind.SENAGAT_BANK -> "SENAGAT BANK"
-    VaultBankKind.OTHER -> "MILLI · BAŞGA"
+    VaultBankKind.OTHER -> stringResource(R.string.vault_bank_other).uppercase()
+    VaultBankKind.VISA -> "VISA"
+}
+
+private fun badgeBankTitle(bank: VaultBankKind): String = when (bank) {
+    VaultBankKind.ALTYN_ASYR -> "ALTYN ASYR"
+    VaultBankKind.SENAGAT_BANK -> "SENAGAT"
+    VaultBankKind.OTHER -> "MILLI"
     VaultBankKind.VISA -> "VISA"
 }
 
@@ -206,8 +214,11 @@ private fun CardTopHeaderRow(
             if (bank == VaultBankKind.SENAGAT_BANK) {
                 SenagatStarEmblem(modifier = Modifier.size(if (compact) 16.dp else 20.dp))
             }
+            val resolvedTitle = label.trim()
+                .takeIf { it.isNotEmpty() && it != bank.name }
+                ?: defaultBankTitle(bank)
             Text(
-                text = label.ifBlank { defaultBankTitle(bank) },
+                text = resolvedTitle,
                 color = if (bank == VaultBankKind.SENAGAT_BANK) Color(0xFFFDE68A) else Color.White,
                 fontWeight = FontWeight.SemiBold,
                 style = if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleSmall,
@@ -279,7 +290,7 @@ private fun CardNetworkBadge(
             border = BorderStroke(0.75.dp, accent.copy(alpha = 0.45f)),
         ) {
             Text(
-                text = defaultBankTitle(bank),
+                text = badgeBankTitle(bank),
                 color = accent,
                 fontSize = 9.sp,
                 fontWeight = FontWeight.Bold,
@@ -347,15 +358,6 @@ private fun CardBottomFooterRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        if (bank == VaultBankKind.SENAGAT_BANK || bank == VaultBankKind.OTHER) {
-            Text(
-                text = "MILLI",
-                color = Color.White.copy(alpha = 0.55f),
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.8.sp,
-            )
-        }
     }
 }
 

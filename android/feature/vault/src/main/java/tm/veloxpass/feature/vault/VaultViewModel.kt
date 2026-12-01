@@ -23,6 +23,7 @@ import tm.veloxpass.core.model.LicenseUiState
 import tm.veloxpass.core.model.PassengerDraft
 import tm.veloxpass.core.model.PassengerRules
 import tm.veloxpass.core.model.SavedCardProfile
+import tm.veloxpass.core.model.TransportVertical
 import tm.veloxpass.core.model.VaultBankKind
 import tm.veloxpass.core.security.PermissionStatusHelper
 import tm.veloxpass.core.security.ReadinessStatus
@@ -197,13 +198,14 @@ class VaultViewModel @Inject constructor(
         val m = month.trim().toIntOrNull()
         val yDigits = year.filter(Char::isDigit)
         val cvcDigits = cvc.filter(Char::isDigit)
-        if (m == null || m !in 1..12 || (yDigits.length != 2 && yDigits.length != 4) || cardholder.isBlank() || cvcDigits.length < 3) {
+        val badExpiry = m == null || m !in 1..12 || (yDigits.length != 2 && yDigits.length != 4)
+        if (badExpiry || cardholder.isBlank() || cvcDigits.length < 3) {
             _uiState.update { it.copy(errorMessage = errorToken(AppErrorCode.CARD_FIELDS_REQUIRED)) }
             return false
         }
         val profile = SavedCardProfile(
             id = UUID.randomUUID().toString(),
-            label = label.ifBlank { bank.name },
+            label = label.trim(),
             bank = bank,
             pan = cleanPan,
             month = m.toString().padStart(2, '0'),
@@ -248,90 +250,46 @@ class VaultViewModel @Inject constructor(
         }
     }
 
-    fun addPassenger(
-        name: String,
-        surname: String,
-        dobIso: String,
-        gender: String,
-        identityType: String,
-        prefix: String,
-        number: String,
-        passportExpiryIso: String,
-    ): Boolean = savePassengerInternal(
-        id = UUID.randomUUID().toString(),
-        name = name,
-        surname = surname,
-        dobIso = dobIso,
-        gender = gender,
-        identityType = identityType,
-        prefix = prefix,
-        number = number,
-        passportExpiryIso = passportExpiryIso,
-    )
-
-    fun updatePassenger(
-        id: String,
-        name: String,
-        surname: String,
-        dobIso: String,
-        gender: String,
-        identityType: String,
-        prefix: String,
-        number: String,
-        passportExpiryIso: String,
-    ): Boolean = savePassengerInternal(
-        id = id,
-        name = name,
-        surname = surname,
-        dobIso = dobIso,
-        gender = gender,
-        identityType = identityType,
-        prefix = prefix,
-        number = number,
-        passportExpiryIso = passportExpiryIso,
-    )
-
-    private fun savePassengerInternal(
-        id: String,
-        name: String,
-        surname: String,
-        dobIso: String,
-        gender: String,
-        identityType: String,
-        prefix: String,
-        number: String,
-        passportExpiryIso: String,
-    ): Boolean {
-        val cleanPrefix = if (identityType == "birth_certificate") "" else prefix.trim()
-        if (name.isBlank() || surname.isBlank() || dobIso.isBlank() || number.isBlank() ||
-            (identityType != "birth_certificate" && cleanPrefix.isBlank())
+    fun savePassenger(input: PassengerDraft): Boolean {
+        val isPassport = input.identityType == "passport"
+        val needsPrefix = input.identityType != "birth_certificate"
+        val cleanPrefix = if (needsPrefix) input.identityPrefix.trim() else ""
+        if (input.name.isBlank() || input.surname.isBlank() || input.dobIso.isBlank() ||
+            input.identityNumber.isBlank() || (needsPrefix && cleanPrefix.isBlank())
         ) {
             _uiState.update { it.copy(errorMessage = errorToken(AppErrorCode.PASSENGER_INCOMPLETE)) }
             return false
         }
-        val normalizedDob = PassengerRules.normalizeToIsoDate(dobIso)
+        val normalizedDob = PassengerRules.normalizeToIsoDate(input.dobIso)
         if (normalizedDob == null || !PassengerRules.isDobValid(normalizedDob)) {
             _uiState.update { it.copy(errorMessage = errorToken(AppErrorCode.PASSENGER_INVALID_DOB)) }
             return false
         }
-        val normalizedExpiry = if (passportExpiryIso.isBlank()) {
+        val normalizedExpiry = if (!isPassport || input.passportExpiryIso.isBlank()) {
             ""
         } else {
-            PassengerRules.normalizeToIsoDate(passportExpiryIso) ?: run {
-                _uiState.update { it.copy(errorMessage = errorToken(AppErrorCode.PASSENGER_INVALID_PASSPORT_EXPIRY)) }
+            val exp = PassengerRules.normalizeToIsoDate(input.passportExpiryIso)
+            if (exp == null || !PassengerRules.isPassportExpiryValid(exp, required = false)) {
+                _uiState.update {
+                    it.copy(errorMessage = errorToken(AppErrorCode.PASSENGER_INVALID_PASSPORT_EXPIRY))
+                }
                 return false
             }
+            exp
         }
+        val isChild = PassengerRules.isChildForMode(normalizedDob, TransportVertical.RAIL) == true
         val draft = PassengerDraft(
-            id = id,
-            name = name.trim(),
-            surname = surname.trim(),
+            id = input.id.ifBlank { UUID.randomUUID().toString() },
+            name = input.name.trim(),
+            surname = input.surname.trim(),
             dobIso = normalizedDob,
-            gender = gender,
-            identityType = identityType,
-            identityPrefix = if (identityType == "birth_certificate") "" else cleanPrefix,
-            identityNumber = number.trim(),
+            gender = input.gender,
+            tariff = if (isChild) "child" else "adult",
+            identityType = input.identityType,
+            identityPrefix = cleanPrefix,
+            identityNumber = input.identityNumber.trim(),
             passportExpiryIso = normalizedExpiry,
+            nationality = input.nationality.trim().uppercase().ifBlank { "TM" },
         )
         vault.upsertPassenger(draft)
         _uiState.update { it.copy(passengers = vault.getSavedPassengers(), errorMessage = null) }

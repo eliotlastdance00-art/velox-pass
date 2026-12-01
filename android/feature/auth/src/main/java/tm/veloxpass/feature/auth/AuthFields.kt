@@ -1,5 +1,7 @@
 package tm.veloxpass.feature.auth
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,6 +14,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Icon
@@ -27,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -187,6 +191,7 @@ internal fun AirAuthFields(
     strings: AuthStrings,
     vm: AuthViewModel,
 ) {
+    val context = LocalContext.current
     var passwordVisible by remember { mutableStateOf(false) }
     val phoneReady = state.airPhone.filter(Char::isDigit).takeLast(8).length == 8
 
@@ -224,18 +229,34 @@ internal fun AirAuthFields(
             enabled = !state.busy && phoneReady && state.airPassword.isNotBlank(),
             modifier = Modifier.fillMaxWidth(),
         )
-        Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = CyberPalette.SkyAccent.copy(alpha = 0.08f),
-            border = BorderStroke(0.75.dp, CyberPalette.SkyAccent.copy(alpha = 0.25f)),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                text = stringResource(R.string.auth_air_hint),
-                color = CyberPalette.TextSecondary,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            )
-        }
+        AirCreateAccountSection(onOpenPortal = {
+            runCatching {
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://turkmenistanairlines.tm"))
+                context.startActivity(intent)
+            }
+        })
+    }
+}
+
+@Composable
+private fun AirCreateAccountSection(onOpenPortal: () -> Unit) {
+    TacticalSecondaryButton(
+        text = stringResource(R.string.auth_air_create_account),
+        icon = Icons.Outlined.OpenInNew,
+        onClick = onOpenPortal,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = CyberPalette.SkyAccent.copy(alpha = 0.08f),
+        border = BorderStroke(0.75.dp, CyberPalette.SkyAccent.copy(alpha = 0.25f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            text = stringResource(R.string.auth_air_hint),
+            color = CyberPalette.TextSecondary,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+        )
     }
 }

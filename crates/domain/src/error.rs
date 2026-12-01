@@ -32,6 +32,9 @@ pub enum DomainError {
     #[error("Account or user not found")]
     UserNotFound,
 
+    #[error("Invalid credentials or account not registered")]
+    InvalidCredentials,
+
     #[error("Selected inventory (seat or fare) was just taken")]
     InventoryTaken,
 

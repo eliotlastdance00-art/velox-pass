@@ -1,6 +1,5 @@
 package tm.veloxpass.feature.vault
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -138,14 +137,6 @@ private fun AddCardSheetScrollContent(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         BankSchemeSelector(selected = form.bank, onSelect = { form.bank = it })
-        AnimatedVisibility(visible = form.bank == VaultBankKind.OTHER) {
-            Text(
-                text = stringResource(R.string.vault_card_other_hint),
-                color = CyberPalette.TextSecondary,
-                style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.padding(horizontal = 2.dp),
-            )
-        }
         UnifiedBankCardFace(
             bank = form.bank,
             label = form.label,
@@ -242,6 +233,11 @@ private fun AddCardInputFields(form: CardFormState) {
         value = form.label,
         onValueChange = { form.label = it },
         label = stringResource(R.string.vault_card_label),
+        placeholder = if (form.bank == VaultBankKind.OTHER) {
+            stringResource(R.string.vault_card_other_hint)
+        } else {
+            ""
+        },
     )
     CyberField(
         value = form.pan,
