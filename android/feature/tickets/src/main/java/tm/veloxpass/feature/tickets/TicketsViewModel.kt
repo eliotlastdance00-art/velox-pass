@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import tm.veloxpass.core.data.VeloxRepository
 import tm.veloxpass.core.data.classifyFfiError
+import tm.veloxpass.core.model.PassengerRules
 import tm.veloxpass.core.model.SchedulePrefill
 import tm.veloxpass.core.model.StationItem
 import tm.veloxpass.core.model.TicketPassDomain
@@ -24,8 +25,8 @@ import tm.veloxpass.core.security.SettingsStore
 import java.io.File
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import javax.inject.Inject
 
@@ -217,9 +218,8 @@ class TicketsViewModel @Inject constructor(
 
     fun nextUpcomingCountdown(st: TicketsUiState): Pair<TicketPassDomain, String>? {
         val now = LocalDateTime.now(ashgabatZone)
-        val fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
         val next = st.tickets.mapNotNull { t ->
-            val dt = runCatching { LocalDateTime.parse(t.departureAt.take(16), fmt) }.getOrNull()
+            val dt = parseDepartureDateTime(t.departureAt)
             if (dt != null && dt.isAfter(now)) t to dt else null
         }.minByOrNull { it.second } ?: return null
         val mins = ChronoUnit.MINUTES.between(now, next.second).coerceAtLeast(0L)
@@ -250,6 +250,19 @@ class TicketsViewModel @Inject constructor(
         )
     }
 
-    private fun extractDate(departureAt: String): LocalDate? =
-        runCatching { LocalDate.parse(departureAt.trim().take(10)) }.getOrNull()
+    private fun extractDate(departureAt: String): LocalDate? {
+        val dateToken = departureAt.trim().split(' ', 'T').firstOrNull().orEmpty()
+        val iso = PassengerRules.normalizeToIsoDate(dateToken) ?: return null
+        return PassengerRules.parseIsoDate(iso)
+    }
+
+    private fun parseDepartureDateTime(departureAt: String): LocalDateTime? {
+        val parts = departureAt.trim().split(Regex("\\s+|T"), limit = 2)
+        val date = PassengerRules.normalizeToIsoDate(parts.getOrNull(0).orEmpty())
+            ?.let(PassengerRules::parseIsoDate)
+            ?: return null
+        val hm = parts.getOrNull(1)?.take(5)?.let(PassengerRules::normalizeTimeHm)
+        val time = hm?.let { runCatching { LocalTime.parse(it) }.getOrNull() } ?: LocalTime.MIDNIGHT
+        return LocalDateTime.of(date, time)
+    }
 }

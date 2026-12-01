@@ -147,6 +147,9 @@ impl TransportProvider for AviationProvider {
     }
 
     async fn check_booking_session_alive(&self, locale: Locale) -> Result<bool, DomainError> {
+        if self.client.customer_token().is_none() {
+            return Ok(false);
+        }
         self.client.ensure_api_token(locale).await?;
         self.client.check_customer_info(locale).await
     }
