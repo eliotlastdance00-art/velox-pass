@@ -329,9 +329,10 @@ async fn create_booking_hold_refreshes_action_hash_from_parameterized_checkout_p
 async fn login_request_and_verify_otp_on_login_path_do_not_trigger_session_expired() {
     let base = spawn_raw_server(|method, path, head| match (method, path) {
         ("POST", "/en/login") => {
-            let is_request_otp = head
-                .lines()
-                .any(|l| l.to_ascii_lowercase().contains("401a4c579932453c6b27db8010990a6a5ccf5f177a"));
+            let is_request_otp = head.lines().any(|l| {
+                l.to_ascii_lowercase()
+                    .contains("401a4c579932453c6b27db8010990a6a5ccf5f177a")
+            });
             if is_request_otp {
                 http_response(
                     "200 OK",
@@ -362,5 +363,8 @@ async fn login_request_and_verify_otp_on_login_path_do_not_trigger_session_expir
         .verify_otp("63935026", "123456", Locale::En)
         .await
         .unwrap();
-    assert!(cookies.contains("rws_access"), "expected rws_access cookie, got: {cookies}");
+    assert!(
+        cookies.contains("rws_access"),
+        "expected rws_access cookie, got: {cookies}"
+    );
 }
