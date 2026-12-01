@@ -19,6 +19,11 @@ fn is_auth_failure_status(status: reqwest::StatusCode) -> bool {
     status.as_u16() == 401 || status.as_u16() == 403
 }
 
+fn is_login_page_path(path: &str) -> bool {
+    let clean = path.split('?').next().unwrap_or(path).trim_end_matches('/');
+    clean == "/login" || clean.ends_with("/login")
+}
+
 fn action_priority(action_name: &str) -> RequestPriority {
     match action_name {
         "createBooking" | "requestOtp" | "verifyOtp" => RequestPriority::High,
@@ -123,7 +128,7 @@ impl RailwayClient {
     ) -> Result<usize, DomainError> {
         let url = self.localized_url(locale, page_path);
         let (final_url, html) = self.get_text(&url, RequestPriority::Normal, false).await?;
-        if is_login_redirect(&final_url, &html) {
+        if !is_login_page_path(page_path) && is_login_redirect(&final_url, &html) {
             return Err(DomainError::SessionExpired);
         }
         let chunks = extract_chunk_paths(&html);
@@ -172,11 +177,13 @@ impl RailwayClient {
 
     async fn read_action_response<R: DeserializeOwned>(
         &self,
+        page_path: &str,
         action_name: &str,
         priority: RequestPriority,
         allow_not_found_retry: bool,
         resp: reqwest::Response,
     ) -> Result<ActionOutcome<R>, DomainError> {
+        let on_login_page = is_login_page_path(page_path);
         let retry_hdr = parse_retry_after_header(resp.headers());
         let final_url = resp.url().to_string();
         let redirect_target = resp
@@ -186,7 +193,7 @@ impl RailwayClient {
             .map(str::to_string);
         let status = resp.status();
 
-        if is_login_redirect(&final_url, "")
+        if (!on_login_page && is_login_redirect(&final_url, ""))
             || redirect_target
                 .as_deref()
                 .is_some_and(|target| is_login_redirect(target, ""))
@@ -215,7 +222,7 @@ impl RailwayClient {
             .await
             .map_err(|e| DomainError::Protocol(format!("action read failed: {e}")))?;
 
-        if is_login_redirect(&final_url, &text) {
+        if !on_login_page && is_login_redirect(&final_url, &text) {
             return Err(DomainError::SessionExpired);
         }
 
@@ -295,7 +302,7 @@ impl RailwayClient {
                 .update_clock_offset_with_rtt(resp.headers(), req_started.elapsed());
 
             match self
-                .read_action_response(action_name, priority, attempt == 0, resp)
+                .read_action_response(page_path, action_name, priority, attempt == 0, resp)
                 .await?
             {
                 ActionOutcome::Done(parsed) => return Ok(parsed),

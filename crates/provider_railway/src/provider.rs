@@ -323,7 +323,7 @@ impl AuthProvider for RailwayProvider {
         if !is_valid_otp(otp, 6) {
             return Err(DomainError::WrongOtp);
         }
-        let _: () = self
+        let _: serde_json::Value = self
             .call_server_action(locale, "/login", "verifyOtp", &[local8, otp.to_string()])
             .await?;
         self.client.pool().export_cookies_json()
@@ -335,7 +335,7 @@ impl AuthProvider for RailwayProvider {
         }
         let empty: [serde_json::Value; 0] = [];
         let _ = self
-            .call_server_action::<_, ()>(locale, "/me", "logout", &empty)
+            .call_server_action::<_, serde_json::Value>(locale, "/me", "logout", &empty)
             .await;
         if self.has_mobile_session() {
             let _ = self.logout_mobile(locale).await;

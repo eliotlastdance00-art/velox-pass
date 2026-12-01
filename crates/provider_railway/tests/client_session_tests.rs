@@ -12,7 +12,7 @@ use velox_domain::model::offer::{
 use velox_domain::model::passenger::{ContactInfo, Gender, IdentityType, PassengerInput, Tariff};
 use velox_domain::model::ticket::BankKind;
 use velox_domain::model::transport::{Locale, TransportMode};
-use velox_domain::ports::TransportProvider;
+use velox_domain::ports::{AuthProvider, TransportProvider};
 use velox_infra_http::HttpSessionPool;
 use velox_provider_railway::client::RailwayClient;
 use velox_provider_railway::provider::RailwayProvider;
@@ -322,5 +322,50 @@ async fn create_booking_hold_refreshes_action_hash_from_parameterized_checkout_p
             .filter(|(m, p)| m == "GET" && p == checkout_path)
             .count(),
         2
+    );
+}
+
+#[tokio::test]
+async fn login_request_and_verify_otp_on_login_path_do_not_trigger_session_expired() {
+    let base = spawn_raw_server(|method, path, head| match (method, path) {
+        ("POST", "/en/login") => {
+            let is_request_otp = head.lines().any(|l| {
+                l.to_ascii_lowercase()
+                    .contains("401a4c579932453c6b27db8010990a6a5ccf5f177a")
+            });
+            if is_request_otp {
+                http_response(
+                    "200 OK",
+                    &[("Content-Type", "text/x-component")],
+                    "0:{\"a\":\"$@1\"}\n1:{\"ok\":true,\"data\":{\"hasUser\":true,\"isVerified\":true}}\n",
+                )
+            } else {
+                http_response(
+                    "200 OK",
+                    &[
+                        ("Content-Type", "text/x-component"),
+                        ("Set-Cookie", "rws_access=abc123; Path=/; Max-Age=3600; HttpOnly"),
+                    ],
+                    "0:{\"a\":\"$@1\"}\n1:{\"ok\":true,\"data\":{\"verified\":true}}\n",
+                )
+            }
+        }
+        _ => http_response("404 Not Found", &[], "not found"),
+    })
+    .await;
+
+    let pool = Arc::new(HttpSessionPool::new().unwrap());
+    let provider = RailwayProvider::new_with_urls(Some(&base), None, pool);
+    provider.set_transport_mode(RailTransportMode::Web);
+
+    provider.request_otp("63935026", Locale::En).await.unwrap();
+    let cookies = provider
+        .verify_otp("63935026", "123456", Locale::En)
+        .await
+        .unwrap();
+    assert!(provider.has_auth_cookies(), "expected auth cookie in pool");
+    assert!(
+        cookies.contains("rws_access"),
+        "expected rws_access cookie, got: {cookies}"
     );
 }

@@ -339,11 +339,11 @@ pub(crate) struct RawCreateBookingData {
     pub(crate) _custom_page: bool,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 pub struct RequestOtpResult {
-    #[serde(rename = "hasUser")]
+    #[serde(rename = "hasUser", default)]
     pub has_user: bool,
-    #[serde(rename = "isVerified")]
+    #[serde(rename = "isVerified", default)]
     pub is_verified: bool,
 }
 
