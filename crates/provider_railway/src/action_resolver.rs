@@ -9,7 +9,7 @@ use velox_domain::error::DomainError;
 use crate::error_mapper::map_railway_server_code;
 
 static CHUNK_RE: LazyLock<Option<Regex>> =
-    LazyLock::new(|| Regex::new(r"/_next/static/chunks/[a-zA-Z0-9_-]+\.js").ok());
+    LazyLock::new(|| Regex::new(r"/_next/static/chunks/[a-zA-Z0-9_.-]+\.js").ok());
 
 static ACTION_RE: LazyLock<Option<Regex>> = LazyLock::new(|| {
     Regex::new(r#"createServerReference\)\("([a-f0-9]{32,64})"[^)]*?"([a-zA-Z0-9_]+)"\)"#).ok()
