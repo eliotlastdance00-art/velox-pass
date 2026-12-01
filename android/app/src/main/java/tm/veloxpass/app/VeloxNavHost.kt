@@ -174,14 +174,6 @@ fun VeloxRootScreen(vm: MainViewModel) {
 
         if (showPermDialog) {
             PermissionsOnboardingDialog(
-                onOpenPermissions = {
-                    vm.dismissPermissionsOnboarding()
-                    navController.navigate(TopRoute.VAULT.route) {
-                        popUpTo(TopRoute.SCHEDULE.route) { saveState = true }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                },
                 onDismiss = vm::dismissPermissionsOnboarding,
             )
         }

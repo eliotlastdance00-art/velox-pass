@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -50,17 +51,30 @@ import tm.veloxpass.core.designsystem.TacticalPrimaryButton
 import tm.veloxpass.core.designsystem.TacticalSecondaryButton
 import tm.veloxpass.core.designsystem.TacticalSectionLabel
 import tm.veloxpass.core.model.AlarmSoundPreset
+import tm.veloxpass.core.security.PermissionStatusHelper
 
 @Composable
 internal fun VaultSecurityAlertsCard(
     state: VaultUiState,
     vm: VaultViewModel,
 ) {
+    val ctx = LocalContext.current
     var expanded by rememberSaveable { mutableStateOf(false) }
 
+    val settingsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { vm.refreshReadiness() }
     val smsLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
-    ) { vm.refreshReadiness() }
+    ) { granted ->
+        if (!granted &&
+            PermissionStatusHelper.shouldOpenSettingsForPermission(ctx, Manifest.permission.RECEIVE_SMS)
+        ) {
+            settingsLauncher.launch(PermissionStatusHelper.appDetailsIntent(ctx))
+        } else {
+            vm.refreshReadiness()
+        }
+    }
     val audioPickerLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri -> if (uri != null) vm.setCustomAlarmSound(uri) }

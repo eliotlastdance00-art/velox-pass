@@ -5,27 +5,33 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Alarm
+import androidx.compose.material.icons.outlined.BatterySaver
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
-import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.MarkEmailRead
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Sms
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -37,12 +43,17 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import tm.veloxpass.core.designsystem.CyberCard
 import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.CyberStatusChip
+import tm.veloxpass.core.designsystem.PermissionItemUi
+import tm.veloxpass.core.designsystem.PermissionsChecklist
 import tm.veloxpass.core.designsystem.R
-import tm.veloxpass.core.designsystem.TacticalIconButton
-import tm.veloxpass.core.designsystem.TacticalSecondaryButton
 import tm.veloxpass.core.security.PermissionStatusHelper
 import tm.veloxpass.core.security.ReadinessStatus
 
@@ -51,53 +62,148 @@ internal fun VaultReadinessCard(
     status: ReadinessStatus,
     onRefresh: () -> Unit,
 ) {
-    val ctx = LocalContext.current
-    var expanded by rememberSaveable { mutableStateOf(false) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+    var expanded by rememberSaveable { mutableStateOf(!status.allCoreReady) }
 
-    val notifLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { onRefresh() }
-    val smsLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { onRefresh() }
+    fun triggerRefresh() {
+        onRefresh()
+        scope.launch {
+            delay(250L)
+            onRefresh()
+        }
+    }
 
-    val readyCount = listOf(
-        status.notificationsGranted,
-        status.exactAlarmsAllowed,
-        status.batteryUnrestricted,
-        status.receiveSmsGranted,
-        status.notifListenerEnabled,
-    ).count { it }
-    val statusColor = if (status.allCoreReady) CyberPalette.Emerald else CyberPalette.Amber
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) triggerRefresh()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val statusColor by animateColorAsState(
+        targetValue = when {
+            status.allReady -> CyberPalette.Emerald
+            status.allCoreReady -> CyberPalette.Cyan
+            else -> CyberPalette.Amber
+        },
+        label = "readinessChipColor",
+    )
+    val items = rememberVaultReadinessItems(status = status, onTriggerRefresh = ::triggerRefresh)
 
     CyberCard(borderColor = CyberPalette.Hairline) {
         ReadinessHeaderRow(
-            readyCount = readyCount,
+            readyCount = status.grantedCount,
             statusColor = statusColor,
             expanded = expanded,
             onToggleExpand = { expanded = !expanded },
         )
-
         AnimatedVisibility(visible = expanded) {
-            ReadinessExpandedBody(
-                status = status,
-                statusColor = statusColor,
-                onGrantNotifications = {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    } else {
-                        PermissionStatusHelper.openAppDetailsSettings(ctx)
-                    }
-                },
-                onGrantExactAlarms = { PermissionStatusHelper.openExactAlarmSettings(ctx) },
-                onGrantBattery = { PermissionStatusHelper.openBatteryOptimizationSettings(ctx) },
-                onGrantSms = { smsLauncher.launch(Manifest.permission.RECEIVE_SMS) },
-                onGrantNotifListener = { PermissionStatusHelper.openNotificationListenerSettings(ctx) },
-                onRefresh = onRefresh,
-            )
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                HorizontalDivider(color = CyberPalette.Hairline)
+                PermissionsChecklist(
+                    items = items,
+                    optionalHeader = stringResource(R.string.vault_readiness_optional_hdr),
+                    allowLabel = stringResource(R.string.vault_readiness_enable),
+                    statusColor = statusColor,
+                )
+            }
         }
     }
 }
+
+@Composable
+private fun rememberVaultReadinessItems(
+    status: ReadinessStatus,
+    onTriggerRefresh: () -> Unit,
+): List<PermissionItemUi> {
+    val ctx = LocalContext.current
+    val settingsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { onTriggerRefresh() }
+    val notifLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        val needSettings = !granted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            PermissionStatusHelper.shouldOpenSettingsForPermission(ctx, Manifest.permission.POST_NOTIFICATIONS)
+        if (needSettings) settingsLauncher.launch(PermissionStatusHelper.notificationSettingsIntent(ctx))
+        else onTriggerRefresh()
+    }
+    val smsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        val needSettings = !granted &&
+            PermissionStatusHelper.shouldOpenSettingsForPermission(ctx, Manifest.permission.RECEIVE_SMS)
+        if (needSettings) settingsLauncher.launch(PermissionStatusHelper.appDetailsIntent(ctx))
+        else onTriggerRefresh()
+    }
+    return buildReadinessItems(
+        status = status,
+        onGrantNotifications = {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                settingsLauncher.launch(PermissionStatusHelper.notificationSettingsIntent(ctx))
+            }
+        },
+        onGrantExactAlarms = { settingsLauncher.launch(PermissionStatusHelper.exactAlarmIntent(ctx)) },
+        onGrantBattery = { settingsLauncher.launch(PermissionStatusHelper.batteryOptimizationIntent(ctx)) },
+        onGrantSms = { smsLauncher.launch(Manifest.permission.RECEIVE_SMS) },
+        onGrantNotifListener = { settingsLauncher.launch(PermissionStatusHelper.notificationListenerIntent()) },
+    )
+}
+
+@Composable
+private fun buildReadinessItems(
+    status: ReadinessStatus,
+    onGrantNotifications: () -> Unit,
+    onGrantExactAlarms: () -> Unit,
+    onGrantBattery: () -> Unit,
+    onGrantSms: () -> Unit,
+    onGrantNotifListener: () -> Unit,
+): List<PermissionItemUi> = listOf(
+    PermissionItemUi(
+        key = "notif",
+        title = stringResource(R.string.vault_readiness_notif),
+        icon = Icons.Outlined.Notifications,
+        granted = status.notificationsGranted,
+        onGrant = onGrantNotifications,
+    ),
+    PermissionItemUi(
+        key = "exact",
+        title = stringResource(R.string.vault_readiness_exact_alarm),
+        icon = Icons.Outlined.Alarm,
+        granted = status.exactAlarmsAllowed,
+        onGrant = onGrantExactAlarms,
+    ),
+    PermissionItemUi(
+        key = "battery",
+        title = stringResource(R.string.vault_readiness_battery),
+        icon = Icons.Outlined.BatterySaver,
+        granted = status.batteryUnrestricted,
+        onGrant = onGrantBattery,
+    ),
+    PermissionItemUi(
+        key = "sms",
+        title = stringResource(R.string.vault_readiness_sms),
+        icon = Icons.Outlined.Sms,
+        granted = status.receiveSmsGranted,
+        optional = true,
+        onGrant = onGrantSms,
+    ),
+    PermissionItemUi(
+        key = "listener",
+        title = stringResource(R.string.vault_readiness_notif_listener),
+        icon = Icons.Outlined.MarkEmailRead,
+        granted = status.notifListenerEnabled,
+        optional = true,
+        onGrant = onGrantNotifListener,
+    ),
+)
 
 @Composable
 private fun ReadinessHeaderRow(
@@ -147,83 +253,6 @@ private fun ReadinessHeaderRow(
                 imageVector = if (expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
                 contentDescription = null,
                 tint = CyberPalette.TextSecondary,
-            )
-        }
-    }
-}
-
-@Composable
-private fun ReadinessExpandedBody(
-    status: ReadinessStatus,
-    statusColor: Color,
-    onGrantNotifications: () -> Unit,
-    onGrantExactAlarms: () -> Unit,
-    onGrantBattery: () -> Unit,
-    onGrantSms: () -> Unit,
-    onGrantNotifListener: () -> Unit,
-    onRefresh: () -> Unit,
-) {
-    val badgeRes = if (status.allCoreReady) R.string.vault_readiness_armed else R.string.vault_readiness_check
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        HorizontalDivider(color = CyberPalette.Hairline)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CyberStatusChip(label = stringResource(badgeRes), color = statusColor)
-            TacticalIconButton(
-                icon = Icons.Outlined.Refresh,
-                contentDescription = stringResource(R.string.btn_refresh),
-                onClick = onRefresh,
-                tint = CyberPalette.TextSecondary,
-            )
-        }
-        ReadinessRow(stringResource(R.string.vault_readiness_notif), status.notificationsGranted, onGrantNotifications)
-        ReadinessRow(
-            stringResource(R.string.vault_readiness_exact_alarm),
-            status.exactAlarmsAllowed,
-            onGrantExactAlarms,
-        )
-        ReadinessRow(stringResource(R.string.vault_readiness_battery), status.batteryUnrestricted, onGrantBattery)
-        ReadinessRow(stringResource(R.string.vault_readiness_sms), status.receiveSmsGranted, onGrantSms)
-        ReadinessRow(
-            stringResource(R.string.vault_readiness_notif_listener),
-            status.notifListenerEnabled,
-            onGrantNotifListener,
-        )
-    }
-}
-
-@Composable
-private fun ReadinessRow(
-    label: String,
-    ok: Boolean,
-    onFix: () -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            color = CyberPalette.TextSecondary,
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.weight(1f).padding(end = 8.dp),
-        )
-        if (ok) {
-            CyberStatusChip(stringResource(R.string.btn_ok), CyberPalette.Emerald)
-        } else {
-            TacticalSecondaryButton(
-                text = stringResource(R.string.vault_readiness_enable),
-                onClick = onFix,
-                modifier = Modifier.height(34.dp),
             )
         }
     }
