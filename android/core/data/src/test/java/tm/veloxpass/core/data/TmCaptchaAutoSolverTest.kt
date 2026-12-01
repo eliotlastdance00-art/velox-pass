@@ -7,7 +7,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
-import javax.imageio.ImageIO
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 class TmCaptchaAutoSolverTest {
 
@@ -25,15 +26,15 @@ class TmCaptchaAutoSolverTest {
 
     private fun loadSampleImagePixels(): Triple<IntArray, Int, Int> {
         val candidates = listOf(
-            File("src/test/resources/mews_sample_24297.png"),
-            File("android/core/data/src/test/resources/mews_sample_24297.png"),
+            File("src/test/resources/mews_sample_24297.argb"),
+            File("android/core/data/src/test/resources/mews_sample_24297.argb"),
         )
         val file = candidates.firstOrNull { it.exists() }
-            ?: error("mews_sample_24297.png not found from ${File(".").absolutePath}")
-        val img = ImageIO.read(file)
-        val w = img.width
-        val h = img.height
-        val pixels = img.getRGB(0, 0, w, h, null, 0, w)
+            ?: error("mews_sample_24297.argb not found from ${File(".").absolutePath}")
+        val buf = ByteBuffer.wrap(file.readBytes()).order(ByteOrder.LITTLE_ENDIAN)
+        val w = buf.short.toInt() and 0xFFFF
+        val h = buf.short.toInt() and 0xFFFF
+        val pixels = IntArray(w * h) { buf.int }
         return Triple(pixels, w, h)
     }
 
