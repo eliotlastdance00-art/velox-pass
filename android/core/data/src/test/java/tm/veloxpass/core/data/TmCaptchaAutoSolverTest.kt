@@ -7,6 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import javax.imageio.ImageIO
 
 class TmCaptchaAutoSolverTest {
 
@@ -20,6 +21,20 @@ class TmCaptchaAutoSolverTest {
         return requireNotNull(CaptchaMlpModel.load(file.readBytes())) {
             "Failed to parse tm_captcha_mlp.bin"
         }
+    }
+
+    private fun loadSampleImagePixels(): Triple<IntArray, Int, Int> {
+        val candidates = listOf(
+            File("src/test/resources/mews_sample_24297.png"),
+            File("android/core/data/src/test/resources/mews_sample_24297.png"),
+        )
+        val file = candidates.firstOrNull { it.exists() }
+            ?: error("mews_sample_24297.png not found from ${File(".").absolutePath}")
+        val img = ImageIO.read(file)
+        val w = img.width
+        val h = img.height
+        val pixels = img.getRGB(0, 0, w, h, null, 0, w)
+        return Triple(pixels, w, h)
     }
 
     @Test
@@ -45,36 +60,10 @@ class TmCaptchaAutoSolverTest {
     }
 
     @Test
-    fun loadsQuantizedMlpModelAndSolvesSyntheticFiveDigitCaptcha() {
+    fun loadsQuantizedMlpModelAndSolvesMewsCaptchaFixture() {
         val model = loadBundledModel()
         assertNotNull(model)
-
-        val patterns = mapOf(
-            '2' to listOf("1111", "0001", "1111", "1000", "1000", "1111"),
-            '4' to listOf("1001", "1001", "1111", "0001", "0001", "0001"),
-            '7' to listOf("1111", "0001", "0010", "0100", "0100", "0100"),
-            '9' to listOf("1111", "1001", "1111", "0001", "0001", "1111"),
-        )
-
-        val w = 220
-        val h = 72
-        val pixels = IntArray(w * h) { 0xFFF4F6F8.toInt() }
-        val code = "24297"
-        code.forEachIndexed { idx, ch ->
-            drawPattern(
-                pixels = pixels,
-                stride = w,
-                xOffset = 14 + idx * 40,
-                yOffset = 14,
-                scaleX = 6,
-                scaleY = 7,
-                rows = patterns.getValue(ch),
-            )
-        }
-        for (x in 6 until w - 6) {
-            val y = 20 + (x * 22) / w
-            pixels[y * w + x] = 0xFF1F7A3E.toInt()
-        }
+        val (pixels, w, h) = loadSampleImagePixels()
 
         val solved = CaptchaPixelCore.solveWithModel(pixels, w, h, model)
         assertEquals("24297", solved)
@@ -87,28 +76,5 @@ class TmCaptchaAutoSolverTest {
         val h = 40
         val blank = IntArray(w * h) { 0xFFFFFFFF.toInt() }
         assertNull(CaptchaPixelCore.solveWithModel(blank, w, h, model))
-    }
-
-    private fun drawPattern(
-        pixels: IntArray,
-        stride: Int,
-        xOffset: Int,
-        yOffset: Int,
-        scaleX: Int,
-        scaleY: Int,
-        rows: List<String>,
-    ) {
-        rows.forEachIndexed { r, line ->
-            line.forEachIndexed { c, ch ->
-                if (ch == '1') {
-                    for (dy in 0 until scaleY) {
-                        for (dx in 0 until scaleX) {
-                            pixels[(yOffset + r * scaleY + dy) * stride + (xOffset + c * scaleX + dx)] =
-                                0xFF1C355E.toInt()
-                        }
-                    }
-                }
-            }
-        }
     }
 }
