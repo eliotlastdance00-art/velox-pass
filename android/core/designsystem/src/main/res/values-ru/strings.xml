@@ -270,6 +270,7 @@
     <string name="sniper_air_resident_label">Тариф резидента ТМ</string>
     <string name="sniper_air_resident_hint">Отключите для иностранного паспорта</string>
     <string name="task_max_budget_intl">Макс. бюджет (экв. TMT)</string>
+    <string name="checkout_intl_card_warning">Международный тариф: рекомендуется VISA — локальные карты Milli могут быть отклонены.</string>
     <string name="sniper_status_pending">ОЖИДАЕТ</string>
     <string name="sniper_status_running">В РАБОТЕ</string>
     <string name="sniper_status_booking_locked">БРОНЬ · ОПЛАТА</string>

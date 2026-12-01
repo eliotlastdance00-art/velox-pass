@@ -270,6 +270,7 @@
     <string name="sniper_air_resident_label">Turkmenistan resident tariff</string>
     <string name="sniper_air_resident_hint">Turn off for foreign non-resident passport</string>
     <string name="task_max_budget_intl">Max budget (TMT equiv.)</string>
+    <string name="checkout_intl_card_warning">International tariff: VISA card recommended — local Milli cards may be declined.</string>
     <string name="sniper_status_pending">PENDING</string>
     <string name="sniper_status_running">RUNNING</string>
     <string name="sniper_status_booking_locked">BOOKED · PAY</string>
