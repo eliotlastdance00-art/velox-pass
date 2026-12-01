@@ -236,7 +236,7 @@ private fun AddCardInputFields(form: CardFormState) {
         placeholder = if (form.bank == VaultBankKind.OTHER) {
             stringResource(R.string.vault_card_other_hint)
         } else {
-            null
+            ""
         },
     )
     CyberField(

@@ -233,7 +233,7 @@ private fun PassengerDocumentRow(
     form: PassengerFormState,
     showDateHints: Boolean,
 ) {
-    val dateHint = if (showDateHints) stringResource(R.string.sniper_date_hint) else null
+    val dateHint = if (showDateHints) stringResource(R.string.sniper_date_hint) else ""
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (form.docType != "birth_certificate") {
             CyberField(
@@ -267,7 +267,7 @@ private fun PassengerAirIntlFields(
     form: PassengerFormState,
     showDateHints: Boolean,
 ) {
-    val dateHint = if (showDateHints) stringResource(R.string.sniper_date_hint) else null
+    val dateHint = if (showDateHints) stringResource(R.string.sniper_date_hint) else ""
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         CyberField(
             value = form.expiry,
