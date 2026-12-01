@@ -64,6 +64,7 @@ fun resolveAppErrorCode(context: Context, code: AppErrorCode, arg: String? = nul
     }
     AppErrorCode.SESSION_EXPIRED -> context.getString(R.string.err_auth_desc)
     AppErrorCode.USER_NOT_FOUND -> context.getString(R.string.err_user_not_found)
+    AppErrorCode.INVALID_CREDENTIALS -> context.getString(R.string.err_invalid_credentials)
     AppErrorCode.SERVICE_UNAVAILABLE -> context.getString(R.string.err_service_desc)
     AppErrorCode.INTERNAL_ERROR -> context.getString(R.string.err_internal)
     AppErrorCode.BAD_PHONE -> context.getString(R.string.err_bad_phone)
@@ -149,7 +150,9 @@ fun classifyUiMessage(context: Context, rawMessage: String?): UiErrorInfo {
         val kind = when (code) {
             AppErrorCode.OFFLINE -> UiErrorKind.OFFLINE
             AppErrorCode.RATE_LIMITED -> UiErrorKind.RATE_LIMITED
-            AppErrorCode.SESSION_EXPIRED, AppErrorCode.USER_NOT_FOUND -> UiErrorKind.AUTH
+            AppErrorCode.SESSION_EXPIRED,
+            AppErrorCode.USER_NOT_FOUND,
+            AppErrorCode.INVALID_CREDENTIALS, -> UiErrorKind.AUTH
             else -> UiErrorKind.SERVICE
         }
         val title = when (kind) {

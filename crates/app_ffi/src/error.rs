@@ -23,6 +23,8 @@ pub enum FfiError {
     #[error("{detail}")]
     UserNotFound { detail: String },
     #[error("{detail}")]
+    InvalidCredentials { detail: String },
+    #[error("{detail}")]
     InventoryTaken { detail: String },
     #[error("{detail}")]
     InventoryMismatch { detail: String },
@@ -79,6 +81,7 @@ impl FfiError {
             },
             DomainError::SessionExpired => Self::SessionExpired { detail },
             DomainError::UserNotFound => Self::UserNotFound { detail },
+            DomainError::InvalidCredentials => Self::InvalidCredentials { detail },
             DomainError::InventoryTaken => Self::InventoryTaken { detail },
             DomainError::InventoryMismatch => Self::InventoryMismatch { detail },
             DomainError::MidnightWindowExpired => Self::MidnightWindowExpired { detail },
@@ -179,6 +182,15 @@ pub fn localized_domain_message(err: &DomainError, locale: Locale) -> String {
         (DomainError::UserNotFound, Locale::Tk) => "Bu belgili ulanyjy tapylmady".into(),
         (DomainError::UserNotFound, Locale::Ru) => "Пользователь с этим номером не найден".into(),
         (DomainError::UserNotFound, Locale::En) => "Account not found for this phone number".into(),
+        (DomainError::InvalidCredentials, Locale::Tk) => {
+            "Telefon ýa-da açar söz nädogry, ýa-da turkmenistanairlines.tm hasaby döredilmedik".into()
+        }
+        (DomainError::InvalidCredentials, Locale::Ru) => {
+            "Неверный телефон или пароль, либо аккаунт turkmenistanairlines.tm не создан".into()
+        }
+        (DomainError::InvalidCredentials, Locale::En) => {
+            "Invalid phone or password, or account not registered on turkmenistanairlines.tm".into()
+        }
         (DomainError::InventoryTaken, Locale::Tk) => {
             "Saýlanan ýerler ýaňy alyndy, täzeden gözlenýär".into()
         }

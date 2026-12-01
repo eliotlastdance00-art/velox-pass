@@ -94,6 +94,7 @@ fn ffi_err_to_domain(err: FfiError) -> DomainError {
         } => DomainError::RateLimited { retry_after_sec },
         FfiError::SessionExpired { .. } => DomainError::SessionExpired,
         FfiError::UserNotFound { .. } => DomainError::UserNotFound,
+        FfiError::InvalidCredentials { .. } => DomainError::InvalidCredentials,
         FfiError::InventoryTaken { .. } => DomainError::InventoryTaken,
         FfiError::InventoryMismatch { .. } => DomainError::InventoryMismatch,
         FfiError::MidnightWindowExpired { .. } => DomainError::MidnightWindowExpired,

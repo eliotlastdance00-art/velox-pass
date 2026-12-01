@@ -16,14 +16,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.CloudSync
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -54,7 +50,6 @@ import tm.veloxpass.core.designsystem.ErrorBanner
 import tm.veloxpass.core.designsystem.LocalGhostCloak
 import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.designsystem.SecureScreenEffect
-import tm.veloxpass.core.designsystem.TacticalIconButton
 import tm.veloxpass.core.designsystem.TacticalPrimaryButton
 import tm.veloxpass.core.designsystem.TacticalSecondaryButton
 import tm.veloxpass.core.designsystem.TacticalSectionLabel
@@ -186,7 +181,11 @@ fun VaultScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(stringResource(R.string.vault_license), color = CyberPalette.TextPrimary, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = stringResource(R.string.vault_license),
+                                    color = CyberPalette.TextPrimary,
+                                    fontWeight = FontWeight.Bold,
+                                )
                                 CyberStatusChip(license.status.name, CyberPalette.Cyan)
                             }
                             Text(
@@ -255,114 +254,12 @@ fun VaultScreen(
                     }
                 }
                 items(state.passengers, key = { it.id }) { p ->
-                    val initials = listOf(p.name, p.surname)
-                        .mapNotNull { it.trim().firstOrNull()?.uppercaseChar() }
-                        .joinToString("")
-                        .ifBlank { "P" }
-                    val isChild = p.tariff.equals("child", ignoreCase = true) ||
-                        p.tariff.equals("infant", ignoreCase = true)
-                    val tierColor = if (isChild) CyberPalette.Amber else CyberPalette.Emerald
-                    val tierLabel = stringResource(
-                        if (isChild) R.string.vault_pax_child_badge else R.string.vault_pax_adult_badge,
+                    VaultPassengerItemCard(
+                        passenger = p,
+                        cloak = cloak,
+                        onEdit = { editingPassengerId = p.id },
+                        onDelete = { viewModel.deletePassenger(p.id) },
                     )
-                    val docDisplay = listOf(p.identityPrefix, if (cloak) "••••" else p.identityNumber)
-                        .filter { it.isNotBlank() }
-                        .joinToString(" ")
-                    CyberCard(borderColor = CyberPalette.Hairline) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Row(
-                                modifier = Modifier.weight(1f),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(CircleShape)
-                                        .background(CyberPalette.ElevatedSurface)
-                                        .border(1.dp, CyberPalette.BorderStrong, CircleShape),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = if (cloak) "••" else initials,
-                                        color = CyberPalette.TextPrimary,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        Text(
-                                            text = if (cloak) stringResource(R.string.tickets_passenger_hidden) else "${p.name} ${p.surname}",
-                                            color = CyberPalette.TextPrimary,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f, fill = false),
-                                        )
-                                        CyberStatusChip(label = tierLabel, color = tierColor)
-                                    }
-                                    Text(
-                                        text = p.dobIso,
-                                        color = CyberPalette.TextSecondary,
-                                        fontFamily = FontFamily.Monospace,
-                                        style = MaterialTheme.typography.labelSmall,
-                                    )
-                                }
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                TacticalIconButton(
-                                    icon = Icons.Outlined.Edit,
-                                    contentDescription = stringResource(R.string.btn_edit),
-                                    onClick = { editingPassengerId = p.id },
-                                    tint = CyberPalette.TextSecondary,
-                                )
-                                TacticalIconButton(
-                                    icon = Icons.Outlined.DeleteOutline,
-                                    contentDescription = stringResource(R.string.btn_delete),
-                                    onClick = { viewModel.deletePassenger(p.id) },
-                                    tint = CyberPalette.Coral.copy(alpha = 0.85f),
-                                    borderColor = CyberPalette.Coral.copy(alpha = 0.25f),
-                                )
-                            }
-                        }
-                        if (docDisplay.isNotBlank()) {
-                            Surface(
-                                shape = RoundedCornerShape(7.dp),
-                                color = CyberPalette.ElevatedSurface,
-                                border = BorderStroke(1.dp, CyberPalette.Hairline),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Badge,
-                                        contentDescription = null,
-                                        tint = CyberPalette.TextSecondary,
-                                        modifier = Modifier.size(14.dp),
-                                    )
-                                    Text(
-                                        text = docDisplay,
-                                        color = CyberPalette.TextPrimary,
-                                        fontFamily = FontFamily.Monospace,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Medium,
-                                    )
-                                }
-                            }
-                        }
-                    }
                 }
                 item {
                     Surface(

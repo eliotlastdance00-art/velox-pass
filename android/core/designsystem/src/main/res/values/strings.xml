@@ -133,7 +133,7 @@
     <string name="task_label_to">To</string>
     <string name="auth_rail_subtitle">Enter your 8-digit phone number to receive an SMS code</string>
     <string name="auth_air_subtitle">Sign in with your Turkmen Airlines phone &amp; password</string>
-    <string name="auth_air_hint">Use your turkmenistanairlines.tm account (+993 phone, email &amp; password; SMS verified via 0757). Flight search works as guest; customer login is required for booking.</string>
+    <string name="auth_air_hint">Sign in with your turkmenistanairlines.tm account (+993 phone &amp; password). New user? Create an account on turkmenistanairlines.tm first (SMS verified via 0757).</string>
     <string name="auth_otp_sent_to">SMS code sent to +993 %1$s</string>
     <string name="auth_change_phone">Change</string>
     <string name="auth_resend_otp">Resend OTP</string>
@@ -409,4 +409,12 @@
     <string name="vault_card_expiry_mm">Month (MM)</string>
     <string name="vault_card_expiry_yy">Year (YY/YYYY)</string>
     <string name="err_vault_encryption_unavailable">Hardware-backed encrypted storage is unavailable; sensitive card or password data cannot be saved in plaintext.</string>
+    <string name="err_invalid_credentials">Invalid phone number or password, or account not registered on turkmenistanairlines.tm.</string>
+    <string name="auth_air_create_account">Create Account (turkmenistanairlines.tm)</string>
+    <string name="vault_pax_scope_rail_domestic">Rail &amp; Domestic</string>
+    <string name="vault_pax_scope_air_intl">Air (+ International)</string>
+    <string name="vault_pax_hint_rail_domestic">For Rail &amp; domestic flights — no passport expiry needed.</string>
+    <string name="vault_pax_hint_air_intl">Passport expiry &amp; nationality are used for Air (required for international flights).</string>
+    <string name="vault_pax_exp_badge">EXP %1$s</string>
+    <string name="vault_pax_rail_only">Rail only</string>
 </resources>

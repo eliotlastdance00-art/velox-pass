@@ -40,17 +40,57 @@ pub fn extract_server_message(body: &str) -> String {
 /// Map `turkmenistanairlines.tm` HTTP status & response body to `DomainError`,
 /// matching `ApiClient._throwApiException` from `tm.turkmenistanairlines.app`.
 pub fn map_tm_http_error(status: u16, body: &str, retry_after_sec: Option<u64>) -> DomainError {
+    map_tm_http_error_for_path("", status, body, retry_after_sec)
+}
+
+/// Path-aware `.tm` HTTP error mapper: customer auth endpoints (`customers/auth/*`)
+/// and customer session endpoints (`customers/*`) return `401` for bad credentials
+/// or expired customer sessions rather than image CAPTCHA failures.
+pub fn map_tm_http_error_for_path(
+    path: &str,
+    status: u16,
+    body: &str,
+    retry_after_sec: Option<u64>,
+) -> DomainError {
     let msg = extract_server_message(body);
     let lower = msg.to_lowercase();
-
-    if lower.contains("invalid captcha") || status == 401 || status == 402 {
-        return DomainError::InvalidCaptcha;
-    }
+    let norm_path = path.trim_start_matches('/');
 
     if status == 429 || status == 450 || lower.contains("limit exceeded") {
         return DomainError::RateLimited {
             retry_after_sec: Some(retry_after_sec.unwrap_or(45)),
         };
+    }
+
+    if norm_path.contains("customers/auth/") {
+        if lower.contains("captcha") {
+            return DomainError::InvalidCaptcha;
+        }
+        if lower.contains("api key") || lower.contains("api_token") {
+            return DomainError::SessionExpired;
+        }
+        if lower.contains("not found")
+            || lower.contains("no user")
+            || lower.contains("unregistered")
+            || lower.contains("tapylmady")
+            || lower.contains("не найден")
+        {
+            return DomainError::UserNotFound;
+        }
+        if matches!(status, 400 | 401 | 404 | 422) {
+            return DomainError::InvalidCredentials;
+        }
+        if status == 403 {
+            return DomainError::SessionExpired;
+        }
+    }
+
+    if norm_path.starts_with("api/v1/customers/") && status == 401 && !lower.contains("captcha") {
+        return DomainError::SessionExpired;
+    }
+
+    if lower.contains("captcha") || status == 401 || status == 402 {
+        return DomainError::InvalidCaptcha;
     }
 
     if status == 403
@@ -110,5 +150,40 @@ mod tests {
             map_tm_http_error(422, r#"{"message":"Invalid departDate"}"#, None),
             DomainError::InvalidForm(_)
         ));
+    }
+
+    #[test]
+    fn customer_login_401_does_not_map_to_invalid_captcha() {
+        assert_eq!(
+            map_tm_http_error_for_path(
+                "api/v1/customers/auth/login",
+                401,
+                r#"{"message":"Unauthorized"}"#,
+                None,
+            ),
+            DomainError::InvalidCredentials
+        );
+        assert_eq!(
+            map_tm_http_error_for_path(
+                "api/v1/customers/auth/login",
+                401,
+                r#"{"message":"User not found"}"#,
+                None,
+            ),
+            DomainError::UserNotFound
+        );
+        assert_eq!(
+            map_tm_http_error_for_path(
+                "api/v1/customers/info",
+                401,
+                r#"{"message":"Unauthenticated"}"#,
+                None,
+            ),
+            DomainError::SessionExpired
+        );
+        assert_eq!(
+            map_tm_http_error_for_path("api/v1/GetAirAvailability", 401, "", None),
+            DomainError::InvalidCaptcha
+        );
     }
 }

@@ -14,7 +14,7 @@ use velox_domain::ports::{CaptchaPrompt, RejectCaptchaPrompt};
 use velox_infra_http::{parse_retry_after_header, HttpSessionPool, RequestPriority};
 
 use crate::config::AviationConfig;
-use crate::error_mapper::map_tm_http_error;
+use crate::error_mapper::{map_tm_http_error, map_tm_http_error_for_path};
 use crate::models::{ApiAuthLoginRequest, ApiTokenEnvelope};
 
 pub(crate) enum RequestPayload<'a> {
@@ -275,7 +275,7 @@ impl TmClient {
                 });
             }
 
-            let mapped = map_tm_http_error(status, &text, retry_hdr);
+            let mapped = map_tm_http_error_for_path(path, status, &text, retry_hdr);
             if mapped == DomainError::SessionExpired && attempt == 0 {
                 if let Ok(new_tok) = self.refresh_api_token(locale).await {
                     api_tok = new_tok;

@@ -133,7 +133,7 @@
     <string name="task_label_to">Nirä</string>
     <string name="auth_rail_subtitle">6 belgili SMS kod almak üçin 8 belgili telefonyňyzy giriziň</string>
     <string name="auth_air_subtitle">Türkmenhowaýollary telefony we açar sözi bilen giriň</string>
-    <string name="auth_air_hint">turkmenistanairlines.tm hasabyňyzy ulanyň (+993 telefon, e-poçta we açar söz; SMS tassyklama 0757). Gözleg myhman üçin açyk; petek sargamak üçin girmek hökmany.</string>
+    <string name="auth_air_hint">turkmenistanairlines.tm hasabyňyz bilen giriň (+993 telefon we açar söz). Täze ulanyjy bolsaňyz, ilki turkmenistanairlines.tm saýtynda hasap dörediň (0757 SMS arkaly).</string>
     <string name="auth_otp_sent_to">SMS kod +993 %1$s belgä ugradyldy</string>
     <string name="auth_change_phone">Üýtget</string>
     <string name="auth_resend_otp">Täzeden al</string>
@@ -409,4 +409,12 @@
     <string name="vault_card_expiry_mm">Aý (MM)</string>
     <string name="vault_card_expiry_yy">Ýyl (YY/YYYY)</string>
     <string name="err_vault_encryption_unavailable">Şifrlenen ammar (Android Keystore) elýeterli däl; kart ýa-da parol maglumatlary açyk görnüşde saklanyp bilinmez.</string>
+    <string name="err_invalid_credentials">Telefon ýa-da açar söz nädogry, ýa-da turkmenistanairlines.tm hasaby döredilmedik.</string>
+    <string name="auth_air_create_account">Hasap döretmek (turkmenistanairlines.tm)</string>
+    <string name="vault_pax_scope_rail_domestic">Demirýol we Içerki</string>
+    <string name="vault_pax_scope_air_intl">Awia (+ Daşary ýurt)</string>
+    <string name="vault_pax_hint_rail_domestic">Demirýol we içerki uçuşlar üçin — pasport möhleti gerek däl.</string>
+    <string name="vault_pax_hint_air_intl">Pasport möhleti we raýatlyk Awia üçin ulanylýar (daşary ýurt uçuşlarynda hökmany).</string>
+    <string name="vault_pax_exp_badge">MÖHL %1$s</string>
+    <string name="vault_pax_rail_only">Diňe Demirýol</string>
 </resources>
