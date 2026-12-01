@@ -234,7 +234,23 @@ impl TmClient {
                         serde_json::from_str(&text).map_err(|e| {
                             DomainError::Protocol(format!("available dates decode error: {e}"))
                         })?;
-                    return Ok(env.data.result.depart.available_dates);
+                    if env.data.is_captcha {
+                        if attempt >= MAX_CAPTCHA_ATTEMPTS {
+                            return Err(DomainError::InvalidCaptcha);
+                        }
+                        let (key, answer) = self
+                            .solve_captcha_prompt(CaptchaKind::Search, locale)
+                            .await?;
+                        form.key = key;
+                        form.captcha_api = answer;
+                        continue;
+                    }
+                    let dates = env
+                        .data
+                        .result
+                        .map(|r| r.depart.available_dates)
+                        .unwrap_or_default();
+                    return Ok(dates);
                 }
                 Err(DomainError::InvalidCaptcha) if attempt < MAX_CAPTCHA_ATTEMPTS => {
                     let (key, answer) = self

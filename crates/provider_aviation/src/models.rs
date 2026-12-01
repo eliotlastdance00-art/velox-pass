@@ -7,7 +7,7 @@ use serde_json::Value;
 use velox_domain::error::DomainError;
 
 pub use crate::flight_models::*;
-use crate::flight_models::{de_opt_f64, de_opt_i64};
+use crate::flight_models::{de_flex_bool, de_opt_f64, de_opt_i64};
 
 pub const TM_TYPE_FLIGHT_DOMESTIC: &str = "1";
 pub const TM_TYPE_FLIGHT_EXTERNAL: &str = "2";
@@ -210,7 +210,10 @@ pub struct RawAvailableDatesEnvelope {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct RawAvailableDatesData {
-    pub result: RawAvailableDatesResult,
+    #[serde(rename = "isCaptcha", default, deserialize_with = "de_flex_bool")]
+    pub is_captcha: bool,
+    #[serde(default)]
+    pub result: Option<RawAvailableDatesResult>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

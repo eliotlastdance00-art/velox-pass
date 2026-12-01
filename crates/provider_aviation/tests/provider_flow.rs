@@ -714,8 +714,8 @@ async fn round_trip_search_pairs_legs_and_submits_rt_booking() {
     assert_eq!(sent["tripType"], "rt");
     assert_eq!(sent["searchId"], 301);
     assert_eq!(sent["bookingClassId"], 801);
-    assert_eq!(sent["returnSearchId"], 402);
-    assert_eq!(sent["returnBookingClassId"], 902);
+    assert_eq!(sent["rtsearchId"], 402);
+    assert_eq!(sent["rtbookingClassId"], 902);
 }
 
 #[tokio::test]

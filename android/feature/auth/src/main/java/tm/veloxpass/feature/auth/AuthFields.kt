@@ -211,6 +211,10 @@ internal fun AirAuthFields(
             onValueChange = vm::updateAirPassword,
             label = strings.passwordHint,
             visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Password,
+                autoCorrectEnabled = false,
+            ),
             trailingIcon = {
                 IconButton(onClick = { passwordVisible = !passwordVisible }, modifier = Modifier.size(28.dp)) {
                     Icon(

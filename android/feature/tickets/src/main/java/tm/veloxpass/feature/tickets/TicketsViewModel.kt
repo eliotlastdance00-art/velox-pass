@@ -210,9 +210,24 @@ class TicketsViewModel @Inject constructor(
                 TicketDateFilter.UPCOMING -> d == null || !d.isBefore(today)
             }
         }
+        val withSortKeys = filtered.map { pass ->
+            pass to (parseDepartureDateTime(pass.departureAt) ?: LocalDateTime.MAX)
+        }
         return when (st.sortOrder) {
-            TicketSortOrder.SOONEST -> filtered.sortedBy { it.departureAt }
-            TicketSortOrder.LATEST -> filtered.sortedByDescending { it.departureAt }
+            TicketSortOrder.SOONEST ->
+                withSortKeys
+                    .sortedWith(
+                        compareBy<Pair<TicketPassDomain, LocalDateTime>> { it.second }
+                            .thenBy { it.first.departureAt },
+                    )
+                    .map { it.first }
+            TicketSortOrder.LATEST ->
+                withSortKeys
+                    .sortedWith(
+                        compareByDescending<Pair<TicketPassDomain, LocalDateTime>> { it.second }
+                            .thenByDescending { it.first.departureAt },
+                    )
+                    .map { it.first }
         }
     }
 

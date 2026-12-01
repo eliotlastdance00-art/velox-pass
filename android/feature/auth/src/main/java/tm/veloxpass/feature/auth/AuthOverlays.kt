@@ -124,7 +124,10 @@ fun CaptchaPromptDialog(
                     onValueChange = { code = it.trim() },
                     label = hint,
                     monospace = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Ascii,
+                        autoCorrectEnabled = false,
+                    ),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }

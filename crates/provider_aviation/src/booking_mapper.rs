@@ -147,8 +147,8 @@ pub fn build_create_booking_json(p: &CreateBookingPayloadParams<'_>) -> Result<V
     map.insert("captcha_api".into(), json!(p.captcha_api));
     if let Some((ret_search_id, ret_bc_id)) = p.return_leg {
         map.insert("tripType".into(), json!(TM_TRIP_ROUND_TRIP));
-        map.insert("returnSearchId".into(), json!(ret_search_id));
-        map.insert("returnBookingClassId".into(), json!(ret_bc_id));
+        map.insert("rtsearchId".into(), json!(ret_search_id));
+        map.insert("rtbookingClassId".into(), json!(ret_bc_id));
     } else {
         map.insert("tripType".into(), json!(TM_TRIP_ONE_WAY));
     }
