@@ -270,10 +270,11 @@ impl TmClient {
             RequestPayload::Empty => req.headers(headers),
             RequestPayload::Json(v) => req.headers(headers).json(v),
             RequestPayload::Multipart { boundary, body } => {
-                let ct = HeaderValue::from_str(&format!("multipart/form-data; boundary={boundary}"))
-                    .map_err(|e| {
-                        DomainError::Protocol(format!("invalid multipart header: {e}"))
-                    })?;
+                let ct =
+                    HeaderValue::from_str(&format!("multipart/form-data; boundary={boundary}"))
+                        .map_err(|e| {
+                            DomainError::Protocol(format!("invalid multipart header: {e}"))
+                        })?;
                 headers.insert(CONTENT_TYPE, ct);
                 req.headers(headers).body(body.clone())
             }

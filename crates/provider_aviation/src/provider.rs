@@ -99,7 +99,11 @@ impl AviationProvider {
         let candidates = [format!("+993{local8}"), format!("993{local8}"), local8];
         let mut last_err = DomainError::InvalidCredentials;
         for candidate in candidates {
-            match self.client.login_customer(&candidate, password, locale).await {
+            match self
+                .client
+                .login_customer(&candidate, password, locale)
+                .await
+            {
                 Ok(tok) => return Ok(tok),
                 Err(
                     err @ (DomainError::InvalidForm(_)

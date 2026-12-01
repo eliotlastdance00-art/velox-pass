@@ -49,14 +49,18 @@ pub fn extract_auth_token_from_value(v: &Value) -> Result<Option<String>, Domain
         v.get("access_token").and_then(Value::as_str),
         v.get("customer_token").and_then(Value::as_str),
         v.get("data").and_then(Value::as_str),
-        v.get("data").and_then(|d| d.get("token")).and_then(Value::as_str),
+        v.get("data")
+            .and_then(|d| d.get("token"))
+            .and_then(Value::as_str),
         v.get("data")
             .and_then(|d| d.get("access_token"))
             .and_then(Value::as_str),
         v.get("data")
             .and_then(|d| d.get("customer_token"))
             .and_then(Value::as_str),
-        v.get("result").and_then(|r| r.get("token")).and_then(Value::as_str),
+        v.get("result")
+            .and_then(|r| r.get("token"))
+            .and_then(Value::as_str),
         v.get("result")
             .and_then(|r| r.get("access_token"))
             .and_then(Value::as_str),

@@ -75,8 +75,9 @@ impl TmClient {
                             ));
                         }
                         Err(DomainError::InvalidCaptcha) if attempt < MAX_CAPTCHA_ATTEMPTS => {
-                            let (key, answer) =
-                                self.solve_captcha_prompt(CaptchaKind::Search, locale).await?;
+                            let (key, answer) = self
+                                .solve_captcha_prompt(CaptchaKind::Search, locale)
+                                .await?;
                             captcha_key = key;
                             captcha_api = answer;
                         }
@@ -84,8 +85,9 @@ impl TmClient {
                     }
                 }
                 Err(DomainError::InvalidCaptcha) if attempt < MAX_CAPTCHA_ATTEMPTS => {
-                    let (key, answer) =
-                        self.solve_captcha_prompt(CaptchaKind::Search, locale).await?;
+                    let (key, answer) = self
+                        .solve_captcha_prompt(CaptchaKind::Search, locale)
+                        .await?;
                     captcha_key = key;
                     captcha_api = answer;
                 }
