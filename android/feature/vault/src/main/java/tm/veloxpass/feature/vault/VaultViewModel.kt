@@ -30,6 +30,7 @@ import tm.veloxpass.core.security.ReadinessStatus
 import tm.veloxpass.core.security.SecureVault
 import tm.veloxpass.core.security.SettingsStore
 import tm.veloxpass.core.security.TicketAlarmPlayer
+import java.time.YearMonth
 import java.util.UUID
 import javax.inject.Inject
 
@@ -96,7 +97,18 @@ class VaultViewModel @Inject constructor(
     }
 
     fun selectSection(section: VaultSection) {
-        _uiState.update { it.copy(section = section, errorMessage = null) }
+        _uiState.update {
+            it.copy(
+                section = section,
+                cards = vault.getCards(),
+                passengers = vault.getSavedPassengers(),
+                errorMessage = null,
+            )
+        }
+    }
+
+    fun clearError() {
+        _uiState.update { it.copy(errorMessage = null) }
     }
 
     fun setAutoOtp(enabled: Boolean) {
@@ -203,13 +215,18 @@ class VaultViewModel @Inject constructor(
             _uiState.update { it.copy(errorMessage = errorToken(AppErrorCode.CARD_FIELDS_REQUIRED)) }
             return false
         }
+        val fullYear = if (yDigits.length == 2) 2000 + yDigits.toInt() else yDigits.toInt()
+        if (YearMonth.of(fullYear, m).isBefore(YearMonth.now())) {
+            _uiState.update { it.copy(errorMessage = errorToken(AppErrorCode.CARD_EXPIRED)) }
+            return false
+        }
         val profile = SavedCardProfile(
             id = UUID.randomUUID().toString(),
             label = label.trim(),
             bank = bank,
             pan = cleanPan,
             month = m.toString().padStart(2, '0'),
-            year = yDigits,
+            year = yDigits.takeLast(2),
             cardholder = cardholder.trim().uppercase(),
             cvc = cvcDigits,
         )

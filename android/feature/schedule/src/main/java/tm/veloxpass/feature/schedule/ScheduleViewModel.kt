@@ -142,6 +142,7 @@ class ScheduleViewModel @Inject constructor(
                 destinationId = it.originId,
                 destinationLabel = it.originLabel,
                 radarDays = emptyList(),
+                isInternationalAir = isAirInternational(it.mode, it.destinationId, it.originId),
                 errorMessage = null,
             )
         }

@@ -96,7 +96,10 @@ fun VaultScreen(
             vm = viewModel,
             errorMessage = state.errorMessage,
             onAuthorize = ::runWithBiometric,
-            onDismiss = { showAddCardSheet = false },
+            onDismiss = {
+                viewModel.clearError()
+                showAddCardSheet = false
+            },
         )
     }
 
@@ -104,7 +107,10 @@ fun VaultScreen(
         AddPassengerBottomSheet(
             vm = viewModel,
             errorMessage = state.errorMessage,
-            onDismiss = { showAddPassengerSheet = false },
+            onDismiss = {
+                viewModel.clearError()
+                showAddPassengerSheet = false
+            },
         )
     }
 
@@ -113,7 +119,10 @@ fun VaultScreen(
             passenger = editingPassenger,
             errorMessage = state.errorMessage,
             vm = viewModel,
-            onDismiss = { editingPassengerId = null },
+            onDismiss = {
+                viewModel.clearError()
+                editingPassengerId = null
+            },
         )
     }
 
@@ -219,7 +228,10 @@ fun VaultScreen(
                 item {
                     TacticalPrimaryButton(
                         text = stringResource(R.string.vault_add_card),
-                        onClick = { showAddCardSheet = true },
+                        onClick = {
+                            viewModel.clearError()
+                            showAddCardSheet = true
+                        },
                         icon = Icons.Outlined.Add,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -240,7 +252,10 @@ fun VaultScreen(
                         )
                         TacticalPrimaryButton(
                             text = stringResource(R.string.vault_add_passenger_btn),
-                            onClick = { showAddPassengerSheet = true },
+                            onClick = {
+                                viewModel.clearError()
+                                showAddPassengerSheet = true
+                            },
                             icon = Icons.Outlined.Add,
                             modifier = Modifier.weight(1f).height(40.dp),
                         )
@@ -257,7 +272,10 @@ fun VaultScreen(
                     VaultPassengerItemCard(
                         passenger = p,
                         cloak = cloak,
-                        onEdit = { editingPassengerId = p.id },
+                        onEdit = {
+                            viewModel.clearError()
+                            editingPassengerId = p.id
+                        },
                         onDelete = { viewModel.deletePassenger(p.id) },
                     )
                 }
