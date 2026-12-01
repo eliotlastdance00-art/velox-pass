@@ -350,7 +350,7 @@
     <string name="checkout_pay_bank_web">Оплатить на сайте банка</string>
     <string name="checkout_bank_web_title">Платёжная страница банка</string>
     <string name="checkout_choose_saved_card">Или выбрать сохранённую карту</string>
-    <string name="sniper_tap_for_logs">Нажмите для просмотра логов</string>
+    <string name="sniper_tap_for_logs">Живые логи</string>
     <string name="sniper_logs_filter_all">Все</string>
     <string name="sniper_logs_filter_success">Бронь</string>
     <string name="sniper_logs_filter_error">Ошибки</string>

@@ -78,180 +78,221 @@ internal fun MonitorTaskCard(
         modifier = Modifier.clickable(onClick = onOpenLogs),
         borderColor = if (hasActiveHold) CyberPalette.Amber.copy(alpha = 0.40f) else CyberPalette.Hairline,
     ) {
+        MonitorTaskHeader(task = task, badgeColor = badgeColor)
+        MonitorTaskMetaSummary(task = task, ctx = ctx)
+        task.bookingHold?.let { hold ->
+            MonitorTaskHoldBox(
+                hold = hold,
+                isLocked = task.status == TaskStatusDomain.BOOKING_LOCKED,
+                nowEpochSec = nowEpochSec,
+            )
+        }
+        MonitorTaskActionBar(
+            task = task,
+            isRunning = isRunning,
+            onOpenLogs = onOpenLogs,
+            onStart = onStart,
+            onRetry = onRetry,
+            onStop = onStop,
+            onOpenCheckout = onOpenCheckout,
+            onOpenDetail = onOpenDetail,
+            onRequestDelete = onRequestDelete,
+        )
+    }
+}
+
+@Composable
+private fun MonitorTaskMetaSummary(
+    task: SniperTaskDomain,
+    ctx: android.content.Context,
+) {
+    val datesShort = task.travelDates.joinToString(", ") { formatShortDate(it) }
+    val triggerTag = if (task.isMidnightRelease) {
+        stringResource(R.string.sniper_trigger_midnight_short)
+    } else {
+        stringResource(R.string.sniper_trigger_immediate_fmt, task.pollIntervalSec)
+    }
+    val paxText = stringResource(R.string.sniper_pax_count_fmt, task.passengers.size)
+    val policyText = localizedPaymentPolicy(task.paymentPolicyMode)
+    Text(
+        text = "$datesShort · $paxText · $triggerTag · $policyText",
+        color = CyberPalette.TextSecondary,
+        style = MaterialTheme.typography.bodySmall,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+    )
+    task.lastError?.let { rawErr ->
+        Text(
+            text = formatErrorBannerText(ctx, rawErr),
+            color = CyberPalette.Coral,
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
+@Composable
+private fun MonitorTaskHeader(
+    task: SniperTaskDomain,
+    badgeColor: androidx.compose.ui.graphics.Color,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.weight(1f).padding(end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(CyberPalette.ElevatedSurface)
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+            ) {
+                Text(
+                    text = "#${task.id}",
+                    color = CyberPalette.TextSecondary,
+                    fontFamily = FontFamily.Monospace,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Text(
+                text = task.name,
+                color = CyberPalette.TextPrimary,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        CyberStatusChip(localizedTaskStatus(task.status), badgeColor)
+    }
+}
+
+@Composable
+private fun MonitorTaskHoldBox(
+    hold: BookingHoldDomain,
+    isLocked: Boolean,
+    nowEpochSec: Long,
+) {
+    val remSec = hold.expiresAtUnix?.let { (it - nowEpochSec).coerceAtLeast(0L) }
+    val holdColor = if ((remSec ?: 999L) <= 60L) CyberPalette.Coral else CyberPalette.Amber
+    val borderCol = if (isLocked) holdColor.copy(alpha = 0.35f) else CyberPalette.Hairline
+    val holdLabel = if (remSec != null && isLocked) {
+        stringResource(R.string.sniper_hold_expires_in, formatCountdownMmSs(remSec))
+    } else {
+        "${hold.summary.serviceNumber} · ${hold.summary.unitLabel}"
+    }
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = CyberPalette.ElevatedSurface,
+        border = BorderStroke(0.75.dp, borderCol),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(
-                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(5.dp))
-                        .background(CyberPalette.ElevatedSurface)
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f),
                 ) {
+                    Icon(Icons.Outlined.Timer, null, tint = holdColor, modifier = Modifier.size(14.dp))
                     Text(
-                        text = "#${task.id}",
-                        color = CyberPalette.TextSecondary,
+                        text = holdLabel,
+                        color = if (isLocked) holdColor else CyberPalette.TextPrimary,
                         fontFamily = FontFamily.Monospace,
-                        style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 Text(
-                    text = task.name,
-                    color = CyberPalette.TextPrimary,
-                    style = MaterialTheme.typography.titleSmall,
+                    text = formatMoneyAmount(hold.totalDirham, hold.currency, hold.displayAmountMinor),
+                    color = CyberPalette.Emerald,
+                    fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.labelMedium,
                 )
             }
-            CyberStatusChip(localizedTaskStatus(task.status), badgeColor)
+            if (remSec != null && isLocked) {
+                LinearProgressIndicator(
+                    progress = { (remSec / 900f).coerceIn(0.04f, 1f) },
+                    color = holdColor,
+                    trackColor = CyberPalette.Obsidian,
+                    modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)),
+                )
+            }
         }
+    }
+}
 
-        val datesShort = task.travelDates.joinToString(", ") { formatShortDate(it) }
-        val triggerTag = if (task.isMidnightRelease) {
-            stringResource(R.string.sniper_trigger_midnight_short)
-        } else {
-            stringResource(R.string.sniper_trigger_immediate_fmt, task.pollIntervalSec)
-        }
-        val paxText = stringResource(R.string.sniper_pax_count_fmt, task.passengers.size)
-        val policyText = localizedPaymentPolicy(task.paymentPolicyMode)
-        Text(
-            text = "$datesShort · $paxText · $triggerTag · $policyText",
-            color = CyberPalette.TextSecondary,
-            style = MaterialTheme.typography.bodySmall,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
+@Composable
+private fun MonitorTaskActionBar(
+    task: SniperTaskDomain,
+    isRunning: Boolean,
+    onOpenLogs: () -> Unit,
+    onStart: () -> Unit,
+    onRetry: () -> Unit,
+    onStop: () -> Unit,
+    onOpenCheckout: (BookingHoldDomain) -> Unit,
+    onOpenDetail: () -> Unit,
+    onRequestDelete: () -> Unit,
+) {
+    val hold = task.bookingHold
+    val canRestart = task.status == TaskStatusDomain.PENDING ||
+        task.status == TaskStatusDomain.FAILED ||
+        task.status == TaskStatusDomain.CANCELLED
+    val restartRes = if (task.status == TaskStatusDomain.PENDING) R.string.sniper_run else R.string.sniper_retry
 
-        task.lastError?.let { rawErr ->
-            Text(
-                text = formatErrorBannerText(ctx, rawErr),
-                color = CyberPalette.Coral,
-                style = MaterialTheme.typography.bodySmall,
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        when {
+            hold != null && task.status == TaskStatusDomain.BOOKING_LOCKED -> TacticalPrimaryButton(
+                text = stringResource(R.string.sniper_pay_bank_card),
+                onClick = { onOpenCheckout(hold) },
+                icon = Icons.Outlined.Payment,
+                containerColor = CyberPalette.Emerald,
+                modifier = Modifier.weight(1f).height(40.dp),
             )
+            isRunning -> TacticalDangerButton(
+                text = stringResource(R.string.sniper_stop),
+                onClick = onStop,
+                icon = Icons.Outlined.Pause,
+                modifier = Modifier.weight(1f),
+            )
+            canRestart -> TacticalSecondaryButton(
+                text = stringResource(restartRes),
+                onClick = { if (task.status == TaskStatusDomain.PENDING) onStart() else onRetry() },
+                icon = Icons.Outlined.PlayArrow,
+                modifier = Modifier.weight(1f),
+            )
+            else -> Spacer(Modifier.weight(1f))
         }
 
-        task.bookingHold?.let { hold ->
-            val remSec = hold.expiresAtUnix?.let { (it - nowEpochSec).coerceAtLeast(0L) }
-            val holdColor = if ((remSec ?: 999L) <= 60L) CyberPalette.Coral else CyberPalette.Amber
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = CyberPalette.ElevatedSurface,
-                border = BorderStroke(
-                    1.dp,
-                    if (task.status == TaskStatusDomain.BOOKING_LOCKED) holdColor.copy(alpha = 0.35f) else CyberPalette.Hairline,
-                ),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(Icons.Outlined.Timer, contentDescription = null, tint = holdColor, modifier = Modifier.size(14.dp))
-                            Text(
-                                text = if (remSec != null && task.status == TaskStatusDomain.BOOKING_LOCKED) {
-                                    stringResource(R.string.sniper_hold_expires_in, formatCountdownMmSs(remSec))
-                                } else {
-                                    "${hold.summary.serviceNumber} · ${hold.summary.unitLabel}"
-                                },
-                                color = if (task.status == TaskStatusDomain.BOOKING_LOCKED) holdColor else CyberPalette.TextPrimary,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.SemiBold,
-                                style = MaterialTheme.typography.labelSmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Text(
-                            text = formatMoneyAmount(hold.totalDirham, hold.currency, hold.displayAmountMinor),
-                            color = CyberPalette.Emerald,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.SemiBold,
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                    }
-                    if (remSec != null && task.status == TaskStatusDomain.BOOKING_LOCKED) {
-                        LinearProgressIndicator(
-                            progress = { (remSec / 900f).coerceIn(0.04f, 1f) },
-                            color = holdColor,
-                            trackColor = CyberPalette.Obsidian,
-                            modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)),
-                        )
-                    }
-                }
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val hold = task.bookingHold
-            if (hold != null && task.status == TaskStatusDomain.BOOKING_LOCKED) {
-                TacticalPrimaryButton(
-                    text = stringResource(R.string.sniper_pay_bank_card),
-                    onClick = { onOpenCheckout(hold) },
-                    icon = Icons.Outlined.Payment,
-                    containerColor = CyberPalette.Emerald,
-                    modifier = Modifier.weight(1f).height(40.dp),
-                )
-            } else if (isRunning) {
-                TacticalDangerButton(
-                    text = stringResource(R.string.sniper_stop),
-                    onClick = onStop,
-                    icon = Icons.Outlined.Pause,
-                    modifier = Modifier.weight(1f),
-                )
-            } else if (task.status == TaskStatusDomain.PENDING || task.status == TaskStatusDomain.FAILED || task.status == TaskStatusDomain.CANCELLED) {
-                TacticalSecondaryButton(
-                    text = stringResource(if (task.status == TaskStatusDomain.PENDING) R.string.sniper_run else R.string.sniper_retry),
-                    onClick = { if (task.status == TaskStatusDomain.PENDING) onStart() else onRetry() },
-                    icon = Icons.Outlined.PlayArrow,
-                    modifier = Modifier.weight(1f),
-                )
-            } else {
-                Spacer(Modifier.weight(1f))
-            }
-
+        TacticalIconButton(Icons.Outlined.Terminal, stringResource(R.string.sniper_tap_for_logs), onOpenLogs)
+        TacticalIconButton(Icons.Outlined.MoreHoriz, stringResource(R.string.sniper_details_btn), onOpenDetail)
+        if (!isRunning) {
             TacticalIconButton(
-                icon = Icons.Outlined.Terminal,
-                contentDescription = stringResource(R.string.sniper_tap_for_logs),
-                onClick = onOpenLogs,
-                tint = CyberPalette.TextSecondary,
+                icon = Icons.Outlined.DeleteOutline,
+                contentDescription = stringResource(R.string.btn_delete),
+                onClick = onRequestDelete,
+                tint = CyberPalette.Coral.copy(alpha = 0.85f),
+                borderColor = CyberPalette.Coral.copy(alpha = 0.25f),
             )
-            TacticalIconButton(
-                icon = Icons.Outlined.MoreHoriz,
-                contentDescription = stringResource(R.string.sniper_details_btn),
-                onClick = onOpenDetail,
-                tint = CyberPalette.TextSecondary,
-            )
-            if (!isRunning) {
-                TacticalIconButton(
-                    icon = Icons.Outlined.DeleteOutline,
-                    contentDescription = stringResource(R.string.btn_delete),
-                    onClick = onRequestDelete,
-                    tint = CyberPalette.Coral.copy(alpha = 0.85f),
-                    borderColor = CyberPalette.Coral.copy(alpha = 0.25f),
-                )
-            }
         }
     }
 }

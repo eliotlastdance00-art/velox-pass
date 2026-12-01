@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -16,7 +17,6 @@ import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -28,11 +28,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import tm.veloxpass.core.designsystem.CyberField
 import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.designsystem.TacticalPrimaryButton
@@ -49,88 +49,134 @@ internal fun RailAuthFields(
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (state.railOtpSent) {
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = CyberPalette.Cyan.copy(alpha = 0.08f),
-                border = BorderStroke(1.dp, CyberPalette.Cyan.copy(alpha = 0.3f)),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.auth_otp_sent_to, digits.ifBlank { state.railPhone }),
-                        color = CyberPalette.Cyan,
-                        style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.weight(1f),
+            RailOtpEntry(state = state, strings = strings, digits = digits, phoneReady = phoneReady, vm = vm)
+        } else {
+            RailPhoneEntry(state = state, strings = strings, phoneReady = phoneReady, vm = vm)
+        }
+    }
+}
+
+@Composable
+private fun RailOtpEntry(
+    state: AuthUiState,
+    strings: AuthStrings,
+    digits: String,
+    phoneReady: Boolean,
+    vm: AuthViewModel,
+) {
+    RailOtpSentBanner(
+        phoneDisplay = digits.ifBlank { state.railPhone },
+        enabled = !state.busy,
+        onChangePhone = vm::resetRailOtp,
+    )
+    CyberField(
+        value = state.railOtp,
+        onValueChange = vm::updateRailOtp,
+        label = strings.otpHint,
+        placeholder = "000000",
+        monospace = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        trailingIcon = {
+            if (state.railOtp.length == 6) {
+                Icon(
+                    imageVector = Icons.Outlined.CheckCircle,
+                    contentDescription = null,
+                    tint = CyberPalette.Emerald,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        },
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        TacticalSecondaryButton(
+            text = stringResource(R.string.auth_resend_otp),
+            onClick = vm::requestRailOtp,
+            enabled = !state.busy && phoneReady,
+            modifier = Modifier.weight(1f),
+        )
+        TacticalPrimaryButton(
+            text = strings.verifyOtp,
+            onClick = vm::verifyRailOtp,
+            enabled = !state.busy && state.railOtp.length >= 4,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun RailPhoneEntry(
+    state: AuthUiState,
+    strings: AuthStrings,
+    phoneReady: Boolean,
+    vm: AuthViewModel,
+) {
+    CyberField(
+        value = state.railPhone,
+        onValueChange = vm::updateRailPhone,
+        label = strings.phoneHint,
+        prefix = "+993 ",
+        placeholder = "63XXXXXX",
+        monospace = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+        trailingIcon = {
+            if (phoneReady) {
+                Icon(
+                    imageVector = Icons.Outlined.CheckCircle,
+                    contentDescription = null,
+                    tint = CyberPalette.Emerald,
+                    modifier = Modifier.size(18.dp),
+                )
+            } else if (state.railPhone.isNotEmpty()) {
+                IconButton(onClick = { vm.updateRailPhone("") }, modifier = Modifier.size(28.dp)) {
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = null,
+                        tint = CyberPalette.TextSecondary,
+                        modifier = Modifier.size(16.dp),
                     )
-                    TextButton(onClick = vm::resetRailOtp, enabled = !state.busy) {
-                        Text(stringResource(R.string.auth_change_phone), color = CyberPalette.Amber)
-                    }
                 }
             }
+        },
+        modifier = Modifier.fillMaxWidth(),
+    )
+    TacticalPrimaryButton(
+        text = strings.requestOtp,
+        onClick = vm::requestRailOtp,
+        enabled = !state.busy && phoneReady,
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
 
-            OutlinedTextField(
-                value = state.railOtp,
-                onValueChange = vm::updateRailOtp,
-                label = { Text(strings.otpHint) },
-                placeholder = { Text("000000") },
-                trailingIcon = {
-                    if (state.railOtp.length == 6) {
-                        Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = CyberPalette.Emerald)
-                    }
-                },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
+@Composable
+private fun RailOtpSentBanner(
+    phoneDisplay: String,
+    enabled: Boolean,
+    onChangePhone: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = CyberPalette.Cyan.copy(alpha = 0.08f),
+        border = BorderStroke(0.75.dp, CyberPalette.Cyan.copy(alpha = 0.30f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.auth_otp_sent_to, phoneDisplay),
+                color = CyberPalette.Cyan,
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.weight(1f),
             )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                TacticalSecondaryButton(
-                    text = stringResource(R.string.auth_resend_otp),
-                    onClick = vm::requestRailOtp,
-                    enabled = !state.busy && phoneReady,
-                    modifier = Modifier.weight(1f),
-                )
-                TacticalPrimaryButton(
-                    text = strings.verifyOtp,
-                    onClick = vm::verifyRailOtp,
-                    enabled = !state.busy && state.railOtp.length >= 4,
-                    modifier = Modifier.weight(1f),
-                )
+            TextButton(onClick = onChangePhone, enabled = enabled) {
+                Text(stringResource(R.string.auth_change_phone), color = CyberPalette.Amber)
             }
-        } else {
-            OutlinedTextField(
-                value = state.railPhone,
-                onValueChange = vm::updateRailPhone,
-                label = { Text(strings.phoneHint) },
-                prefix = { Text("+993 ", color = CyberPalette.Cyan, fontWeight = FontWeight.SemiBold) },
-                placeholder = { Text("63XXXXXX") },
-                trailingIcon = {
-                    if (phoneReady) {
-                        Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = CyberPalette.Emerald)
-                    } else if (state.railPhone.isNotEmpty()) {
-                        IconButton(onClick = { vm.updateRailPhone("") }) {
-                            Icon(Icons.Outlined.Close, contentDescription = null, tint = CyberPalette.TextSecondary)
-                        }
-                    }
-                },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            TacticalPrimaryButton(
-                text = strings.requestOtp,
-                onClick = vm::requestRailOtp,
-                enabled = !state.busy && phoneReady,
-                modifier = Modifier.fillMaxWidth(),
-            )
         }
     }
 }
@@ -145,31 +191,31 @@ internal fun AirAuthFields(
     val phoneReady = state.airPhone.filter(Char::isDigit).takeLast(8).length == 8
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        OutlinedTextField(
+        CyberField(
             value = state.airPhone,
             onValueChange = vm::updateAirPhone,
-            label = { Text(strings.phoneHint) },
-            prefix = { Text("+993 ", color = CyberPalette.SkyAccent, fontWeight = FontWeight.SemiBold) },
-            placeholder = { Text("63XXXXXX") },
+            label = strings.phoneHint,
+            prefix = "+993 ",
+            placeholder = "63XXXXXX",
+            monospace = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-            singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        OutlinedTextField(
+        CyberField(
             value = state.airPassword,
             onValueChange = vm::updateAirPassword,
-            label = { Text(strings.passwordHint) },
+            label = strings.passwordHint,
             visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
             trailingIcon = {
-                IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                IconButton(onClick = { passwordVisible = !passwordVisible }, modifier = Modifier.size(28.dp)) {
                     Icon(
                         imageVector = if (passwordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
                         contentDescription = null,
                         tint = CyberPalette.TextSecondary,
+                        modifier = Modifier.size(16.dp),
                     )
                 }
             },
-            singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
         TacticalPrimaryButton(
@@ -181,7 +227,7 @@ internal fun AirAuthFields(
         Surface(
             shape = RoundedCornerShape(10.dp),
             color = CyberPalette.SkyAccent.copy(alpha = 0.08f),
-            border = BorderStroke(1.dp, CyberPalette.SkyAccent.copy(alpha = 0.25f)),
+            border = BorderStroke(0.75.dp, CyberPalette.SkyAccent.copy(alpha = 0.25f)),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
