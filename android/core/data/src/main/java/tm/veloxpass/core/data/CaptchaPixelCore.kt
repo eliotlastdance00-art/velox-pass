@@ -4,23 +4,18 @@ import java.util.ArrayDeque
 import kotlin.math.max
 import kotlin.math.min
 
-internal data class DigitTemplate(
-    val digit: Char,
-    val grid: IntArray,
-)
-
 internal object CaptchaPixelCore {
     const val GRID_W = 16
     const val GRID_H = 24
-    private const val MIN_CONFIDENCE = 0.56f
+    private const val MIN_MODEL_CONFIDENCE = 0.68f
 
-    fun solveFromArgb(
+    fun solveWithModel(
         pixels: IntArray,
         width: Int,
         height: Int,
-        templates: List<DigitTemplate>,
+        model: CaptchaMlpModel,
     ): String? {
-        if (width < 24 || height < 16 || templates.isEmpty()) return null
+        if (width < 24 || height < 16) return null
         val mask = buildForegroundMask(pixels, width, height)
         val clean = removeThinLines(mask, width, height)
         val rawComps = extractComponents(clean, width, height)
@@ -29,17 +24,17 @@ internal object CaptchaPixelCore {
         val splitComps = splitWideComponents(filterDominantComponents(rawComps), clean, width)
         if (splitComps.size !in 4..6) return null
 
+        val ink = buildSoftInkMap(pixels)
         val sb = StringBuilder(splitComps.size)
         var valid = true
         for (comp in splitComps) {
-            val grid = normalizeToGrid(comp.pts, comp.x0, comp.y0, comp.x1, comp.y1, stride = width)
-            val isNarrow = comp.bw.toFloat() < comp.bh.toFloat() * 0.36f
-            val match = bestDigitMatch(grid, isNarrow, templates)
-            if (match == null || match.second < MIN_CONFIDENCE) {
+            val feat = extractSoftFeatures(comp, ink, width, height)
+            val pred = model.predictDigit(feat)
+            if (pred == null || pred.second < MIN_MODEL_CONFIDENCE) {
                 valid = false
                 break
             }
-            sb.append(match.first)
+            sb.append(('0'.code + pred.first).toChar())
         }
         return if (valid) sb.toString() else null
     }
@@ -58,6 +53,22 @@ internal object CaptchaPixelCore {
             }
         }
         return mask
+    }
+
+    internal fun buildSoftInkMap(pixels: IntArray): FloatArray {
+        val ink = FloatArray(pixels.size)
+        for (i in pixels.indices) {
+            val c = pixels[i]
+            val r = (c shr 16) and 0xFF
+            val g = (c shr 8) and 0xFF
+            val b = c and 0xFF
+            val lum = (r * 3 + g * 6 + b) / 10f
+            val sat = (max(r, max(g, b)) - min(r, min(g, b))).toFloat()
+            val inkLum = ((215f - lum) / 140f).coerceIn(0f, 1f)
+            val inkSat = ((sat - 24f) / 110f).coerceIn(0f, 1f)
+            ink[i] = max(inkLum, inkSat)
+        }
+        return ink
     }
 
     internal fun removeThinLines(mask: BooleanArray, width: Int, height: Int): BooleanArray {
@@ -214,7 +225,7 @@ internal object CaptchaPixelCore {
         val refH = heights[heights.size / 2].toFloat()
         val refA = areas[areas.size / 2].toFloat()
         return raw
-            .filter { it.bh >= refH * 0.62f && it.pts.size >= refA * 0.35f }
+            .filter { it.bh >= refH * 0.58f && it.pts.size >= refA * 0.30f }
             .sortedBy { it.x0 }
     }
 
@@ -273,56 +284,76 @@ internal object CaptchaPixelCore {
         return GlyphComp(x0, y0, x1, y1, pts)
     }
 
-    internal fun normalizeToGrid(
-        pts: List<Int>,
-        x0: Int,
-        y0: Int,
-        x1: Int,
-        y1: Int,
-        stride: Int,
-    ): IntArray {
-        val grid = IntArray(GRID_W * GRID_H)
-        val bw = max(1, x1 - x0 + 1)
-        val bh = max(1, y1 - y0 + 1)
-        for (p in pts) {
-            val x = p % stride
-            val y = p / stride
-            val gx = min(GRID_W - 1, ((x - x0) * GRID_W) / bw)
-            val gy = min(GRID_H - 1, ((y - y0) * GRID_H) / bh)
-            if (gx in 0 until GRID_W && gy in 0 until GRID_H) {
-                grid[gy * GRID_W + gx] = 1
+    internal fun extractSoftFeatures(
+        comp: GlyphComp,
+        ink: FloatArray,
+        width: Int,
+        height: Int,
+    ): FloatArray {
+        val bw = max(1, comp.bw)
+        val bh = max(1, comp.bh)
+        val dilated = buildDilatedBoxMask(comp, bw, bh, width)
+        val patch = FloatArray(bw * bh)
+        for (py in 0 until bh) {
+            val sy = min(height - 1, comp.y0 + py)
+            for (px in 0 until bw) {
+                if (dilated[py * bw + px]) {
+                    patch[py * bw + px] = ink[sy * width + (comp.x0 + px)]
+                }
             }
         }
-        return grid
+        return poolPatchToFeatures(patch, bw, bh)
     }
 
-    private fun bestDigitMatch(
-        grid: IntArray,
-        isNarrow: Boolean,
-        templates: List<DigitTemplate>,
-    ): Pair<Char, Float>? {
-        val bestByDigit = HashMap<Char, Float>(10)
-        for (tpl in templates) {
-            var score = dice(grid, tpl.grid)
-            if (isNarrow && tpl.digit == '1') score += 0.10f
-            val prev = bestByDigit[tpl.digit] ?: 0f
-            if (score > prev) bestByDigit[tpl.digit] = score
+    private fun buildDilatedBoxMask(
+        comp: GlyphComp,
+        bw: Int,
+        bh: Int,
+        stride: Int,
+    ): BooleanArray {
+        val dilated = BooleanArray(bw * bh)
+        for (p in comp.pts) {
+            val lx = (p % stride) - comp.x0
+            val ly = (p / stride) - comp.y0
+            for (dy in -1..1) {
+                val ny = ly + dy
+                if (ny !in 0 until bh) continue
+                for (dx in -1..1) {
+                    val nx = lx + dx
+                    if (nx in 0 until bw) {
+                        dilated[ny * bw + nx] = true
+                    }
+                }
+            }
         }
-        val best = bestByDigit.maxByOrNull { it.value } ?: return null
-        return best.key to best.value
+        return dilated
     }
 
-    private fun dice(a: IntArray, b: IntArray): Float {
-        var inter = 0
-        var sa = 0
-        var sb = 0
-        for (i in a.indices) {
-            val va = a[i]
-            val vb = b[i]
-            if (va != 0 && vb != 0) inter++
-            if (va != 0) sa++
-            if (vb != 0) sb++
+    private fun poolPatchToFeatures(patch: FloatArray, bw: Int, bh: Int): FloatArray {
+        val feats = FloatArray(GRID_W * GRID_H + 1)
+        val cnt = IntArray(GRID_W * GRID_H)
+        for (py in 0 until bh) {
+            val gy = min(GRID_H - 1, (py * GRID_H) / bh)
+            for (px in 0 until bw) {
+                val gx = min(GRID_W - 1, (px * GRID_W) / bw)
+                val gIdx = gy * GRID_W + gx
+                feats[gIdx] += patch[py * bw + px]
+                cnt[gIdx]++
+            }
         }
-        return (2f * inter) / max(1, sa + sb).toFloat()
+        for (gy in 0 until GRID_H) {
+            val sy = min(bh - 1, (gy * bh) / GRID_H)
+            for (gx in 0 until GRID_W) {
+                val gIdx = gy * GRID_W + gx
+                if (cnt[gIdx] > 0) {
+                    feats[gIdx] /= cnt[gIdx].toFloat()
+                } else {
+                    val sx = min(bw - 1, (gx * bw) / GRID_W)
+                    feats[gIdx] = patch[sy * bw + sx]
+                }
+            }
+        }
+        feats[GRID_W * GRID_H] = min(2.0f, bw.toFloat() / bh.toFloat())
+        return feats
     }
 }

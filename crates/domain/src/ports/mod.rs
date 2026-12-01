@@ -164,6 +164,7 @@ pub struct CaptchaChallenge {
     pub key: String,
     pub image_png_bytes: Vec<u8>,
     pub kind: CaptchaKind,
+    pub attempt: u8,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

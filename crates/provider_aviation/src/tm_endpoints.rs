@@ -78,7 +78,7 @@ impl TmClient {
                         }
                         Err(DomainError::InvalidCaptcha) if attempt < MAX_CAPTCHA_ATTEMPTS => {
                             let (key, answer) = self
-                                .solve_captcha_prompt(CaptchaKind::Search, locale)
+                                .solve_captcha_prompt(CaptchaKind::Search, locale, attempt)
                                 .await?;
                             captcha_key = key;
                             captcha_api = answer;
@@ -88,7 +88,7 @@ impl TmClient {
                 }
                 Err(DomainError::InvalidCaptcha) if attempt < MAX_CAPTCHA_ATTEMPTS => {
                     let (key, answer) = self
-                        .solve_captcha_prompt(CaptchaKind::Search, locale)
+                        .solve_captcha_prompt(CaptchaKind::Search, locale, attempt)
                         .await?;
                     captcha_key = key;
                     captcha_api = answer;
@@ -197,6 +197,7 @@ impl TmClient {
         &self,
         kind: CaptchaKind,
         locale: Locale,
+        attempt: u8,
     ) -> Result<CaptchaChallenge, DomainError> {
         let path = match kind {
             CaptchaKind::Search => "api/v1/captcha/finding",
@@ -210,6 +211,7 @@ impl TmClient {
             key: raw.key,
             image_png_bytes,
             kind,
+            attempt,
         })
     }
 
@@ -217,13 +219,23 @@ impl TmClient {
         &self,
         kind: CaptchaKind,
         locale: Locale,
+        attempt: usize,
     ) -> Result<(String, String), DomainError> {
-        let challenge = self.fetch_captcha(kind, locale).await?;
-        let answer = self
-            .captcha_prompt
-            .solve_captcha(&challenge, locale)
-            .await?;
-        Ok((challenge.key, answer.trim().to_string()))
+        let max_refreshes = if attempt < MAX_CAPTCHA_ATTEMPTS { 2 } else { 0 };
+        for refresh in 0..=max_refreshes {
+            let effective_attempt = if refresh == 2 && attempt < MAX_CAPTCHA_ATTEMPTS {
+                MAX_CAPTCHA_ATTEMPTS as u8
+            } else {
+                attempt as u8
+            };
+            let challenge = self.fetch_captcha(kind, locale, effective_attempt).await?;
+            match self.captcha_prompt.solve_captcha(&challenge, locale).await {
+                Ok(answer) => return Ok((challenge.key, answer.trim().to_string())),
+                Err(DomainError::InvalidCaptcha) if refresh < max_refreshes => continue,
+                Err(e) => return Err(e),
+            }
+        }
+        Err(DomainError::InvalidCaptcha)
     }
 
     pub async fn fetch_available_dates(
@@ -258,7 +270,7 @@ impl TmClient {
                             return Err(DomainError::InvalidCaptcha);
                         }
                         let (key, answer) = self
-                            .solve_captcha_prompt(CaptchaKind::Search, locale)
+                            .solve_captcha_prompt(CaptchaKind::Search, locale, attempt)
                             .await?;
                         form.key = key;
                         form.captcha_api = answer;
@@ -273,7 +285,7 @@ impl TmClient {
                 }
                 Err(DomainError::InvalidCaptcha) if attempt < MAX_CAPTCHA_ATTEMPTS => {
                     let (key, answer) = self
-                        .solve_captcha_prompt(CaptchaKind::Search, locale)
+                        .solve_captcha_prompt(CaptchaKind::Search, locale, attempt)
                         .await?;
                     form.key = key;
                     form.captcha_api = answer;
@@ -305,7 +317,7 @@ impl TmClient {
                 Ok(v) => v,
                 Err(DomainError::InvalidCaptcha) if attempt < MAX_CAPTCHA_ATTEMPTS => {
                     let (key, answer) = self
-                        .solve_captcha_prompt(CaptchaKind::Search, locale)
+                        .solve_captcha_prompt(CaptchaKind::Search, locale, attempt)
                         .await?;
                     req.key = key;
                     req.captcha_api = answer;
@@ -319,7 +331,7 @@ impl TmClient {
                     return Err(DomainError::InvalidCaptcha);
                 }
                 let (key, answer) = self
-                    .solve_captcha_prompt(CaptchaKind::Search, locale)
+                    .solve_captcha_prompt(CaptchaKind::Search, locale, attempt)
                     .await?;
                 req.key = key;
                 req.captcha_api = answer;
@@ -350,7 +362,7 @@ impl TmClient {
                 Ok(env) => return Ok(env.data),
                 Err(DomainError::InvalidCaptcha) if attempt < MAX_CAPTCHA_ATTEMPTS => {
                     let (key, answer) = self
-                        .solve_captcha_prompt(CaptchaKind::Booking, locale)
+                        .solve_captcha_prompt(CaptchaKind::Booking, locale, attempt)
                         .await?;
                     if let Some(obj) = payload.as_object_mut() {
                         obj.insert("key".into(), Value::String(key));

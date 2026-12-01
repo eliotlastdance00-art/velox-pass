@@ -266,6 +266,7 @@ pub struct FfiCaptchaChallenge {
     pub key: String,
     pub image_png_bytes: Vec<u8>,
     pub kind: FfiCaptchaKind,
+    pub attempt: u8,
 }
 
 impl From<&CaptchaChallenge> for FfiCaptchaChallenge {
@@ -274,6 +275,7 @@ impl From<&CaptchaChallenge> for FfiCaptchaChallenge {
             key: c.key.clone(),
             image_png_bytes: c.image_png_bytes.clone(),
             kind: c.kind.into(),
+            attempt: c.attempt,
         }
     }
 }
