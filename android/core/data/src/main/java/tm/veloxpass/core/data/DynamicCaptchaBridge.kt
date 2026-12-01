@@ -14,6 +14,7 @@ import uniffi.velox_app_ffi.FfiCaptchaSolver
 import uniffi.velox_app_ffi.FfiException
 import uniffi.velox_app_ffi.FfiLocale
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -25,8 +26,11 @@ class DynamicCaptchaBridge @Inject constructor() : FfiCaptchaSolver {
     val activePrompt: StateFlow<CaptchaPromptRequest?> = _activePrompt.asStateFlow()
 
     private val pendingDeferred = AtomicReference<CompletableDeferred<String>?>(null)
+    private val lastAutoAttemptAtMs = AtomicLong(0L)
 
     override fun solveCaptcha(challenge: FfiCaptchaChallenge, locale: FfiLocale): String {
+        tryAutoSolve(challenge)?.let { return it }
+
         val deferred = CompletableDeferred<String>()
         pendingDeferred.getAndSet(deferred)?.cancel()
 
@@ -57,6 +61,22 @@ class DynamicCaptchaBridge @Inject constructor() : FfiCaptchaSolver {
         return clean
     }
 
+    private fun tryAutoSolve(challenge: FfiCaptchaChallenge): String? {
+        val now = System.currentTimeMillis()
+        val prev = lastAutoAttemptAtMs.get()
+        if (prev != 0L && (now - prev) <= AUTO_RETRY_COOLDOWN_MS) {
+            lastAutoAttemptAtMs.set(0L)
+            return null
+        }
+        val autoSolved = TmCaptchaAutoSolver.solve(challenge.imagePngBytes) ?: return null
+        lastAutoAttemptAtMs.set(now)
+        return autoSolved
+    }
+
+    fun markCaptchaConfirmed() {
+        lastAutoAttemptAtMs.set(0L)
+    }
+
     fun submitSolution(code: String) {
         val trimmed = code.trim()
         if (trimmed.isNotEmpty()) {
@@ -71,5 +91,6 @@ class DynamicCaptchaBridge @Inject constructor() : FfiCaptchaSolver {
 
     private companion object {
         const val CAPTCHA_TIMEOUT_MS = 90_000L
+        const val AUTO_RETRY_COOLDOWN_MS = 12_000L
     }
 }

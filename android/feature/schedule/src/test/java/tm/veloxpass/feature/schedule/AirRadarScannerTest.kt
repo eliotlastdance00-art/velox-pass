@@ -96,4 +96,30 @@ class AirRadarScannerTest {
         assertEquals(1, updated.railLiveTrips.size)
         assertEquals(12, updated.radarDays[0].totalSeats)
     }
+
+    @Test
+    fun airMonthMatrixOnlyQueuesPreferredDateForPerDayVerification() {
+        val dates = listOf("2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06")
+        val entries = dates.associateWith { d ->
+            tm.veloxpass.core.model.ScheduleEntryDomain(
+                routeLabel = "ASB - KRW",
+                departureTime = "${d}T08:00:00",
+                arrivalTime = "${d}T09:00:00",
+                summaryNote = "250 TMT · 8 seats",
+            )
+        }
+        val updates = mutableMapOf<Int, SeatRadarDay>()
+        val verify = seedAirMatrixDays(
+            dates = dates,
+            matrix = AirMonthMatrixResult(entries, authoritativeMonths = setOf("2026-12")),
+            seededDates = emptySet(),
+            preferredDateIso = "2026-12-03",
+            onDayUpdate = { idx, day, _ -> updates[idx] = day },
+        )
+        assertEquals(listOf(1), verify)
+        assertTrue(updates[1]?.loading == true)
+        assertFalse(updates[0]?.loading == true)
+        assertEquals(8, updates[0]?.totalSeats)
+        assertEquals(250.0, updates[2]?.minPriceTmt ?: 0.0, 0.01)
+    }
 }

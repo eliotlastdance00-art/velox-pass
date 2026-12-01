@@ -29,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +41,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -78,20 +81,28 @@ fun CaptchaPromptDialog(
         }.getOrNull()
     }
 
+    val hostContext = LocalContext.current
+    val hostConfig = LocalConfiguration.current
+
     AlertDialog(
         onDismissRequest = onCancel,
         containerColor = CyberPalette.CardSurface,
         title = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+            CompositionLocalProvider(
+                LocalContext provides hostContext,
+                LocalConfiguration provides hostConfig,
             ) {
-                Text(title, color = CyberPalette.TextPrimary, fontWeight = FontWeight.Bold)
-                CyberStatusChip(
-                    label = if (prompt.kind == CaptchaKindUi.BOOKING) "BOOKING" else "SEARCH",
-                    color = CyberPalette.SkyAccent,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(title, color = CyberPalette.TextPrimary, fontWeight = FontWeight.Bold)
+                    CyberStatusChip(
+                        label = if (prompt.kind == CaptchaKindUi.BOOKING) "BOOKING" else "SEARCH",
+                        color = CyberPalette.SkyAccent,
+                    )
+                }
             }
         },
         text = {

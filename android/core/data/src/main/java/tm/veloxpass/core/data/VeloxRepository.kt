@@ -137,7 +137,7 @@ class VeloxRepository @Inject constructor(
             returnDate = returnDate,
             locale = language.value.toFfi(),
         ).map { it.toDomain() }
-    }
+    }.onSuccess { captchaBridge.markCaptchaConfirmed() }
 
     suspend fun checkRailLiveAvailability(
         sourceId: Long,
@@ -182,7 +182,7 @@ class VeloxRepository @Inject constructor(
             infantCount = infantCount.toUByte(),
             locale = language.value.toFfi(),
         ).map { it.toDomain() }
-    }
+    }.onSuccess { captchaBridge.markCaptchaConfirmed() }
 
     suspend fun createTask(request: CreateSniperTaskRequest): Result<SniperTaskDomain> = runFfiCatching {
         val cfg = request.toFfiConfig(language.value)

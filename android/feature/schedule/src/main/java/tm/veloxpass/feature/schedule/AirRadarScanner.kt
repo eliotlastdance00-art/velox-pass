@@ -111,7 +111,7 @@ private fun CachedScheduleDay.toRadarDay(dateIso: String): SeatRadarDay =
         )
     }
 
-private data class AirMonthMatrixResult(
+internal data class AirMonthMatrixResult(
     val entriesByDate: Map<String, ScheduleEntryDomain>,
     val authoritativeMonths: Set<String>,
     val aborted: Boolean = false,
@@ -178,7 +178,7 @@ private suspend fun fetchAirMonthMatrix(
     return AirMonthMatrixResult(liveByDate, authoritativeMonths)
 }
 
-private fun seedAirMatrixDays(
+internal fun seedAirMatrixDays(
     dates: List<String>,
     matrix: AirMonthMatrixResult,
     seededDates: Set<String>,
@@ -201,15 +201,16 @@ private fun seedAirMatrixDays(
             onDayUpdate(idx, emptyDay, false)
         } else {
             val est = parseRadarNote(entry?.summaryNote)
+            val shouldVerifyNow = !monthKnown || dateIso == preferredDateIso
             val seeded = SeatRadarDay(
                 dateIso = dateIso,
-                loading = true,
+                loading = shouldVerifyNow,
                 hasSeats = (est.seats ?: 1) > 0,
                 totalSeats = est.seats,
                 minPriceTmt = est.minPriceTmt,
             )
             onDayUpdate(idx, seeded, false)
-            verifyIndices += idx
+            if (shouldVerifyNow) verifyIndices += idx
         }
     }
     return verifyIndices
