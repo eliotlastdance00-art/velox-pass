@@ -107,6 +107,7 @@ data class PassengerDraft(
     val identityPrefix: String = "I-AS",
     val identityNumber: String = "",
     val passportExpiryIso: String = "",
+    val nationality: String = "TM",
 )
 
 enum class AirAgeGroup {

@@ -106,7 +106,7 @@ fun PassengerDraft.toFfi(): FfiPassengerInput = FfiPassengerInput(
     },
     identityPrefix = identityPrefix.trim(),
     identityNumber = identityNumber.trim(),
-    nationality = "TM",
+    nationality = nationality.trim().ifBlank { "TM" },
     passportExpiry = passportExpiryIso.trim().takeIf { it.isNotEmpty() },
 )
 

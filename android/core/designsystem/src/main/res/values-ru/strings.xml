@@ -264,6 +264,12 @@
     <string name="schedule_scope_intl">МЕЖД.</string>
     <string name="schedule_baggage_kg_fmt">%d кг</string>
     <string name="schedule_refundable_tag">Возвратный</string>
+    <string name="sniper_contact_email_req">Email (Обязательно для авиа)</string>
+    <string name="sniper_passport_expiry_req">Срок паспорта (Обязательно)</string>
+    <string name="sniper_nationality_label">Гражданство (ISO)</string>
+    <string name="sniper_air_resident_label">Тариф резидента ТМ</string>
+    <string name="sniper_air_resident_hint">Отключите для иностранного паспорта</string>
+    <string name="task_max_budget_intl">Макс. бюджет (экв. TMT)</string>
     <string name="sniper_status_pending">ОЖИДАЕТ</string>
     <string name="sniper_status_running">В РАБОТЕ</string>
     <string name="sniper_status_booking_locked">БРОНЬ · ОПЛАТА</string>

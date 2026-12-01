@@ -19,7 +19,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -38,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import tm.veloxpass.core.designsystem.CyberCard
+import tm.veloxpass.core.designsystem.CyberField
 import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.FutureOrTodaySelectableDates
 import tm.veloxpass.core.designsystem.R
@@ -49,7 +49,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TaskBuilderAdvancedCard(
     state: TaskBuilderUiState,
@@ -59,129 +58,64 @@ fun TaskBuilderAdvancedCard(
     var showReturnDatePicker by remember { mutableStateOf(false) }
 
     if (showReturnDatePicker) {
-        val initMs = runCatching {
-            val base = state.returnDateIso.takeIf { it.isNotBlank() } ?: state.travelDateIso
-            LocalDate.parse(base).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-        }.getOrNull()
-        val picker = rememberDatePickerState(
-            initialSelectedDateMillis = initMs,
-            selectableDates = FutureOrTodaySelectableDates,
+        ReturnDatePickerDialog(
+            seedIso = state.returnDateIso.takeIf { it.isNotBlank() } ?: state.travelDateIso,
+            onPicked = vm::updateReturnDate,
+            onDismiss = { showReturnDatePicker = false },
         )
-        DatePickerDialog(
-            onDismissRequest = { showReturnDatePicker = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        picker.selectedDateMillis?.let { ms ->
-                            val picked = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()
-                            vm.updateReturnDate(picked.toString())
-                        }
-                        showReturnDatePicker = false
-                    },
-                ) {
-                    Text(stringResource(R.string.btn_ok), color = CyberPalette.Cyan)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showReturnDatePicker = false }) {
-                    Text(stringResource(R.string.sniper_cancel), color = CyberPalette.TextSecondary)
-                }
-            },
-        ) {
-            DatePicker(state = picker)
-        }
     }
 
     CyberCard {
-        Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = CyberPalette.ElevatedSurface,
-            border = BorderStroke(1.dp, CyberPalette.Hairline),
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { showReturnDatePicker = true },
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column {
-                    Text(
-                        text = stringResource(R.string.task_return_date),
-                        color = CyberPalette.TextSecondary,
-                        style = MaterialTheme.typography.labelSmall,
-                    )
-                    Text(
-                        text = if (state.returnDateIso.isBlank()) {
-                            stringResource(R.string.task_one_way)
-                        } else {
-                            formatDisplayDateWithWeekday(state.returnDateIso, language)
-                        },
-                        color = if (state.returnDateIso.isBlank()) CyberPalette.TextSecondary else CyberPalette.TextPrimary,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-                if (state.returnDateIso.isNotBlank()) {
-                    IconButton(onClick = { vm.updateReturnDate("") }) {
-                        Icon(Icons.Outlined.Close, contentDescription = null, tint = CyberPalette.Coral, modifier = Modifier.size(18.dp))
-                    }
-                } else {
-                    Icon(Icons.Outlined.CalendarMonth, contentDescription = null, tint = CyberPalette.TextSecondary, modifier = Modifier.size(18.dp))
-                }
-            }
+        if (state.mode == TransportVertical.AIR) {
+            ReturnDateBox(
+                returnDateIso = state.returnDateIso,
+                language = language,
+                onOpenPicker = { showReturnDatePicker = true },
+                onClear = { vm.updateReturnDate("") },
+            )
         }
-
-        OutlinedTextField(
+        CyberField(
             value = state.serviceFilter,
             onValueChange = vm::updateServiceFilter,
-            label = {
-                Text(
-                    stringResource(
-                        if (state.mode == TransportVertical.RAIL) R.string.sniper_train_filter else R.string.sniper_flight_filter,
-                    ),
-                )
-            },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
+            label = stringResource(
+                if (state.mode == TransportVertical.RAIL) R.string.sniper_train_filter else R.string.sniper_flight_filter,
+            ),
+            monospace = true,
         )
-
         Text(
             text = stringResource(R.string.task_dep_window_title),
             color = CyberPalette.TextSecondary,
             style = MaterialTheme.typography.labelSmall,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
+            CyberField(
                 value = state.departureTimeMin,
                 onValueChange = vm::updateTimeMin,
-                label = { Text(stringResource(R.string.task_dep_from_hint)) },
-                placeholder = { Text("16:00") },
-                singleLine = true,
+                label = stringResource(R.string.task_dep_from_hint),
+                placeholder = "16:00",
+                monospace = true,
                 modifier = Modifier.weight(1f),
             )
-            OutlinedTextField(
+            CyberField(
                 value = state.departureTimeMax,
                 onValueChange = vm::updateTimeMax,
-                label = { Text(stringResource(R.string.task_dep_to_hint)) },
-                placeholder = { Text("22:30") },
-                singleLine = true,
+                label = stringResource(R.string.task_dep_to_hint),
+                placeholder = "22:30",
+                monospace = true,
                 modifier = Modifier.weight(1f),
             )
         }
-
         if (state.mode == TransportVertical.RAIL) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.Bottom,
             ) {
-                OutlinedTextField(
+                CyberField(
                     value = state.allowedWagonNumbersText,
                     onValueChange = vm::updateAllowedWagons,
-                    label = { Text(stringResource(R.string.task_allowed_wagons)) },
-                    singleLine = true,
+                    label = stringResource(R.string.task_allowed_wagons),
+                    monospace = true,
                     modifier = Modifier.weight(1f),
                 )
                 TacticalSecondaryButton(
@@ -190,91 +124,184 @@ fun TaskBuilderAdvancedCard(
                 )
             }
         }
+        BudgetAndPollRow(state = state, vm = vm)
+        AdvancedSwitchesSection(state = state, vm = vm)
+    }
+}
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                value = state.maxTotalTmtText,
-                onValueChange = vm::updateMaxBudgetTmt,
-                label = { Text(stringResource(R.string.task_max_budget)) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-            )
-            if (state.triggerChoice != TriggerChoice.MIDNIGHT_RELEASE) {
-                OutlinedTextField(
-                    value = state.pollIntervalSec.toString(),
-                    onValueChange = vm::updatePollIntervalSec,
-                    label = { Text(stringResource(R.string.task_poll_interval)) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    modifier = Modifier.weight(0.85f),
-                )
-            }
-        }
-
-        OutlinedTextField(
-            value = state.contactEmail,
-            onValueChange = vm::setContactEmail,
-            label = { Text(stringResource(R.string.task_contact_email)) },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        if (state.mode == TransportVertical.RAIL) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.sniper_same_compartment),
-                    color = CyberPalette.TextPrimary,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.weight(1f),
-                )
-                Switch(checked = state.railSameCompartment, onCheckedChange = vm::setSameCompartment)
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.task_prefer_middle),
-                    color = CyberPalette.TextPrimary,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.weight(1f),
-                )
-                Switch(checked = state.preferMiddleCompartments, onCheckedChange = vm::setPreferMiddle)
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.task_extras_minimal),
-                    color = CyberPalette.TextPrimary,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.weight(1f),
-                )
-                Switch(checked = state.extrasMinimal, onCheckedChange = vm::setExtrasMinimal)
-            }
-        }
-
+@Composable
+private fun ReturnDateBox(
+    returnDateIso: String,
+    language: AppLanguage,
+    onOpenPicker: () -> Unit,
+    onClear: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = CyberPalette.ElevatedSurface,
+        border = BorderStroke(0.75.dp, CyberPalette.Hairline),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenPicker),
+    ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = stringResource(R.string.sniper_dry_run),
-                color = CyberPalette.TextSecondary,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.weight(1f),
-            )
-            Switch(checked = state.dryRun, onCheckedChange = vm::setDryRun)
+            Column {
+                Text(
+                    text = stringResource(R.string.task_return_date),
+                    color = CyberPalette.TextSecondary,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+                Text(
+                    text = if (returnDateIso.isBlank()) stringResource(R.string.task_one_way)
+                    else formatDisplayDateWithWeekday(returnDateIso, language),
+                    color = if (returnDateIso.isBlank()) CyberPalette.TextSecondary else CyberPalette.TextPrimary,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            if (returnDateIso.isNotBlank()) {
+                IconButton(onClick = onClear) {
+                    Icon(Icons.Outlined.Close, null, tint = CyberPalette.Coral, modifier = Modifier.size(18.dp))
+                }
+            } else {
+                Icon(Icons.Outlined.CalendarMonth, null, tint = CyberPalette.TextSecondary, modifier = Modifier.size(18.dp))
+            }
         }
+    }
+}
+
+@Composable
+private fun BudgetAndPollRow(state: TaskBuilderUiState, vm: TaskBuilderViewModel) {
+    val budgetRes = if (state.mode == TransportVertical.AIR && state.isInternationalAir) {
+        R.string.task_max_budget_intl
+    } else {
+        R.string.task_max_budget
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        CyberField(
+            value = state.maxTotalTmtText,
+            onValueChange = vm::updateMaxBudgetTmt,
+            label = stringResource(budgetRes),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            monospace = true,
+            modifier = Modifier.weight(1f),
+        )
+        if (state.triggerChoice != TriggerChoice.MIDNIGHT_RELEASE) {
+            CyberField(
+                value = state.pollIntervalSec.toString(),
+                onValueChange = vm::updatePollIntervalSec,
+                label = stringResource(R.string.task_poll_interval),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                monospace = true,
+                modifier = Modifier.weight(0.85f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun AdvancedSwitchesSection(state: TaskBuilderUiState, vm: TaskBuilderViewModel) {
+    if (state.mode == TransportVertical.AIR && state.isInternationalAir) {
+        LabeledSwitchRow(
+            title = stringResource(R.string.sniper_air_resident_label),
+            subtitle = stringResource(R.string.sniper_air_resident_hint),
+            checked = state.airResident,
+            onCheckedChange = vm::setAirResident,
+        )
+    }
+    if (state.mode == TransportVertical.RAIL) {
+        LabeledSwitchRow(
+            title = stringResource(R.string.sniper_same_compartment),
+            checked = state.railSameCompartment,
+            onCheckedChange = vm::setSameCompartment,
+        )
+        LabeledSwitchRow(
+            title = stringResource(R.string.task_prefer_middle),
+            checked = state.preferMiddleCompartments,
+            onCheckedChange = vm::setPreferMiddle,
+        )
+        LabeledSwitchRow(
+            title = stringResource(R.string.task_extras_minimal),
+            checked = state.extrasMinimal,
+            onCheckedChange = vm::setExtrasMinimal,
+        )
+    }
+    LabeledSwitchRow(
+        title = stringResource(R.string.sniper_dry_run),
+        checked = state.dryRun,
+        onCheckedChange = vm::setDryRun,
+        dimTitle = true,
+    )
+}
+
+@Composable
+private fun LabeledSwitchRow(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    subtitle: String = "",
+    dimTitle: Boolean = false,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(
+                text = title,
+                color = if (dimTitle) CyberPalette.TextSecondary else CyberPalette.TextPrimary,
+                style = MaterialTheme.typography.bodySmall,
+            )
+            if (subtitle.isNotBlank()) {
+                Text(
+                    text = subtitle,
+                    color = CyberPalette.TextMuted,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReturnDatePickerDialog(
+    seedIso: String,
+    onPicked: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val initMs = runCatching {
+        LocalDate.parse(seedIso).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+    }.getOrNull()
+    val picker = rememberDatePickerState(
+        initialSelectedDateMillis = initMs,
+        selectableDates = FutureOrTodaySelectableDates,
+    )
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    picker.selectedDateMillis?.let { ms ->
+                        val picked = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()
+                        onPicked(picked.toString())
+                    }
+                    onDismiss()
+                },
+            ) {
+                Text(stringResource(R.string.btn_ok), color = CyberPalette.Cyan)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.sniper_cancel), color = CyberPalette.TextSecondary)
+            }
+        },
+    ) {
+        DatePicker(state = picker)
     }
 }

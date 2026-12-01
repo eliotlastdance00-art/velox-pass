@@ -78,6 +78,8 @@ data class TaskBuilderUiState(
     val dryRun: Boolean = false,
     val showWagonMap: Boolean = false,
     val pickerTarget: String? = null,
+    val isInternationalAir: Boolean = false,
+    val airResident: Boolean = true,
     val saving: Boolean = false,
     val infoMessage: String? = null,
     val errorMessage: String? = null,
@@ -165,10 +167,15 @@ internal object TaskBuilderHelper {
             if (!PassengerRules.isDobValid(p.dobIso, today)) {
                 return errorToken(AppErrorCode.PASSENGER_INVALID_DOB)
             }
-            if (st.mode == TransportVertical.AIR && p.passportExpiryIso.isNotBlank() &&
-                !PassengerRules.isPassportExpiryValid(p.passportExpiryIso, required = false, referenceDate = today)
-            ) {
-                return errorToken(AppErrorCode.PASSENGER_INVALID_PASSPORT_EXPIRY)
+            if (st.mode == TransportVertical.AIR) {
+                val expOk = PassengerRules.isPassportExpiryValid(
+                    raw = p.passportExpiryIso,
+                    required = st.isInternationalAir,
+                    referenceDate = today,
+                )
+                if (!expOk) {
+                    return errorToken(AppErrorCode.PASSENGER_INVALID_PASSPORT_EXPIRY)
+                }
             }
         }
         if (!phoneValid) {
@@ -256,6 +263,7 @@ internal object TaskBuilderHelper {
                 identityPrefix = prefix,
                 identityNumber = p.identityNumber.trim(),
                 passportExpiryIso = normExp,
+                nationality = p.nationality.trim().uppercase().ifBlank { "TM" },
             )
         }
 
@@ -283,6 +291,7 @@ internal object TaskBuilderHelper {
             airDirectOnly = st.airDirectOnly,
             airRequireBaggage = st.airRequireBaggage,
             airRefundableOnly = st.airRefundableOnly,
+            airResident = if (st.mode == TransportVertical.AIR && st.isInternationalAir) st.airResident else null,
             preferredBank = selectedCard?.bank ?: st.bank,
             isMidnightRelease = st.triggerChoice == TriggerChoice.MIDNIGHT_RELEASE,
             scheduledRunAtRfc3339 = scheduledRfc,

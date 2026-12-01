@@ -89,6 +89,7 @@ private fun FfiPassengerInput.toDraft(index: Int): PassengerDraft = PassengerDra
     identityPrefix = identityPrefix,
     identityNumber = identityNumber,
     passportExpiryIso = passportExpiry ?: "",
+    nationality = nationality?.trim()?.ifBlank { "TM" } ?: "TM",
 )
 
 private fun FfiBerthPreference.toDomain(): BerthPreferenceDomain = when (this) {
@@ -144,6 +145,7 @@ fun FfiSniperTask.toDomain(): SniperTaskDomain {
         airDirectOnly = airCrit?.directOnly ?: false,
         airRequireBaggage = airCrit?.requireBaggage ?: false,
         airRefundableOnly = airCrit?.refundableOnly ?: false,
+        airResident = airCrit?.resident,
         departureTimeMin = config.departureTimeMin,
         departureTimeMax = config.departureTimeMax,
         preferredBank = preferredBank,
@@ -197,7 +199,7 @@ fun CreateSniperTaskRequest.toFfiConfig(locale: AppLanguage): FfiSniperTaskConfi
                 requireBaggage = airRequireBaggage,
                 refundableOnly = airRefundableOnly,
                 preferredBank = preferredBank.toFfi(),
-                resident = null,
+                resident = airResident,
             ),
         )
     }
