@@ -10,11 +10,16 @@ import java.time.format.DateTimeFormatter
 internal object TaskBuilderPrefillMapper {
 
     fun normalizePassengerTariff(p: PassengerDraft, mode: TransportVertical): PassengerDraft {
-        val autoChild = PassengerRules.isChildForMode(p.dobIso, mode)
-        return if (autoChild != null) {
-            p.copy(tariff = if (autoChild) "child" else "adult")
+        val docNormalized = if (mode == TransportVertical.AIR && p.identityType == "military_card") {
+            p.copy(identityType = "passport", identityPrefix = p.identityPrefix.ifBlank { "I-AS" })
         } else {
             p
+        }
+        val autoChild = PassengerRules.isChildForMode(docNormalized.dobIso, mode)
+        return if (autoChild != null) {
+            docNormalized.copy(tariff = if (autoChild) "child" else "adult")
+        } else {
+            docNormalized
         }
     }
 

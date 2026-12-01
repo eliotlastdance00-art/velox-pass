@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import tm.veloxpass.core.designsystem.CyberCard
 import tm.veloxpass.core.designsystem.CyberIcons
 import tm.veloxpass.core.designsystem.CyberPalette
+import tm.veloxpass.core.designsystem.CyberStatusChip
 import tm.veloxpass.core.designsystem.FutureOrTodaySelectableDates
 import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.designsystem.TransportModeSwitcher
@@ -246,7 +247,29 @@ fun StepRouteContent(
                         fontWeight = FontWeight.Bold,
                     )
                 }
-                Icon(Icons.Outlined.CalendarMonth, contentDescription = null, tint = CyberPalette.Cyan, modifier = Modifier.size(20.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (state.mode == TransportVertical.AIR) {
+                        CyberStatusChip(
+                            label = stringResource(
+                                if (state.isInternationalAir) {
+                                    R.string.schedule_scope_intl
+                                } else {
+                                    R.string.schedule_scope_domestic
+                                },
+                            ),
+                            color = if (state.isInternationalAir) CyberPalette.SkyAccent else CyberPalette.Emerald,
+                        )
+                    }
+                    Icon(
+                        Icons.Outlined.CalendarMonth,
+                        contentDescription = null,
+                        tint = CyberPalette.Cyan,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
         }
 

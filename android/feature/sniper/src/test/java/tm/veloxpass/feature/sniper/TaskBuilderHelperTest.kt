@@ -211,5 +211,40 @@ class TaskBuilderHelperTest {
         assertEquals(15L, req.pollIntervalSec)
         assertEquals(false, req.extrasMinimal)
         assertEquals(VaultBankKind.SENAGAT_BANK, req.preferredBank)
+        assertNull(req.airResident)
+    }
+
+    @Test
+    fun internationalAirRequiresPassportExpiryAndStripsMilitaryCardOnAirMode() {
+        val noExpiry = validPassenger().copy(passportExpiryIso = "")
+        val domAir = TaskBuilderUiState(
+            mode = TransportVertical.AIR,
+            isInternationalAir = false,
+            passengers = listOf(noExpiry),
+            contactEmail = "a@b.tm",
+        )
+        assertNull(TaskBuilderHelper.validatePassengersStep(domAir, phoneValid = true, today = today))
+
+        val intlAir = domAir.copy(isInternationalAir = true)
+        assertEquals(
+            errorToken(AppErrorCode.PASSENGER_INVALID_PASSPORT_EXPIRY),
+            TaskBuilderHelper.validatePassengersStep(intlAir, phoneValid = true, today = today),
+        )
+
+        val milPax = validPassenger("military_card")
+        val normalizedAir = TaskBuilderPrefillMapper.normalizePassengerTariff(milPax, TransportVertical.AIR)
+        assertEquals("passport", normalizedAir.identityType)
+        assertEquals("I-AS", normalizedAir.identityPrefix)
+
+        val intlReq = TaskBuilderHelper.buildRequest(
+            intlAir.copy(
+                passengers = listOf(validPassenger().copy(nationality = "tr")),
+                airResident = false,
+            ),
+            "+99363123456",
+            null,
+        )
+        assertEquals(false, intlReq.airResident)
+        assertEquals("TR", intlReq.passengers.first().nationality)
     }
 }

@@ -51,6 +51,14 @@ class TaskBuilderViewModel @Inject constructor(
 
     private fun airports(): List<AirportItem> = repo.allAirports()
 
+    private fun isAirInternational(mode: TransportVertical, originId: String, destId: String): Boolean {
+        if (mode != TransportVertical.AIR) return false
+        val ports = airports()
+        val orig = ports.firstOrNull { it.code.equals(originId, ignoreCase = true) }
+        val dst = ports.firstOrNull { it.code.equals(destId, ignoreCase = true) }
+        return (orig != null && !orig.isDomestic) || (dst != null && !dst.isDomestic)
+    }
+
     private val _uiState = MutableStateFlow(initialState())
     val uiState: StateFlow<TaskBuilderUiState> = _uiState.asStateFlow()
     val language: StateFlow<AppLanguage> = repo.language
@@ -86,11 +94,14 @@ class TaskBuilderViewModel @Inject constructor(
 
     fun applyPrefill(prefill: SchedulePrefill) {
         _uiState.update { st ->
-            TaskBuilderPrefillMapper.applyPrefill(
+            val mapped = TaskBuilderPrefillMapper.applyPrefill(
                 st = st,
                 prefill = prefill,
                 railPhone = vault.getRailPhone(),
                 airPhone = vault.getAirPhone(),
+            )
+            mapped.copy(
+                isInternationalAir = isAirInternational(mapped.mode, mapped.originId, mapped.destinationId),
             )
         }
     }
@@ -148,6 +159,7 @@ class TaskBuilderViewModel @Inject constructor(
                 destinationLabel = route[3],
                 passengers = st.passengers.map { TaskBuilderPrefillMapper.normalizePassengerTariff(it, mode) },
                 contactPhone = phone.ifBlank { st.contactPhone },
+                isInternationalAir = isAirInternational(mode, route[0], route[2]),
                 errorMessage = null,
             )
         }
@@ -162,6 +174,7 @@ class TaskBuilderViewModel @Inject constructor(
                 destinationId = route.destinationId,
                 destinationLabel = route.destinationLabel,
                 passengers = st.passengers.map { TaskBuilderPrefillMapper.normalizePassengerTariff(it, route.mode) },
+                isInternationalAir = isAirInternational(route.mode, route.originId, route.destinationId),
                 errorMessage = null,
             )
         }
@@ -174,6 +187,7 @@ class TaskBuilderViewModel @Inject constructor(
                 originLabel = it.destinationLabel,
                 destinationId = it.originId,
                 destinationLabel = it.originLabel,
+                isInternationalAir = isAirInternational(it.mode, it.destinationId, it.originId),
                 errorMessage = null,
             )
         }
@@ -206,8 +220,26 @@ class TaskBuilderViewModel @Inject constructor(
     fun selectLocation(choice: LocationChoice) {
         val t = _uiState.value.pickerTarget ?: return
         _uiState.update {
-            if (t == "origin") it.copy(originId = choice.id, originLabel = choice.title, pickerTarget = null, errorMessage = null)
-            else it.copy(destinationId = choice.id, destinationLabel = choice.title, pickerTarget = null, errorMessage = null)
+            val nextOrig = if (t == "origin") choice.id else it.originId
+            val nextDest = if (t == "origin") it.destinationId else choice.id
+            val intl = isAirInternational(it.mode, nextOrig, nextDest)
+            if (t == "origin") {
+                it.copy(
+                    originId = choice.id,
+                    originLabel = choice.title,
+                    isInternationalAir = intl,
+                    pickerTarget = null,
+                    errorMessage = null,
+                )
+            } else {
+                it.copy(
+                    destinationId = choice.id,
+                    destinationLabel = choice.title,
+                    isInternationalAir = intl,
+                    pickerTarget = null,
+                    errorMessage = null,
+                )
+            }
         }
     }
 
@@ -376,6 +408,7 @@ class TaskBuilderViewModel @Inject constructor(
     fun setAirDirectOnly(v: Boolean) = _uiState.update { it.copy(airDirectOnly = v) }
     fun setAirBaggage(v: Boolean) = _uiState.update { it.copy(airRequireBaggage = v) }
     fun setAirRefundable(v: Boolean) = _uiState.update { it.copy(airRefundableOnly = v) }
+    fun setAirResident(v: Boolean) = _uiState.update { it.copy(airResident = v) }
     fun setTriggerChoice(c: TriggerChoice) = _uiState.update { it.copy(triggerChoice = c, errorMessage = null) }
     fun updateScheduledDate(v: String) = _uiState.update { it.copy(scheduledDateIso = v, errorMessage = null) }
     fun updateScheduledTime(v: String) = _uiState.update { it.copy(scheduledTimeHm = v, errorMessage = null) }

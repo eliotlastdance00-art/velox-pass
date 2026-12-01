@@ -264,6 +264,12 @@
     <string name="schedule_scope_intl">HALKARA</string>
     <string name="schedule_baggage_kg_fmt">%d kg</string>
     <string name="schedule_refundable_tag">Yzyna gaýtarylýan</string>
+    <string name="sniper_contact_email_req">E-poçta (Uçar bileti üçin hökmany)</string>
+    <string name="sniper_passport_expiry_req">Pasport möhleti (Hökmany)</string>
+    <string name="sniper_nationality_label">Raýatlyk (ISO)</string>
+    <string name="sniper_air_resident_label">TM Rezident nyrhy</string>
+    <string name="sniper_air_resident_hint">Daşary ýurt pasporty üçin öçüriň</string>
+    <string name="task_max_budget_intl">Maksimal baha (TMT ekw.)</string>
     <string name="sniper_status_pending">GARAŞÝAR</string>
     <string name="sniper_status_running">IŞLEÝÄR</string>
     <string name="sniper_status_booking_locked">BRONLANDY · TÖLE</string>

@@ -68,7 +68,7 @@ internal fun TaskBuilderPaymentCard(
                 }
             }
         } else if (state.paymentChoice == PaymentPolicyKind.RESERVE_ONLY) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
                     selected = state.bank == VaultBankKind.ALTYN_ASYR,
                     onClick = { vm.setBank(VaultBankKind.ALTYN_ASYR) },
@@ -78,6 +78,11 @@ internal fun TaskBuilderPaymentCard(
                     selected = state.bank == VaultBankKind.SENAGAT_BANK,
                     onClick = { vm.setBank(VaultBankKind.SENAGAT_BANK) },
                     label = { Text(stringResource(R.string.vault_bank_senagat)) },
+                )
+                FilterChip(
+                    selected = state.bank == VaultBankKind.OTHER,
+                    onClick = { vm.setBank(VaultBankKind.OTHER) },
+                    label = { Text(stringResource(R.string.vault_bank_other)) },
                 )
             }
         }

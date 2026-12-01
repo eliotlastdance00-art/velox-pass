@@ -264,6 +264,12 @@
     <string name="schedule_scope_intl">INTL</string>
     <string name="schedule_baggage_kg_fmt">%d kg</string>
     <string name="schedule_refundable_tag">Refundable</string>
+    <string name="sniper_contact_email_req">Contact Email (Required for Air)</string>
+    <string name="sniper_passport_expiry_req">Passport Expiry (Required)</string>
+    <string name="sniper_nationality_label">Citizenship (ISO)</string>
+    <string name="sniper_air_resident_label">Turkmenistan resident tariff</string>
+    <string name="sniper_air_resident_hint">Turn off for foreign non-resident passport</string>
+    <string name="task_max_budget_intl">Max budget (TMT equiv.)</string>
     <string name="sniper_status_pending">PENDING</string>
     <string name="sniper_status_running">RUNNING</string>
     <string name="sniper_status_booking_locked">BOOKED · PAY</string>
