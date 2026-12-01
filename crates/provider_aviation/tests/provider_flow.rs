@@ -830,7 +830,10 @@ async fn search_attaches_customer_token_when_logged_in_and_maps_330() {
     };
 
     // Without customer token -> 330 maps directly to SessionExpired without refreshing api_token.
-    let err = provider.search_availability(&q, Locale::Tk).await.unwrap_err();
+    let err = provider
+        .search_availability(&q, Locale::Tk)
+        .await
+        .unwrap_err();
     assert_eq!(err, DomainError::SessionExpired);
     assert_eq!(auth_hits.load(Ordering::SeqCst), 1);
 

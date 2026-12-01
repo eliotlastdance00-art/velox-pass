@@ -136,7 +136,12 @@ impl TmClient {
             None => "api/v1/GetInternalPorts".to_string(),
         };
         let env: DataEnvelope<Vec<RawAirport>> = self
-            .get_json(&path, locale, RequestPriority::Normal, CustomerAuth::Optional)
+            .get_json(
+                &path,
+                locale,
+                RequestPriority::Normal,
+                CustomerAuth::Optional,
+            )
             .await?;
         Ok(env.data)
     }
@@ -154,7 +159,12 @@ impl TmClient {
             None => "api/v1/GetExternalPorts".to_string(),
         };
         let env: DataEnvelope<Vec<RawAirport>> = self
-            .get_json(&path, locale, RequestPriority::Normal, CustomerAuth::Optional)
+            .get_json(
+                &path,
+                locale,
+                RequestPriority::Normal,
+                CustomerAuth::Optional,
+            )
             .await?;
         Ok(env.data)
     }
@@ -173,7 +183,12 @@ impl TmClient {
 
     pub async fn fetch_banks(&self, locale: Locale) -> Result<Vec<RawBank>, DomainError> {
         let env: DataEnvelope<Vec<RawBank>> = self
-            .get_json("api/v1/GetBanks", locale, RequestPriority::Normal, CustomerAuth::Optional)
+            .get_json(
+                "api/v1/GetBanks",
+                locale,
+                RequestPriority::Normal,
+                CustomerAuth::Optional,
+            )
             .await?;
         Ok(env.data)
     }
