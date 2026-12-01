@@ -139,7 +139,10 @@ pub fn map_tm_http_error_for_path(
         return DomainError::InvalidCaptcha;
     }
 
-    if status == 403
+    if status == 330
+        || lower.contains("you must login")
+        || lower.contains("must login")
+        || status == 403
         || lower.contains("unauthorised")
         || lower.contains("unauthorized")
         || lower.contains("api key is not ok")
@@ -253,5 +256,14 @@ mod tests {
             ),
             DomainError::Protocol(_)
         ));
+        assert_eq!(
+            map_tm_http_error_for_path(
+                "api/v1/GetAirAvailability",
+                330,
+                r#"{"data":null,"message":"You must login","success":false}"#,
+                None,
+            ),
+            DomainError::SessionExpired
+        );
     }
 }

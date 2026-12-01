@@ -13,7 +13,7 @@ use crate::models::{
     RawCaptcha, RawCountry, RawFlightSearchData, RawFlightSearchEnvelope,
     RawOperationHistoryTicket, RawSummaryEnvelope, RawSummaryResult,
 };
-use crate::tm_client::{RequestPayload, TmClient};
+use crate::tm_client::{CustomerAuth, RequestPayload, TmClient};
 
 const MAX_CAPTCHA_ATTEMPTS: usize = 2;
 
@@ -109,7 +109,7 @@ impl TmClient {
                 "api/v1/customers/info",
                 locale,
                 RequestPriority::High,
-                true,
+                CustomerAuth::Required,
                 RequestPayload::Empty,
             )
             .await
@@ -136,7 +136,7 @@ impl TmClient {
             None => "api/v1/GetInternalPorts".to_string(),
         };
         let env: DataEnvelope<Vec<RawAirport>> = self
-            .get_json(&path, locale, RequestPriority::Normal, false)
+            .get_json(&path, locale, RequestPriority::Normal, CustomerAuth::Optional)
             .await?;
         Ok(env.data)
     }
@@ -154,7 +154,7 @@ impl TmClient {
             None => "api/v1/GetExternalPorts".to_string(),
         };
         let env: DataEnvelope<Vec<RawAirport>> = self
-            .get_json(&path, locale, RequestPriority::Normal, false)
+            .get_json(&path, locale, RequestPriority::Normal, CustomerAuth::Optional)
             .await?;
         Ok(env.data)
     }
@@ -165,7 +165,7 @@ impl TmClient {
                 "api/v1/getCountries",
                 locale,
                 RequestPriority::Normal,
-                false,
+                CustomerAuth::Optional,
             )
             .await?;
         Ok(env.data)
@@ -173,7 +173,7 @@ impl TmClient {
 
     pub async fn fetch_banks(&self, locale: Locale) -> Result<Vec<RawBank>, DomainError> {
         let env: DataEnvelope<Vec<RawBank>> = self
-            .get_json("api/v1/GetBanks", locale, RequestPriority::Normal, false)
+            .get_json("api/v1/GetBanks", locale, RequestPriority::Normal, CustomerAuth::Optional)
             .await?;
         Ok(env.data)
     }
@@ -188,7 +188,7 @@ impl TmClient {
             CaptchaKind::Booking => "api/v1/captcha/booking",
         };
         let raw: RawCaptcha = self
-            .get_json(path, locale, RequestPriority::High, false)
+            .get_json(path, locale, RequestPriority::High, CustomerAuth::Optional)
             .await?;
         let image_png_bytes = raw.decode_png()?;
         Ok(CaptchaChallenge {
@@ -225,7 +225,7 @@ impl TmClient {
                     "api/v1/GetAirAvailabilityForMonth",
                     locale,
                     RequestPriority::Normal,
-                    false,
+                    CustomerAuth::Optional,
                     RequestPayload::Multipart {
                         boundary: boundary.to_string(),
                         body,
@@ -283,7 +283,7 @@ impl TmClient {
                     &req,
                     locale,
                     RequestPriority::Normal,
-                    false,
+                    CustomerAuth::Optional,
                 )
                 .await
             {
@@ -328,7 +328,7 @@ impl TmClient {
                     &payload,
                     locale,
                     RequestPriority::High,
-                    true,
+                    CustomerAuth::Required,
                 )
                 .await
             {
@@ -361,7 +361,7 @@ impl TmClient {
                 &body,
                 locale,
                 RequestPriority::Normal,
-                true,
+                CustomerAuth::Required,
             )
             .await?;
         Ok(env.data)

@@ -1,6 +1,7 @@
 package tm.veloxpass.feature.schedule
 
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withTimeoutOrNull
 import tm.veloxpass.core.data.VeloxRepository
@@ -113,6 +114,7 @@ private fun CachedScheduleDay.toRadarDay(dateIso: String): SeatRadarDay =
 private data class AirMonthMatrixResult(
     val entriesByDate: Map<String, ScheduleEntryDomain>,
     val authoritativeMonths: Set<String>,
+    val aborted: Boolean = false,
 )
 
 private suspend fun scanAirRadarDays(
@@ -124,14 +126,24 @@ private suspend fun scanAirRadarDays(
     if (unseeded.isEmpty()) return
 
     val matrix = fetchAirMonthMatrix(repo, req.originId, req.destinationId, unseeded)
+    if (matrix.aborted) {
+        for (idx in req.dates.indices) {
+            if (req.dates[idx] !in req.seededDays) {
+                onDayUpdate(idx, SeatRadarDay(dateIso = req.dates[idx], loading = false, failed = true), true)
+                break
+            }
+        }
+        return
+    }
     if (matrix.authoritativeMonths.isEmpty()) {
         scanAirDirectDays(repo, req, onDayUpdate)
         return
     }
 
     val verifyIndices = seedAirMatrixDays(req.dates, matrix, req.seededDays.keys, req.preferredDateIso, onDayUpdate)
-    for (idx in verifyIndices) {
+    for ((pos, idx) in verifyIndices.withIndex()) {
         if (!currentCoroutineContext().isActive) break
+        if (pos > 0) delay(350L)
         val dateIso = req.dates[idx]
         val (day, abort) = verifyAirDate(repo, req.originId, req.destinationId, dateIso, matrix.entriesByDate[dateIso])
         onDayUpdate(idx, day, abort)
@@ -151,6 +163,10 @@ private suspend fun fetchAirMonthMatrix(
         if (!currentCoroutineContext().isActive) break
         val monthRes = withTimeoutOrNull(18_000L) {
             repo.searchSchedules(TransportVertical.AIR, originId, destinationId, seedDate)
+        }
+        val err = monthRes?.exceptionOrNull()
+        if (err != null && shouldAbortRadar(err)) {
+            return AirMonthMatrixResult(liveByDate, authoritativeMonths, aborted = true)
         }
         val entries = monthRes?.getOrNull().orEmpty()
         val liveEntries = entries.filter { it.summaryNote != null && it.departureTime.length >= 10 }
@@ -233,8 +249,10 @@ private suspend fun scanAirDirectDays(
     req: RadarScanRequest,
     onDayUpdate: (index: Int, day: SeatRadarDay, abortRemaining: Boolean) -> Unit,
 ) {
-    for (idx in prioritizedRadarIndices(req.dates, req.preferredDateIso, req.seededDays.keys)) {
+    val indices = prioritizedRadarIndices(req.dates, req.preferredDateIso, req.seededDays.keys)
+    for ((pos, idx) in indices.withIndex()) {
         if (!currentCoroutineContext().isActive) break
+        if (pos > 0) delay(350L)
         val dateIso = req.dates[idx]
         val res = withTimeoutOrNull(18_000L) {
             repo.searchAvailability(TransportVertical.AIR, req.originId, req.destinationId, dateIso)

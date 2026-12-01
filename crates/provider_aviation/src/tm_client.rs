@@ -23,6 +23,14 @@ pub(crate) enum RequestPayload<'a> {
     Multipart { boundary: String, body: Vec<u8> },
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CustomerAuth {
+    /// Attach `X-Customer-Authorization` whenever a customer token is available.
+    Optional,
+    /// Require `X-Customer-Authorization` (fail with `SessionExpired` locally if missing).
+    Required,
+}
+
 /// Low-level HTTP client for `https://turkmenistanairlines.tm/api/v1/*`
 /// faithfully matching `ApiAuthInterceptor` and `ApiUserAgentInterceptor`.
 pub struct TmClient {
@@ -350,7 +358,14 @@ impl TmClient {
                 retry_after_sec: Some(wait_s),
             });
         }
-        Err(map_tm_http_error_for_path(path, status, &text, retry_hdr))
+        let is_customer_login_330 = status == 330
+            || text.to_ascii_lowercase().contains("you must login")
+            || text.to_ascii_lowercase().contains("must login");
+        let mapped = map_tm_http_error_for_path(path, status, &text, retry_hdr);
+        if is_customer_login_330 {
+            return Err(DomainError::SessionExpired);
+        }
+        Err(mapped)
     }
 
     pub(crate) async fn send_raw(
@@ -359,16 +374,17 @@ impl TmClient {
         path: &str,
         locale: Locale,
         priority: RequestPriority,
-        attach_customer: bool,
+        cust_auth: CustomerAuth,
         payload: RequestPayload<'_>,
     ) -> Result<String, DomainError> {
-        let cust_tok = if attach_customer {
-            let Some(tok) = self.customer_token() else {
-                return Err(DomainError::SessionExpired);
-            };
-            Some(tok)
-        } else {
-            None
+        let cust_tok = match cust_auth {
+            CustomerAuth::Required => {
+                let Some(tok) = self.customer_token() else {
+                    return Err(DomainError::SessionExpired);
+                };
+                Some(tok)
+            }
+            CustomerAuth::Optional => self.customer_token(),
         };
 
         let mut api_tok = self.ensure_api_token(locale).await?;
@@ -394,11 +410,18 @@ impl TmClient {
             {
                 Ok(text) => return Ok(text),
                 Err(DomainError::SessionExpired) if attempt == 0 => {
+                    let diag_is_330 = self.last_diagnostic().is_some_and(|d| d.contains("->330("));
+                    if diag_is_330 {
+                        if cust_tok.is_some() {
+                            self.set_customer_token(None);
+                        }
+                        return Err(DomainError::SessionExpired);
+                    }
                     if let Ok(new_tok) = self.refresh_api_token(locale).await {
                         api_tok = new_tok;
                         continue;
                     }
-                    if attach_customer {
+                    if cust_auth == CustomerAuth::Required {
                         self.set_customer_token(None);
                     } else {
                         self.set_api_token(None);
@@ -407,7 +430,8 @@ impl TmClient {
                 }
                 Err(mapped) => {
                     if mapped == DomainError::SessionExpired {
-                        if attach_customer {
+                        let is_330 = self.last_diagnostic().is_some_and(|d| d.contains("->330("));
+                        if cust_auth == CustomerAuth::Required || is_330 {
                             self.set_customer_token(None);
                         } else {
                             self.set_api_token(None);
@@ -417,7 +441,7 @@ impl TmClient {
                 }
             }
         }
-        if !attach_customer {
+        if cust_auth != CustomerAuth::Required {
             self.set_api_token(None);
         }
         Err(DomainError::SessionExpired)
@@ -428,7 +452,7 @@ impl TmClient {
         path: &str,
         locale: Locale,
         priority: RequestPriority,
-        attach_customer: bool,
+        cust_auth: CustomerAuth,
     ) -> Result<T, DomainError> {
         let text = self
             .send_raw(
@@ -436,7 +460,7 @@ impl TmClient {
                 path,
                 locale,
                 priority,
-                attach_customer,
+                cust_auth,
                 RequestPayload::Empty,
             )
             .await?;
@@ -450,7 +474,7 @@ impl TmClient {
         body: &B,
         locale: Locale,
         priority: RequestPriority,
-        attach_customer: bool,
+        cust_auth: CustomerAuth,
     ) -> Result<T, DomainError> {
         let val = serde_json::to_value(body)
             .map_err(|e| DomainError::Protocol(format!("JSON encode error on {path}: {e}")))?;
@@ -460,7 +484,7 @@ impl TmClient {
                 path,
                 locale,
                 priority,
-                attach_customer,
+                cust_auth,
                 RequestPayload::Json(&val),
             )
             .await?;

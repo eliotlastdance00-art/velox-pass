@@ -758,3 +758,84 @@ async fn customer_scoped_403_clears_stale_customer_token() {
     assert_eq!(err, DomainError::SessionExpired);
     assert!(provider.client().customer_token().is_none());
 }
+
+#[tokio::test]
+async fn search_attaches_customer_token_when_logged_in_and_maps_330() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let auth_hits = Arc::new(AtomicUsize::new(0));
+    let auth_hits_srv = auth_hits.clone();
+
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut stream, _)) = listener.accept().await else {
+                break;
+            };
+            let auth_hits_srv = auth_hits_srv.clone();
+            tokio::spawn(async move {
+                let Some(req) = read_http_request(&mut stream).await else {
+                    return;
+                };
+                match (req.method.as_str(), req.path.as_str()) {
+                    ("POST", "/api/v1/auth/login") => {
+                        auth_hits_srv.fetch_add(1, Ordering::SeqCst);
+                        write_http_response(&mut stream, 200, r#"{"token":"api-tok-330"}"#).await;
+                    }
+                    ("POST", "/api/v1/refresh_api_token") => {
+                        auth_hits_srv.fetch_add(1, Ordering::SeqCst);
+                        write_http_response(&mut stream, 200, r#"{"token":"api-tok-ref"}"#).await;
+                    }
+                    ("POST", "/api/v1/GetAirAvailability") => {
+                        let cust = req
+                            .headers
+                            .get("x-customer-authorization")
+                            .map(String::as_str);
+                        if cust == Some("Bearer cust-live-1") {
+                            write_http_response(
+                                &mut stream,
+                                200,
+                                r#"{"data":{"isCaptcha":false,"needConfirm":false,"searchKey":"SK","result":{"depart":{"selectedDate":[]}}}}"#,
+                            )
+                            .await;
+                        } else {
+                            write_http_response(
+                                &mut stream,
+                                330,
+                                r#"{"data":null,"message":"You must login","success":false}"#,
+                            )
+                            .await;
+                        }
+                    }
+                    _ => write_http_response(&mut stream, 404, "{}").await,
+                }
+            });
+        }
+    });
+
+    let pool = Arc::new(HttpSessionPool::new().unwrap());
+    let cfg = AviationConfig {
+        base_url: format!("http://{addr}"),
+        ..Default::default()
+    };
+    let provider = AviationProvider::new(cfg, pool, None);
+    let q = AvailabilityQuery {
+        mode: TransportMode::Air,
+        origin: LocationId::new("ASB"),
+        destination: LocationId::new("KRW"),
+        travel_date: "2026-12-05".into(),
+        return_date: None,
+        adult_count: 1,
+        child_count: 0,
+        infant_count: 0,
+    };
+
+    // Without customer token -> 330 maps directly to SessionExpired without refreshing api_token.
+    let err = provider.search_availability(&q, Locale::Tk).await.unwrap_err();
+    assert_eq!(err, DomainError::SessionExpired);
+    assert_eq!(auth_hits.load(Ordering::SeqCst), 1);
+
+    // With customer token -> X-Customer-Authorization is attached & search succeeds.
+    provider.set_customer_token(Some("cust-live-1".into()));
+    let offers = provider.search_availability(&q, Locale::Tk).await.unwrap();
+    assert!(offers.is_empty());
+}
