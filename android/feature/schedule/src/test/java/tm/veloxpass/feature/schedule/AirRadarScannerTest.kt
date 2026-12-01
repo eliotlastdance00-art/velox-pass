@@ -102,9 +102,14 @@ class AirRadarScannerTest {
         val dates = listOf("2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06")
         val entries = dates.associateWith { d ->
             tm.veloxpass.core.model.ScheduleEntryDomain(
-                routeLabel = "ASB - KRW",
+                mode = tm.veloxpass.core.model.TransportVertical.AIR,
+                serviceNumber = "T5-101",
+                originLabel = "ASB",
+                destinationLabel = "KRW",
                 departureTime = "${d}T08:00:00",
                 arrivalTime = "${d}T09:00:00",
+                durationLabel = "1h",
+                operatingDays = emptyList(),
                 summaryNote = "250 TMT · 8 seats",
             )
         }
