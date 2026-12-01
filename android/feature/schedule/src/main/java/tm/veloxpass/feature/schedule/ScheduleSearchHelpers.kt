@@ -121,9 +121,16 @@ private suspend fun searchAvailabilityOffers(
         if (returnDate == null) {
             onDayLoaded(state.travelDateIso, null, list)
         }
-        onUpdate { it.copy(loading = false, offers = list, railLiveTrips = emptyList()) }
+        onUpdate { it.copy(loading = false, offers = list, railLiveTrips = emptyList(), airDiagnostic = null) }
     }.onFailure { err ->
-        onUpdate { it.copy(loading = false, errorMessage = classifyFfiError(err).message) }
+        val diag = if (state.mode == TransportVertical.AIR) repo.getAirDiagnostic() else null
+        onUpdate {
+            it.copy(
+                loading = false,
+                errorMessage = classifyFfiError(err).message,
+                airDiagnostic = diag,
+            )
+        }
     }
 }
 
@@ -149,15 +156,17 @@ private suspend fun searchAirTimetableWithLive(
             liveList
         }
         settings.saveCachedSchedules(routeKey, merged)
-        onUpdate { it.copy(loading = false, schedules = merged, isCachedOffline = false) }
+        onUpdate { it.copy(loading = false, schedules = merged, isCachedOffline = false, airDiagnostic = null) }
     }.onFailure { err ->
         val fallback = timetable.ifEmpty { settings.getCachedSchedules(routeKey) }
+        val showError = timetable.isEmpty()
         onUpdate {
             it.copy(
                 loading = false,
                 schedules = fallback,
-                isCachedOffline = timetable.isEmpty() && fallback.isNotEmpty(),
-                errorMessage = if (timetable.isEmpty()) classifyFfiError(err).message else null,
+                isCachedOffline = showError && fallback.isNotEmpty(),
+                errorMessage = if (showError) classifyFfiError(err).message else null,
+                airDiagnostic = if (showError) repo.getAirDiagnostic() else null,
             )
         }
     }

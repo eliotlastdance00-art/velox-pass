@@ -305,6 +305,7 @@ private fun shouldAbortRadar(err: Throwable): Boolean =
         AppErrorCode.OFFLINE,
         AppErrorCode.SESSION_EXPIRED,
         AppErrorCode.CAPTCHA_REQUIRED,
+        AppErrorCode.INVALID_CAPTCHA,
         -> true
         else -> false
     }

@@ -48,6 +48,7 @@ pub fn extract_auth_token_from_value(v: &Value) -> Result<Option<String>, Domain
         v.get("token").and_then(Value::as_str),
         v.get("access_token").and_then(Value::as_str),
         v.get("customer_token").and_then(Value::as_str),
+        v.get("jwt").and_then(Value::as_str),
         v.get("data").and_then(Value::as_str),
         v.get("data")
             .and_then(|d| d.get("token"))
@@ -57,6 +58,23 @@ pub fn extract_auth_token_from_value(v: &Value) -> Result<Option<String>, Domain
             .and_then(Value::as_str),
         v.get("data")
             .and_then(|d| d.get("customer_token"))
+            .and_then(Value::as_str),
+        v.get("data")
+            .and_then(|d| d.get("jwt"))
+            .and_then(Value::as_str),
+        v.get("data")
+            .and_then(|d| d.get("user"))
+            .and_then(|u| u.get("token"))
+            .and_then(Value::as_str),
+        v.get("data")
+            .and_then(|d| d.get("customer"))
+            .and_then(|c| c.get("token"))
+            .and_then(Value::as_str),
+        v.get("user")
+            .and_then(|u| u.get("token"))
+            .and_then(Value::as_str),
+        v.get("customer")
+            .and_then(|c| c.get("token"))
             .and_then(Value::as_str),
         v.get("result")
             .and_then(|r| r.get("token"))
@@ -73,6 +91,36 @@ pub fn extract_auth_token_from_value(v: &Value) -> Result<Option<String>, Domain
         }
     }
     Ok(None)
+}
+
+/// Produce a token-free, PII-free summary of top-level keys and non-secret status fields
+/// from a `.tm` JSON payload for on-device diagnostics.
+pub fn summarize_json_shape(v: &Value) -> String {
+    let Some(obj) = v.as_object() else {
+        return format!("non-object({})", json_kind(v));
+    };
+    let keys: Vec<&str> = obj.keys().map(String::as_str).take(8).collect();
+    let msg = obj
+        .get("message")
+        .or_else(|| obj.get("msg"))
+        .or_else(|| obj.get("error"))
+        .and_then(Value::as_str)
+        .map(|s| s.chars().take(60).collect::<String>());
+    match msg {
+        Some(m) if !m.is_empty() => format!("keys:[{}] msg:{m}", keys.join(",")),
+        _ => format!("keys:[{}]", keys.join(",")),
+    }
+}
+
+fn json_kind(v: &Value) -> &'static str {
+    match v {
+        Value::Null => "null",
+        Value::Bool(_) => "bool",
+        Value::Number(_) => "num",
+        Value::String(_) => "str",
+        Value::Array(_) => "arr",
+        Value::Object(_) => "obj",
+    }
 }
 
 #[cfg(test)]

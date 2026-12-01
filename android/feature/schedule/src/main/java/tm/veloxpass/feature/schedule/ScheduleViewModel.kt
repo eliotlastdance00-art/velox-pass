@@ -74,6 +74,7 @@ class ScheduleViewModel @Inject constructor(
                 loading = false,
                 isCachedOffline = false,
                 errorMessage = null,
+                airDiagnostic = null,
                 isInternationalAir = isAirRouteInternational(mode, seed.originId, seed.destinationId, ports),
             )
         }
@@ -83,7 +84,7 @@ class ScheduleViewModel @Inject constructor(
     }
 
     fun selectTab(tab: ScheduleTabKind) {
-        _uiState.update { it.copy(tab = tab, isCachedOffline = false, errorMessage = null) }
+        _uiState.update { it.copy(tab = tab, isCachedOffline = false, errorMessage = null, airDiagnostic = null) }
     }
 
     fun updateDate(isoDate: String) {
@@ -302,6 +303,7 @@ class ScheduleViewModel @Inject constructor(
                 loading = true,
                 hasSearched = true,
                 errorMessage = null,
+                airDiagnostic = null,
                 recentRoutes = settings.getRecentRoutes(),
             )
         }

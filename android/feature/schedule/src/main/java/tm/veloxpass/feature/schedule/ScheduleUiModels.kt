@@ -43,6 +43,7 @@ data class ScheduleUiState(
     val loading: Boolean = false,
     val isCachedOffline: Boolean = false,
     val errorMessage: String? = null,
+    val airDiagnostic: String? = null,
     val pickerTarget: PickerTarget? = null,
     val isInternationalAir: Boolean = false,
 )

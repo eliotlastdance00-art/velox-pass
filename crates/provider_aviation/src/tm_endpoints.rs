@@ -8,10 +8,10 @@ use velox_infra_http::RequestPriority;
 
 use crate::error_mapper::map_tm_http_error_for_path;
 use crate::models::{
-    extract_auth_token_from_value, AvailableDatesForm, CustomerLoginRequest, FlightSearchRequest,
-    RawAirport, RawAvailableDate, RawAvailableDatesEnvelope, RawBank, RawCaptcha, RawCountry,
-    RawFlightSearchData, RawFlightSearchEnvelope, RawOperationHistoryTicket, RawSummaryEnvelope,
-    RawSummaryResult,
+    extract_auth_token_from_value, summarize_json_shape, AvailableDatesForm, CustomerLoginRequest,
+    FlightSearchRequest, RawAirport, RawAvailableDate, RawAvailableDatesEnvelope, RawBank,
+    RawCaptcha, RawCountry, RawFlightSearchData, RawFlightSearchEnvelope,
+    RawOperationHistoryTicket, RawSummaryEnvelope, RawSummaryResult,
 };
 use crate::tm_client::{RequestPayload, TmClient};
 
@@ -59,6 +59,8 @@ impl TmClient {
                             return Ok(tok);
                         }
                         Ok(None) => {
+                            let shape = summarize_json_shape(&val);
+                            self.record_diagnostic(format!("customers/auth/login->200({shape})"));
                             let is_explicit_fail = val.get("success").and_then(Value::as_bool)
                                 == Some(false)
                                 || val.get("status").and_then(Value::as_bool) == Some(false);

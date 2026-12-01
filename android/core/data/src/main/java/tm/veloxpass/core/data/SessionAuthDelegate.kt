@@ -26,6 +26,22 @@ class SessionAuthDelegate @Inject constructor(
 
     fun hasRailMobileSession(): Boolean = runtime.engineOrNull()?.hasRailMobileSession() == true
 
+    fun getAirDiagnostic(): String? = runtime.engineOrNull()?.getAirDiagnostic()
+
+    suspend fun importAndVerifyAirToken(
+        token: String,
+        phoneDigits: String? = null,
+    ): Result<Boolean> = runFfiCatching {
+        val eng = runtime.requireEngine()
+        val ok = eng.importAndVerifyAirToken(token, runtime.language.value.toFfi())
+        runtime.syncSessionSecretsToVault(eng)
+        _airAlive.value = ok
+        if (ok && !phoneDigits.isNullOrBlank()) {
+            vault.setAirPhone(phoneDigits)
+        }
+        ok
+    }
+
     suspend fun checkSession(mode: TransportVertical): Boolean {
         val startedNs = System.nanoTime()
         val result = runFfiCatching {

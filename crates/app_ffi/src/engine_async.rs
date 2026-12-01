@@ -2,7 +2,9 @@ use std::sync::Arc;
 
 use tokio_util::sync::CancellationToken;
 use velox_domain::model::transport::{AvailabilityQuery, Locale, LocationId, RouteQuery};
-use velox_domain::ports::{AuthProvider, CheckoutHostBridge, TaskEventSink, TaskRepository};
+use velox_domain::ports::{
+    AuthProvider, CheckoutHostBridge, TaskEventSink, TaskRepository, TransportProvider,
+};
 use velox_provider_aviation::AirportCatalog;
 
 use crate::callbacks::{
@@ -95,6 +97,23 @@ impl VeloxEngine {
             }
         }
         Ok(())
+    }
+
+    pub async fn import_and_verify_air_token(
+        &self,
+        token: String,
+        locale: FfiLocale,
+    ) -> Result<bool, FfiError> {
+        let trimmed = token.trim().to_string();
+        if trimmed.is_empty() {
+            return Ok(false);
+        }
+        let loc: Locale = locale.into();
+        self.aviation.set_customer_token(Some(trimmed));
+        self.aviation
+            .check_booking_session_alive(loc)
+            .await
+            .map_err(|e| FfiError::from_domain(e, loc))
     }
 
     pub async fn logout(&self, mode: FfiTransportMode, locale: FfiLocale) -> Result<(), FfiError> {

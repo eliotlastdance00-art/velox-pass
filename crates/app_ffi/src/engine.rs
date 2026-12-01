@@ -317,6 +317,10 @@ impl VeloxEngine {
         self.railway.transport_mode().into()
     }
 
+    pub fn get_air_diagnostic(&self) -> Option<String> {
+        self.aviation.last_diagnostic()
+    }
+
     pub fn set_rail_transport_mode(&self, mode: FfiRailTransportMode) -> Result<(), FfiError> {
         let domain_mode: RailTransportMode = mode.into();
         self.railway.set_transport_mode(domain_mode);

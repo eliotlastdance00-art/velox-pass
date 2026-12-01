@@ -67,6 +67,11 @@ class VeloxRepository @Inject constructor(
 
     fun hasRailMobileSession(): Boolean = auth.hasRailMobileSession()
 
+    fun getAirDiagnostic(): String? = auth.getAirDiagnostic()
+
+    suspend fun importAndVerifyAirToken(token: String, phoneDigits: String? = null): Result<Boolean> =
+        auth.importAndVerifyAirToken(token, phoneDigits)
+
     fun normalizePhoneNumber(raw: String): Result<String> = runCatching { normalizePhone(raw) }
 
     fun isValidLuhn(pan: String): Boolean = validateLuhnPan(pan)

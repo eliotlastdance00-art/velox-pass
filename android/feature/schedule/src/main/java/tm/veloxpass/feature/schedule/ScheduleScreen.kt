@@ -44,6 +44,7 @@ import tm.veloxpass.core.designsystem.CyberIcons
 import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.FutureOrTodaySelectableDates
 import tm.veloxpass.core.designsystem.LocationPickerDialog
+import tm.veloxpass.core.designsystem.AirDiagnosticBanner
 import tm.veloxpass.core.designsystem.OfflineErrorCard
 import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.designsystem.TacticalPrimaryButton
@@ -176,7 +177,12 @@ fun ScheduleScreen(
             item { CachedOfflineBanner() }
         }
         state.errorMessage?.let { msg ->
-            item { OfflineErrorCard(error = classifyUiMessage(ctx, msg), onRetry = viewModel::search) }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OfflineErrorCard(error = classifyUiMessage(ctx, msg), onRetry = viewModel::search)
+                    if (state.mode == TransportVertical.AIR) AirDiagnosticBanner(diagnostic = state.airDiagnostic)
+                }
+            }
         }
         scheduleResultsSection(
             state = state,

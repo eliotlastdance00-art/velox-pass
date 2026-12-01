@@ -412,7 +412,14 @@
     <string name="vault_card_expiry_yy">Year (YY/YYYY)</string>
     <string name="err_vault_encryption_unavailable">Hardware-backed encrypted storage is unavailable; sensitive card or password data cannot be saved in plaintext.</string>
     <string name="err_invalid_credentials">Invalid phone number or password, or account not registered on turkmenistanairlines.tm.</string>
-    <string name="auth_air_create_account">Create Account (turkmenistanairlines.tm)</string>
+    <string name="auth_air_create_account">Create Account (In-App)</string>
+    <string name="auth_air_forgot_password">Forgot / Reset Password</string>
+    <string name="auth_air_portal_title">Turkmenistan Airlines Portal</string>
+    <string name="auth_air_tab_register">Register</string>
+    <string name="auth_air_tab_login">Login / Reset</string>
+    <string name="auth_air_portal_done">Done</string>
+    <string name="auth_air_diag_label">Server diagnostic:</string>
+    <string name="auth_air_diag_copied">Diagnostic copied</string>
     <string name="vault_pax_scope_rail_domestic">Rail &amp; Domestic</string>
     <string name="vault_pax_scope_air_intl">Air (+ International)</string>
     <string name="vault_pax_hint_rail_domestic">For Rail &amp; domestic flights — no passport expiry needed.</string>

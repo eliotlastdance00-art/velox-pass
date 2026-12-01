@@ -122,6 +122,10 @@ impl AviationProvider {
         self.client.set_customer_token(token);
     }
 
+    pub fn last_diagnostic(&self) -> Option<String> {
+        self.client.last_diagnostic()
+    }
+
     async fn resolve_countries(&self, locale: Locale) -> (Vec<RawCountry>, i64) {
         let mut guard = self.countries_cache.lock().await;
         if guard.is_none() {

@@ -412,7 +412,14 @@
     <string name="vault_card_expiry_yy">Год (YY/YYYY)</string>
     <string name="err_vault_encryption_unavailable">Аппаратное шифрование (Keystore) недоступно; сохранение карт и паролей в открытом виде заблокировано.</string>
     <string name="err_invalid_credentials">Неверный телефон/пароль или аккаунт turkmenistanairlines.tm ещё не создан.</string>
-    <string name="auth_air_create_account">Создать аккаунт (turkmenistanairlines.tm)</string>
+    <string name="auth_air_create_account">Создать аккаунт (в приложении)</string>
+    <string name="auth_air_forgot_password">Забыли пароль? Сброс</string>
+    <string name="auth_air_portal_title">Портал Туркменховаёллары</string>
+    <string name="auth_air_tab_register">Регистрация</string>
+    <string name="auth_air_tab_login">Вход / Сброс пароля</string>
+    <string name="auth_air_portal_done">Готово</string>
+    <string name="auth_air_diag_label">Диагностика сервера:</string>
+    <string name="auth_air_diag_copied">Диагностика скопирована</string>
     <string name="vault_pax_scope_rail_domestic">ЖД и внутренние</string>
     <string name="vault_pax_scope_air_intl">Авиа (+ зарубежные)</string>
     <string name="vault_pax_hint_rail_domestic">Для ЖД и внутренних рейсов — срок паспорта не требуется.</string>

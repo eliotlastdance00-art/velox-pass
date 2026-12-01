@@ -412,7 +412,14 @@
     <string name="vault_card_expiry_yy">Ýyl (YY/YYYY)</string>
     <string name="err_vault_encryption_unavailable">Şifrlenen ammar (Android Keystore) elýeterli däl; kart ýa-da parol maglumatlary açyk görnüşde saklanyp bilinmez.</string>
     <string name="err_invalid_credentials">Telefon ýa-da açar söz nädogry, ýa-da turkmenistanairlines.tm hasaby döredilmedik.</string>
-    <string name="auth_air_create_account">Hasap döretmek (turkmenistanairlines.tm)</string>
+    <string name="auth_air_create_account">Hasap döretmek (APK içinde)</string>
+    <string name="auth_air_forgot_password">Paroly unutdym / dikeltmek</string>
+    <string name="auth_air_portal_title">Türkmenhowaýollary Portaly</string>
+    <string name="auth_air_tab_register">Hasap döretmek</string>
+    <string name="auth_air_tab_login">Girmek / Parol dikeltmek</string>
+    <string name="auth_air_portal_done">Taýýar</string>
+    <string name="auth_air_diag_label">Serwer diagnostikasy:</string>
+    <string name="auth_air_diag_copied">Diagnostika göçürildi</string>
     <string name="vault_pax_scope_rail_domestic">Demirýol we Içerki</string>
     <string name="vault_pax_scope_air_intl">Awia (+ Daşary ýurt)</string>
     <string name="vault_pax_hint_rail_domestic">Demirýol we içerki uçuşlar üçin — pasport möhleti gerek däl.</string>

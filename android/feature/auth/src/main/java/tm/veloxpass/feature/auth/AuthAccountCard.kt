@@ -26,6 +26,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import tm.veloxpass.core.designsystem.AirDiagnosticBanner
 import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.ErrorBanner
 import tm.veloxpass.core.designsystem.LocalGhostCloak
@@ -144,6 +145,9 @@ private fun AuthAccountCardContent(
             )
 
             state.errorMessage?.let { ErrorBanner(it) }
+            if (state.mode == TransportVertical.AIR && !state.airDiagnostic.isNullOrBlank()) {
+                AirDiagnosticBanner(diagnostic = state.airDiagnostic)
+            }
 
             when {
                 isCurrentAlive -> AuthActiveSessionSection(
