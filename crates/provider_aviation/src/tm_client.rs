@@ -178,7 +178,10 @@ impl TmClient {
                         }
                     }
                 } else {
-                    self.record_diagnostic(format!("refresh_api_token->{}", resp.status().as_u16()));
+                    self.record_diagnostic(format!(
+                        "refresh_api_token->{}",
+                        resp.status().as_u16()
+                    ));
                 }
             }
             self.set_api_token(None);
