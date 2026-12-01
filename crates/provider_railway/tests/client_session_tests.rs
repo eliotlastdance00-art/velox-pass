@@ -344,7 +344,7 @@ async fn login_request_and_verify_otp_on_login_path_do_not_trigger_session_expir
                     "200 OK",
                     &[
                         ("Content-Type", "text/x-component"),
-                        ("Set-Cookie", "rws_access=abc123; Path=/; HttpOnly"),
+                        ("Set-Cookie", "rws_access=abc123; Path=/; Max-Age=3600; HttpOnly"),
                     ],
                     "0:{\"a\":\"$@1\"}\n1:{\"ok\":true,\"data\":{\"verified\":true}}\n",
                 )
@@ -363,6 +363,7 @@ async fn login_request_and_verify_otp_on_login_path_do_not_trigger_session_expir
         .verify_otp("63935026", "123456", Locale::En)
         .await
         .unwrap();
+    assert!(provider.has_auth_cookies(), "expected auth cookie in pool");
     assert!(
         cookies.contains("rws_access"),
         "expected rws_access cookie, got: {cookies}"
