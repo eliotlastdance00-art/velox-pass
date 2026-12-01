@@ -473,8 +473,7 @@ fn diag_snippet(text: &str) -> String {
     if let Ok(val) = serde_json::from_str::<Value>(text) {
         return summarize_json_shape(&val);
     }
-    text.replace('<', " ")
-        .replace('>', " ")
+    text.replace(['<', '>'], " ")
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
