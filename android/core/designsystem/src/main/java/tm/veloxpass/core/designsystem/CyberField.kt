@@ -68,6 +68,7 @@ fun CyberField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     visualTransformation: VisualTransformation = VisualTransformation.None,
+    trailingIcon: (@Composable () -> Unit)? = null,
     fieldHeight: Dp = 48.dp,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -204,6 +205,7 @@ fun CyberField(
                         )
                     }
                 }
+                trailingIcon?.invoke()
             }
         }
     }

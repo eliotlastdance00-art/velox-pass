@@ -350,7 +350,7 @@
     <string name="checkout_pay_bank_web">Pay on Bank Page</string>
     <string name="checkout_bank_web_title">Bank Payment Page</string>
     <string name="checkout_choose_saved_card">Or use a saved card</string>
-    <string name="sniper_tap_for_logs">Tap card for live logs</string>
+    <string name="sniper_tap_for_logs">Live logs</string>
     <string name="sniper_logs_filter_all">All</string>
     <string name="sniper_logs_filter_success">Booking</string>
     <string name="sniper_logs_filter_error">Errors</string>

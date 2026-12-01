@@ -350,7 +350,7 @@
     <string name="checkout_pay_bank_web">Bankyň öz sahypasynda töle</string>
     <string name="checkout_bank_web_title">Bank Töleg Sahypasy</string>
     <string name="checkout_choose_saved_card">Ýa-da Profildäki karty saýla</string>
-    <string name="sniper_tap_for_logs">Loglary görmek üçin üstüne basyň</string>
+    <string name="sniper_tap_for_logs">Göni loglar</string>
     <string name="sniper_logs_filter_all">Ählisi</string>
     <string name="sniper_logs_filter_success">Bron</string>
     <string name="sniper_logs_filter_error">Ýalňyşlyk</string>

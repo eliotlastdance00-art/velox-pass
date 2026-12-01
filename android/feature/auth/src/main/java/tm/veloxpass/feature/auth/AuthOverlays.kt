@@ -25,7 +25,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -49,6 +48,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import tm.veloxpass.core.designsystem.CyberCard
+import tm.veloxpass.core.designsystem.CyberField
 import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.CyberStatusChip
 import tm.veloxpass.core.designsystem.R
@@ -119,12 +119,12 @@ fun CaptchaPromptDialog(
                         }
                     }
                 }
-                OutlinedTextField(
+                CyberField(
                     value = code,
                     onValueChange = { code = it.trim() },
-                    label = { Text(hint) },
+                    label = hint,
+                    monospace = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
-                    singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -369,7 +369,11 @@ fun PermissionsOnboardingDialog(
                 onClick = onOpenPermissions,
                 colors = ButtonDefaults.buttonColors(containerColor = CyberPalette.Cyan),
             ) {
-                Text(stringResource(R.string.perm_onboarding_open), color = CyberPalette.Obsidian, fontWeight = FontWeight.Bold)
+                Text(
+                    text = stringResource(R.string.perm_onboarding_open),
+                    color = CyberPalette.Obsidian,
+                    fontWeight = FontWeight.Bold,
+                )
             }
         },
         dismissButton = {
