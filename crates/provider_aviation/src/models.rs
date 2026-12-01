@@ -22,34 +22,83 @@ pub struct ApiAuthLoginRequest<'a> {
     pub password: &'a str,
 }
 
-#[derive(Debug, Clone, Deserialize)]
-pub struct ApiTokenEnvelope {
-    #[serde(default)]
-    pub token: Option<String>,
-    #[serde(default)]
-    pub data: Option<ApiTokenInner>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct ApiTokenInner {
-    #[serde(default)]
-    pub token: Option<String>,
-}
-
-impl ApiTokenEnvelope {
-    pub fn into_token(self) -> Option<String> {
-        self.token.filter(|t| !t.trim().is_empty()).or_else(|| {
-            self.data
-                .and_then(|d| d.token)
-                .filter(|t| !t.trim().is_empty())
-        })
-    }
-}
-
 #[derive(Debug, Clone, Serialize)]
 pub struct CustomerLoginRequest<'a> {
     pub phone: &'a str,
     pub password: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub key: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub captcha_api: &'a str,
+}
+
+/// Extract an auth/customer bearer token from any `.tm` JSON login/refresh shape,
+/// detecting HTTP-200 captcha challenges (`isCaptcha: true`) and error payloads.
+pub fn extract_auth_token_from_value(v: &Value) -> Result<Option<String>, DomainError> {
+    let is_captcha = v.get("isCaptcha").and_then(Value::as_bool) == Some(true)
+        || v.get("data")
+            .and_then(|d| d.get("isCaptcha"))
+            .and_then(Value::as_bool)
+            == Some(true);
+    if is_captcha {
+        return Err(DomainError::InvalidCaptcha);
+    }
+
+    let candidates = [
+        v.get("token").and_then(Value::as_str),
+        v.get("access_token").and_then(Value::as_str),
+        v.get("customer_token").and_then(Value::as_str),
+        v.get("data").and_then(Value::as_str),
+        v.get("data").and_then(|d| d.get("token")).and_then(Value::as_str),
+        v.get("data")
+            .and_then(|d| d.get("access_token"))
+            .and_then(Value::as_str),
+        v.get("data")
+            .and_then(|d| d.get("customer_token"))
+            .and_then(Value::as_str),
+        v.get("result").and_then(|r| r.get("token")).and_then(Value::as_str),
+        v.get("result")
+            .and_then(|r| r.get("access_token"))
+            .and_then(Value::as_str),
+    ];
+
+    for raw in candidates.into_iter().flatten() {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() {
+            return Ok(Some(trimmed.to_string()));
+        }
+    }
+    Ok(None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn extracts_auth_tokens_across_tm_response_shapes() {
+        assert_eq!(
+            extract_auth_token_from_value(&json!({"token": "t1"})),
+            Ok(Some("t1".into()))
+        );
+        assert_eq!(
+            extract_auth_token_from_value(&json!({"access_token": "t2"})),
+            Ok(Some("t2".into()))
+        );
+        assert_eq!(
+            extract_auth_token_from_value(&json!({"data": {"access_token": "t3"}})),
+            Ok(Some("t3".into()))
+        );
+        assert_eq!(
+            extract_auth_token_from_value(&json!({"data": "t4"})),
+            Ok(Some("t4".into()))
+        );
+        assert_eq!(
+            extract_auth_token_from_value(&json!({"isCaptcha": true})),
+            Err(DomainError::InvalidCaptcha)
+        );
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]

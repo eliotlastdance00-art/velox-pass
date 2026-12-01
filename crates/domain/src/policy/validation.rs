@@ -20,7 +20,7 @@ pub fn normalize_turkmen_phone(raw: &str) -> Result<String, DomainError> {
     }
 
     let prefix = &digits[..2];
-    if !matches!(prefix, "61" | "62" | "63" | "64" | "65" | "71") {
+    if !matches!(prefix, "60" | "61" | "62" | "63" | "64" | "65" | "70" | "71") {
         return Err(DomainError::BadOperatorCode);
     }
 

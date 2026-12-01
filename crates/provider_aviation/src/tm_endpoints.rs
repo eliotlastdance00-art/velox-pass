@@ -6,9 +6,10 @@ use velox_domain::model::transport::Locale;
 use velox_domain::ports::{CaptchaChallenge, CaptchaKind};
 use velox_infra_http::RequestPriority;
 
+use crate::error_mapper::map_tm_http_error_for_path;
 use crate::models::{
-    ApiTokenEnvelope, AvailableDatesForm, CustomerLoginRequest, FlightSearchRequest, RawAirport,
-    RawAvailableDate, RawAvailableDatesEnvelope, RawBank, RawCaptcha, RawCountry,
+    extract_auth_token_from_value, AvailableDatesForm, CustomerLoginRequest, FlightSearchRequest,
+    RawAirport, RawAvailableDate, RawAvailableDatesEnvelope, RawBank, RawCaptcha, RawCountry,
     RawFlightSearchData, RawFlightSearchEnvelope, RawOperationHistoryTicket, RawSummaryEnvelope,
     RawSummaryResult,
 };
@@ -28,22 +29,70 @@ impl TmClient {
         password: &str,
         locale: Locale,
     ) -> Result<String, DomainError> {
-        let req = CustomerLoginRequest {
-            phone: phone_with_prefix,
-            password,
-        };
-        let env: ApiTokenEnvelope = self
-            .post_json(
-                "api/v1/customers/auth/login",
-                &req,
-                locale,
-                RequestPriority::High,
-                false,
-            )
-            .await?;
-        let tok = env.into_token().ok_or(DomainError::SessionExpired)?;
-        self.set_customer_token(Some(tok.clone()));
-        Ok(tok)
+        let mut captcha_key = String::new();
+        let mut captcha_api = String::new();
+
+        for attempt in 0..=MAX_CAPTCHA_ATTEMPTS {
+            let req = CustomerLoginRequest {
+                phone: phone_with_prefix,
+                password,
+                key: &captcha_key,
+                captcha_api: &captcha_api,
+            };
+            let res = self
+                .post_json_raw_optional_api(
+                    "api/v1/customers/auth/login",
+                    &req,
+                    locale,
+                    RequestPriority::High,
+                )
+                .await;
+
+            match res {
+                Ok(text) => {
+                    let val: Value = serde_json::from_str(&text).map_err(|e| {
+                        DomainError::Protocol(format!("customer login decode error: {e}"))
+                    })?;
+                    match extract_auth_token_from_value(&val) {
+                        Ok(Some(tok)) => {
+                            self.set_customer_token(Some(tok.clone()));
+                            return Ok(tok);
+                        }
+                        Ok(None) => {
+                            let is_explicit_fail = val.get("success").and_then(Value::as_bool)
+                                == Some(false)
+                                || val.get("status").and_then(Value::as_bool) == Some(false);
+                            if is_explicit_fail {
+                                return Err(map_tm_http_error_for_path(
+                                    "api/v1/customers/auth/login",
+                                    401,
+                                    &text,
+                                    None,
+                                ));
+                            }
+                            return Err(DomainError::Protocol(
+                                "customer login response missing token".into(),
+                            ));
+                        }
+                        Err(DomainError::InvalidCaptcha) if attempt < MAX_CAPTCHA_ATTEMPTS => {
+                            let (key, answer) =
+                                self.solve_captcha_prompt(CaptchaKind::Search, locale).await?;
+                            captcha_key = key;
+                            captcha_api = answer;
+                        }
+                        Err(e) => return Err(e),
+                    }
+                }
+                Err(DomainError::InvalidCaptcha) if attempt < MAX_CAPTCHA_ATTEMPTS => {
+                    let (key, answer) =
+                        self.solve_captcha_prompt(CaptchaKind::Search, locale).await?;
+                    captcha_key = key;
+                    captcha_api = answer;
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        Err(DomainError::InvalidCaptcha)
     }
 
     pub async fn check_customer_info(&self, locale: Locale) -> Result<bool, DomainError> {

@@ -8,12 +8,38 @@ struct ErrorEnvelope {
     #[serde(default)]
     error: Option<String>,
     #[serde(default)]
+    errors: Option<serde_json::Value>,
+    #[serde(default)]
     data: Option<serde_json::Value>,
+}
+
+fn extract_validation_errors(errors: &serde_json::Value) -> Option<String> {
+    let obj = errors.as_object()?;
+    let mut parts = Vec::new();
+    for val in obj.values() {
+        if let Some(arr) = val.as_array() {
+            for item in arr {
+                if let Some(s) = item.as_str().map(str::trim).filter(|s| !s.is_empty()) {
+                    parts.push(s.to_string());
+                }
+            }
+        } else if let Some(s) = val.as_str().map(str::trim).filter(|s| !s.is_empty()) {
+            parts.push(s.to_string());
+        }
+    }
+    if parts.is_empty() {
+        None
+    } else {
+        Some(parts.join("; "))
+    }
 }
 
 /// Extract the best human-readable error message from a `.tm` JSON error body.
 pub fn extract_server_message(body: &str) -> String {
     if let Ok(env) = serde_json::from_str::<ErrorEnvelope>(body) {
+        if let Some(detail) = env.errors.as_ref().and_then(extract_validation_errors) {
+            return detail;
+        }
         if let Some(msg) = env.message.filter(|s| !s.trim().is_empty()) {
             return msg;
         }
@@ -62,26 +88,46 @@ pub fn map_tm_http_error_for_path(
         };
     }
 
+    if norm_path == "api/v1/auth/login" || norm_path == "api/v1/refresh_api_token" {
+        return match status {
+            401 | 403 => {
+                DomainError::Protocol(format!("TM API gateway auth rejected ({status}): {msg}"))
+            }
+            400 | 404 | 422 => DomainError::InvalidForm(msg),
+            500..=599 => DomainError::Protocol(format!("TM server error ({status}): {msg}")),
+            _ => DomainError::Protocol(format!("TM HTTP {status}: {msg}")),
+        };
+    }
+
     if norm_path.contains("customers/auth/") {
         if lower.contains("captcha") {
             return DomainError::InvalidCaptcha;
         }
         if lower.contains("api key") || lower.contains("api_token") {
-            return DomainError::SessionExpired;
+            return DomainError::Protocol(format!("TM API key rejected: {msg}"));
         }
         if lower.contains("not found")
             || lower.contains("no user")
             || lower.contains("unregistered")
+            || lower.contains("does not exist")
             || lower.contains("tapylmady")
             || lower.contains("не найден")
         {
             return DomainError::UserNotFound;
         }
+        let is_phone_validation = status == 422
+            && (lower.contains("phone") || lower.contains("telefon") || lower.contains("телефон"))
+            && !lower.contains("password")
+            && !lower.contains("parol")
+            && !lower.contains("парол");
+        if is_phone_validation {
+            return DomainError::InvalidForm(msg);
+        }
         if matches!(status, 400 | 401 | 404 | 422) {
             return DomainError::InvalidCredentials;
         }
         if status == 403 {
-            return DomainError::SessionExpired;
+            return DomainError::Protocol(format!("TM customer login forbidden (403): {msg}"));
         }
     }
 
@@ -185,5 +231,27 @@ mod tests {
             map_tm_http_error_for_path("api/v1/GetAirAvailability", 401, "", None),
             DomainError::InvalidCaptcha
         );
+        assert!(matches!(
+            map_tm_http_error_for_path("api/v1/auth/login", 401, r#"{"message":"bad"}"#, None),
+            DomainError::Protocol(_)
+        ));
+        assert!(matches!(
+            map_tm_http_error_for_path(
+                "api/v1/customers/auth/login",
+                422,
+                r#"{"errors":{"phone":["The phone format is invalid."]}}"#,
+                None,
+            ),
+            DomainError::InvalidForm(_)
+        ));
+        assert!(matches!(
+            map_tm_http_error_for_path(
+                "api/v1/customers/auth/login",
+                403,
+                r#"{"message":"Forbidden"}"#,
+                None,
+            ),
+            DomainError::Protocol(_)
+        ));
     }
 }

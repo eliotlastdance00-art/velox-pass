@@ -2,7 +2,7 @@ use std::sync::{Arc, RwLock};
 use std::time::Instant;
 
 use reqwest::header::{
-    HeaderMap, HeaderValue, ACCEPT_LANGUAGE, AUTHORIZATION, CONTENT_TYPE, USER_AGENT,
+    HeaderMap, HeaderValue, ACCEPT, ACCEPT_LANGUAGE, AUTHORIZATION, CONTENT_TYPE, USER_AGENT,
 };
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -14,8 +14,8 @@ use velox_domain::ports::{CaptchaPrompt, RejectCaptchaPrompt};
 use velox_infra_http::{parse_retry_after_header, HttpSessionPool, RequestPriority};
 
 use crate::config::AviationConfig;
-use crate::error_mapper::{map_tm_http_error, map_tm_http_error_for_path};
-use crate::models::{ApiAuthLoginRequest, ApiTokenEnvelope};
+use crate::error_mapper::map_tm_http_error_for_path;
+use crate::models::{extract_auth_token_from_value, ApiAuthLoginRequest};
 
 pub(crate) enum RequestPayload<'a> {
     Empty,
@@ -89,6 +89,7 @@ impl TmClient {
         headers.insert(USER_AGENT, ua);
 
         let lang = HeaderValue::from_static(locale.as_code());
+        headers.insert(ACCEPT, HeaderValue::from_static("application/json"));
         headers.insert("X-Language", lang.clone());
         headers.insert(ACCEPT_LANGUAGE, lang);
 
@@ -140,8 +141,8 @@ impl TmClient {
             {
                 if resp.status().is_success() {
                     if let Ok(text) = resp.text().await {
-                        if let Ok(env) = serde_json::from_str::<ApiTokenEnvelope>(&text) {
-                            if let Some(tok) = env.into_token() {
+                        if let Ok(val) = serde_json::from_str::<Value>(&text) {
+                            if let Ok(Some(tok)) = extract_auth_token_from_value(&val) {
                                 self.set_api_token(Some(tok.clone()));
                                 return Ok(tok);
                             }
@@ -189,7 +190,12 @@ impl TmClient {
                     retry_after_sec: Some(wait_s),
                 });
             }
-            return Err(map_tm_http_error(status, &text, retry_hdr));
+            return Err(map_tm_http_error_for_path(
+                "api/v1/auth/login",
+                status,
+                &text,
+                retry_hdr,
+            ));
         }
 
         self.pool
@@ -197,13 +203,111 @@ impl TmClient {
             .record_success_for(RequestPriority::High)
             .await;
 
-        let env: ApiTokenEnvelope = serde_json::from_str(&text)
+        let val: Value = serde_json::from_str(&text)
             .map_err(|e| DomainError::Protocol(format!("api auth decode failed: {e}")))?;
-        let tok = env
-            .into_token()
+        let tok = extract_auth_token_from_value(&val)?
             .ok_or_else(|| DomainError::Protocol("api auth response missing token".into()))?;
         self.set_api_token(Some(tok.clone()));
         Ok(tok)
+    }
+
+    pub(crate) async fn post_json_raw_optional_api<B: Serialize>(
+        &self,
+        path: &str,
+        body: &B,
+        locale: Locale,
+        priority: RequestPriority,
+    ) -> Result<String, DomainError> {
+        let val = serde_json::to_value(body)
+            .map_err(|e| DomainError::Protocol(format!("JSON encode error on {path}: {e}")))?;
+        let api_tok = self.ensure_api_token(locale).await.ok();
+        let res = self
+            .send_with_tokens(
+                reqwest::Method::POST,
+                path,
+                locale,
+                priority,
+                api_tok.as_deref(),
+                None,
+                RequestPayload::Json(&val),
+            )
+            .await;
+        match res {
+            Ok(text) => Ok(text),
+            Err(DomainError::SessionExpired) if api_tok.is_some() => {
+                let refreshed = self.refresh_api_token(locale).await.ok();
+                self.send_with_tokens(
+                    reqwest::Method::POST,
+                    path,
+                    locale,
+                    priority,
+                    refreshed.as_deref(),
+                    None,
+                    RequestPayload::Json(&val),
+                )
+                .await
+            }
+            Err(e) => Err(e),
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn send_with_tokens(
+        &self,
+        method: reqwest::Method,
+        path: &str,
+        locale: Locale,
+        priority: RequestPriority,
+        api_tok: Option<&str>,
+        cust_tok: Option<&str>,
+        payload: RequestPayload<'_>,
+    ) -> Result<String, DomainError> {
+        self.pool.governor().acquire(priority).await?;
+        let is_multipart = matches!(payload, RequestPayload::Multipart { .. });
+        let mut headers = self.base_headers(locale, api_tok, cust_tok, !is_multipart)?;
+        let mut req = self.pool.http().request(method, self.url(path));
+        req = match &payload {
+            RequestPayload::Empty => req.headers(headers),
+            RequestPayload::Json(v) => req.headers(headers).json(v),
+            RequestPayload::Multipart { boundary, body } => {
+                let ct = HeaderValue::from_str(&format!("multipart/form-data; boundary={boundary}"))
+                    .map_err(|e| {
+                        DomainError::Protocol(format!("invalid multipart header: {e}"))
+                    })?;
+                headers.insert(CONTENT_TYPE, ct);
+                req.headers(headers).body(body.clone())
+            }
+        };
+
+        let req_started = Instant::now();
+        let resp = req
+            .send()
+            .await
+            .map_err(|e| DomainError::Protocol(format!("TM request {path} failed: {e}")))?;
+        self.pool
+            .update_clock_offset_with_rtt(resp.headers(), req_started.elapsed());
+        let retry_hdr = parse_retry_after_header(resp.headers());
+        let status = resp.status().as_u16();
+        let text = resp
+            .text()
+            .await
+            .map_err(|e| DomainError::Protocol(format!("TM response {path} failed: {e}")))?;
+
+        if (200..300).contains(&status) {
+            self.pool.governor().record_success_for(priority).await;
+            return Ok(text);
+        }
+        if status == 429 || status == 450 {
+            let wait_s = self
+                .pool
+                .governor()
+                .record_rate_limited_for(priority, retry_hdr)
+                .await;
+            return Err(DomainError::RateLimited {
+                retry_after_sec: Some(wait_s),
+            });
+        }
+        Err(map_tm_http_error_for_path(path, status, &text, retry_hdr))
     }
 
     pub(crate) async fn send_raw(
@@ -226,66 +330,43 @@ impl TmClient {
 
         let mut api_tok = self.ensure_api_token(locale).await?;
         for attempt in 0..=1 {
-            self.pool.governor().acquire(priority).await?;
-            let is_multipart = matches!(payload, RequestPayload::Multipart { .. });
-            let mut headers =
-                self.base_headers(locale, Some(&api_tok), cust_tok.as_deref(), !is_multipart)?;
-            let mut req = self.pool.http().request(method.clone(), self.url(path));
-            req = match &payload {
-                RequestPayload::Empty => req.headers(headers),
-                RequestPayload::Json(v) => req.headers(headers).json(v),
-                RequestPayload::Multipart { boundary, body } => {
-                    let ct =
-                        HeaderValue::from_str(&format!("multipart/form-data; boundary={boundary}"))
-                            .map_err(|e| {
-                                DomainError::Protocol(format!("invalid multipart header: {e}"))
-                            })?;
-                    headers.insert(CONTENT_TYPE, ct);
-                    req.headers(headers).body(body.clone())
+            match self
+                .send_with_tokens(
+                    method.clone(),
+                    path,
+                    locale,
+                    priority,
+                    Some(&api_tok),
+                    cust_tok.as_deref(),
+                    match &payload {
+                        RequestPayload::Empty => RequestPayload::Empty,
+                        RequestPayload::Json(v) => RequestPayload::Json(v),
+                        RequestPayload::Multipart { boundary, body } => RequestPayload::Multipart {
+                            boundary: boundary.clone(),
+                            body: body.clone(),
+                        },
+                    },
+                )
+                .await
+            {
+                Ok(text) => return Ok(text),
+                Err(DomainError::SessionExpired) if attempt == 0 => {
+                    if let Ok(new_tok) = self.refresh_api_token(locale).await {
+                        api_tok = new_tok;
+                        continue;
+                    }
+                    if attach_customer {
+                        self.set_customer_token(None);
+                    }
+                    return Err(DomainError::SessionExpired);
                 }
-            };
-
-            let req_started = Instant::now();
-            let resp = req
-                .send()
-                .await
-                .map_err(|e| DomainError::Protocol(format!("TM request {path} failed: {e}")))?;
-            self.pool
-                .update_clock_offset_with_rtt(resp.headers(), req_started.elapsed());
-            let retry_hdr = parse_retry_after_header(resp.headers());
-            let status = resp.status().as_u16();
-            let text = resp
-                .text()
-                .await
-                .map_err(|e| DomainError::Protocol(format!("TM response {path} failed: {e}")))?;
-
-            if (200..300).contains(&status) {
-                self.pool.governor().record_success_for(priority).await;
-                return Ok(text);
-            }
-
-            if status == 429 || status == 450 {
-                let wait_s = self
-                    .pool
-                    .governor()
-                    .record_rate_limited_for(priority, retry_hdr)
-                    .await;
-                return Err(DomainError::RateLimited {
-                    retry_after_sec: Some(wait_s),
-                });
-            }
-
-            let mapped = map_tm_http_error_for_path(path, status, &text, retry_hdr);
-            if mapped == DomainError::SessionExpired && attempt == 0 {
-                if let Ok(new_tok) = self.refresh_api_token(locale).await {
-                    api_tok = new_tok;
-                    continue;
+                Err(mapped) => {
+                    if mapped == DomainError::SessionExpired && attach_customer {
+                        self.set_customer_token(None);
+                    }
+                    return Err(mapped);
                 }
             }
-            if mapped == DomainError::SessionExpired && attach_customer {
-                self.set_customer_token(None);
-            }
-            return Err(mapped);
         }
         Err(DomainError::SessionExpired)
     }
