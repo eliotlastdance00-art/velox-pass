@@ -183,7 +183,8 @@ pub fn localized_domain_message(err: &DomainError, locale: Locale) -> String {
         (DomainError::UserNotFound, Locale::Ru) => "Пользователь с этим номером не найден".into(),
         (DomainError::UserNotFound, Locale::En) => "Account not found for this phone number".into(),
         (DomainError::InvalidCredentials, Locale::Tk) => {
-            "Telefon ýa-da açar söz nädogry, ýa-da turkmenistanairlines.tm hasaby döredilmedik".into()
+            "Telefon ýa-da açar söz nädogry, ýa-da turkmenistanairlines.tm hasaby döredilmedik"
+                .into()
         }
         (DomainError::InvalidCredentials, Locale::Ru) => {
             "Неверный телефон или пароль, либо аккаунт turkmenistanairlines.tm не создан".into()
