@@ -405,3 +405,25 @@ pub struct FfiSessionSecrets {
     pub rail_mobile_tokens_json: Option<String>,
     pub air_customer_token: Option<String>,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FfiHttpHeader {
+    pub name: String,
+    pub value: String,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct FfiNativeHttpRequest {
+    pub method: String,
+    pub url: String,
+    pub headers: Vec<FfiHttpHeader>,
+    pub body: Option<Vec<u8>>,
+    pub timeout_ms: u64,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct FfiNativeHttpResponse {
+    pub status: u16,
+    pub headers: Vec<FfiHttpHeader>,
+    pub body: Vec<u8>,
+}

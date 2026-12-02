@@ -17,7 +17,7 @@ use velox_provider_aviation::{AviationConfig, AviationProvider};
 use velox_provider_railway::provider::{RailwayProvider, DEFAULT_RAILWAY_BASE_URL};
 use velox_provider_railway::RailTransportMode;
 
-use crate::callbacks::FfiCaptchaSolver;
+use crate::callbacks::{FfiCaptchaSolver, FfiNativeHttpTransport, NativeHttpAdapter};
 use crate::dto_common::{
     FfiAirport, FfiLicenseRequest, FfiLicenseState, FfiLocale, FfiScheduleEntry, FfiSessionSecrets,
     FfiStation, FfiWagonLayout,
@@ -219,6 +219,15 @@ impl VeloxEngine {
 
     pub fn set_captcha_solver(&self, solver: Option<Box<dyn FfiCaptchaSolver>>) {
         self.captcha_prompt.set_solver(solver);
+    }
+
+    pub fn set_native_http_transport(&self, transport: Option<Box<dyn FfiNativeHttpTransport>>) {
+        let bridge = transport.map(|t| {
+            let arc: Arc<dyn FfiNativeHttpTransport> = Arc::from(t);
+            Arc::new(NativeHttpAdapter::new(arc)) as Arc<dyn velox_infra_http::NativeHttpBridge>
+        });
+        self.air_pool.set_native_bridge(bridge.clone());
+        self.rail_pool.set_native_bridge(bridge);
     }
 
     pub fn configure_device_license(

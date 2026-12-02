@@ -842,3 +842,61 @@ async fn search_attaches_customer_token_when_logged_in_and_maps_330() {
     let offers = provider.search_availability(&q, Locale::Tk).await.unwrap();
     assert!(offers.is_empty());
 }
+
+struct MockNativeHttpBridge {
+    calls: AtomicUsize,
+}
+
+#[async_trait]
+impl velox_infra_http::NativeHttpBridge for MockNativeHttpBridge {
+    async fn execute(
+        &self,
+        req: velox_infra_http::NativeHttpRequest,
+    ) -> Result<velox_infra_http::NativeHttpResponse, String> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        let body = if req.url.ends_with("/api/v1/auth/login") {
+            r#"{"token":"native-api-tok"}"#
+        } else if req.url.ends_with("/api/v1/customers/auth/login") {
+            let auth = req
+                .headers
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case("authorization"))
+                .map(|(_, v)| v.as_str());
+            assert_eq!(auth, Some("Bearer native-api-tok"));
+            r#"{"token":"native-cust-tok"}"#
+        } else {
+            "{}"
+        };
+        Ok(velox_infra_http::NativeHttpResponse {
+            status: 200,
+            headers: vec![("Content-Type".into(), "application/json".into())],
+            body: body.as_bytes().to_vec(),
+        })
+    }
+}
+
+#[tokio::test]
+async fn tm_client_falls_back_to_native_http_bridge_when_reqwest_fails() {
+    // Bind and drop immediately so port refuses connections on reqwest.
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let dead_addr = listener.local_addr().unwrap();
+    drop(listener);
+
+    let pool = Arc::new(HttpSessionPool::new().unwrap());
+    let bridge = Arc::new(MockNativeHttpBridge {
+        calls: AtomicUsize::new(0),
+    });
+    pool.set_native_bridge(Some(bridge.clone()));
+
+    let cfg = AviationConfig {
+        base_url: format!("http://{dead_addr}"),
+        ..Default::default()
+    };
+    let provider = AviationProvider::new(cfg, pool, None);
+    let cust_tok = provider
+        .login_customer("63123456", "pw123", Locale::Tk)
+        .await
+        .unwrap();
+    assert_eq!(cust_tok, "native-cust-tok");
+    assert_eq!(bridge.calls.load(Ordering::SeqCst), 2);
+}

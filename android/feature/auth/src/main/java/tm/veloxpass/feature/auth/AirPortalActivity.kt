@@ -198,6 +198,17 @@ class AirPortalActivity : ComponentActivity() {
         private const val PORTAL_TOKEN_PROBE_JS = """
             (function() {
               try {
+                function tryExtractJson(raw) {
+                  try {
+                    var j = JSON.parse(raw);
+                    var d = j && j.data;
+                    var t = (j && (j.token || j.access_token || j.customer_token))
+                      || (d && (d.token || d.access_token || d.customer_token)) || '';
+                    if (typeof t === 'string' && t.length >= 16 && window.VeloxAirPortalBridge) {
+                      window.VeloxAirPortalBridge.onTokenCaptured(t);
+                    }
+                  } catch (e) {}
+                }
                 if (!window.__veloxHooked) {
                   window.__veloxHooked = true;
                   var origFetch = window.fetch;
@@ -207,28 +218,40 @@ class AirPortalActivity : ComponentActivity() {
                         try {
                           var url = (resp && resp.url) || '';
                           if (url.indexOf('/auth/') !== -1 || url.indexOf('/customers/') !== -1) {
-                            resp.clone().json().then(function(j) {
-                              var d = j && j.data;
-                              var t = (j && (j.token || j.access_token || j.customer_token))
-                                || (d && (d.token || d.access_token || d.customer_token)) || '';
-                              if (typeof t === 'string' && t.length >= 16 && window.VeloxAirPortalBridge) {
-                                window.VeloxAirPortalBridge.onTokenCaptured(t);
-                              }
-                            }).catch(function(){});
+                            resp.clone().text().then(tryExtractJson).catch(function(){});
                           }
                         } catch (e) {}
                         return resp;
                       });
                     };
                   }
+                  var origOpen = XMLHttpRequest.prototype.open;
+                  var origSend = XMLHttpRequest.prototype.send;
+                  XMLHttpRequest.prototype.open = function(m, url) {
+                    this.__veloxUrl = url || '';
+                    return origOpen.apply(this, arguments);
+                  };
+                  XMLHttpRequest.prototype.send = function() {
+                    this.addEventListener('load', function() {
+                      try {
+                        var u = this.__veloxUrl || '';
+                        if ((u.indexOf('/auth/') !== -1 || u.indexOf('/customers/') !== -1) && this.responseText) {
+                          tryExtractJson(this.responseText);
+                        }
+                      } catch (e) {}
+                    });
+                    return origSend.apply(this, arguments);
+                  };
                 }
-                var keys = ['customer_token', 'token', 'access_token', 'auth_token', 'jwt'];
+                var keys = ['customer_token', 'token', 'access_token', 'auth_token', 'jwt', 'auth._token.local'];
                 for (var i = 0; i < keys.length; i++) {
                   var v = localStorage.getItem(keys[i]) || sessionStorage.getItem(keys[i]);
                   if (v && v.length >= 16) {
-                    var clean = v.replace(/^"|"$/g, '');
-                    if (window.VeloxAirPortalBridge) window.VeloxAirPortalBridge.onTokenCaptured(clean);
-                    return clean;
+                    var clean = v.replace(/^Bearer\s+/i, '').replace(/^"|"$/g, '');
+                    if (clean.length >= 16) {
+                      if (window.VeloxAirPortalBridge) window.VeloxAirPortalBridge.onTokenCaptured(clean);
+                      return clean;
+                    }
                   }
                 }
               } catch (e) {}

@@ -1,6 +1,13 @@
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 use std::time::Duration;
+
+pub mod native_bridge;
+
+pub use native_bridge::{
+    format_error_chain, headers_to_pairs, pairs_to_header_map, NativeHttpBridge,
+    NativeHttpRequest, NativeHttpResponse,
+};
 
 use async_trait::async_trait;
 use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
@@ -210,6 +217,7 @@ pub struct HttpSessionPool {
     server_offset_ms: Arc<AtomicI64>,
     clock_synced: Arc<AtomicBool>,
     last_rtt_ms: Arc<AtomicI64>,
+    native_bridge: Arc<RwLock<Option<Arc<dyn NativeHttpBridge>>>>,
 }
 
 /// Computes an RTT-compensated server clock offset (`server_now - local_now`) from a 1-second
@@ -274,7 +282,18 @@ impl HttpSessionPool {
             server_offset_ms: Arc::new(AtomicI64::new(0)),
             clock_synced: Arc::new(AtomicBool::new(false)),
             last_rtt_ms: Arc::new(AtomicI64::new(-1)),
+            native_bridge: Arc::new(RwLock::new(None)),
         })
+    }
+
+    pub fn set_native_bridge(&self, bridge: Option<Arc<dyn NativeHttpBridge>>) {
+        if let Ok(mut guard) = self.native_bridge.write() {
+            *guard = bridge;
+        }
+    }
+
+    pub fn native_bridge(&self) -> Option<Arc<dyn NativeHttpBridge>> {
+        self.native_bridge.read().ok().and_then(|g| g.clone())
     }
 
     pub fn http(&self) -> &Client {

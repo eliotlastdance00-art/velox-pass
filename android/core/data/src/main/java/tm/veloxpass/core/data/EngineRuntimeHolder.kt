@@ -58,6 +58,7 @@ class EngineRuntimeHolder @Inject constructor(
             ).also { eng ->
                 migrateAndHydrateSessionSecrets(eng)
                 eng.setCaptchaSolver(captchaBridge)
+                eng.setNativeHttpTransport(AndroidNativeHttpBridge)
                 _licenseState.value = configureLicense(eng)
             }
             engineRef = created
