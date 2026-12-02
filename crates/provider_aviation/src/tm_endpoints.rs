@@ -203,7 +203,12 @@ impl TmClient {
             CaptchaKind::Booking => "api/v1/captcha/booking",
         };
         let val: Value = self
-            .get_json(path, locale, RequestPriority::Normal, CustomerAuth::Optional)
+            .get_json(
+                path,
+                locale,
+                RequestPriority::Normal,
+                CustomerAuth::Optional,
+            )
             .await?;
         RawCaptchaCapture::from_json_value(&val)
     }
