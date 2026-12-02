@@ -437,6 +437,7 @@
     <string name="captcha_lab_clear">Очистить</string>
     <string name="captcha_lab_label_hint">Символы с фото</string>
     <string name="captcha_lab_save">Сохр.</string>
+    <string name="captcha_lab_saved">Сохр. ✓</string>
     <string name="captcha_lab_empty">Пока нет образцов CAPTCHA. Нажмите Взять 1 или выполните поиск Авиа.</string>
     <string name="captcha_lab_copied">CAPTCHA JSON скопирован</string>
     <string name="captcha_lab_close">Закрыть</string>

@@ -24,13 +24,25 @@ class TmCaptchaAutoSolverTest {
         }
     }
 
-    private fun loadSampleImagePixels(): Triple<IntArray, Int, Int> {
+    private fun loadBundledCnnModel(): TmCaptchaCnnModel {
         val candidates = listOf(
-            File("src/test/resources/mews_sample_24297.argb"),
-            File("android/core/data/src/test/resources/mews_sample_24297.argb"),
+            File("src/main/assets/tm_captcha_cnn.bin"),
+            File("android/core/data/src/main/assets/tm_captcha_cnn.bin"),
         )
         val file = candidates.firstOrNull { it.exists() }
-            ?: error("mews_sample_24297.argb not found from ${File(".").absolutePath}")
+            ?: error("tm_captcha_cnn.bin not found from ${File(".").absolutePath}")
+        return requireNotNull(TmCaptchaCnnModel.load(file.readBytes())) {
+            "Failed to parse tm_captcha_cnn.bin"
+        }
+    }
+
+    private fun loadArgbFixture(name: String): Triple<IntArray, Int, Int> {
+        val candidates = listOf(
+            File("src/test/resources/$name"),
+            File("android/core/data/src/test/resources/$name"),
+        )
+        val file = candidates.firstOrNull { it.exists() }
+            ?: error("$name not found from ${File(".").absolutePath}")
         val buf = ByteBuffer.wrap(file.readBytes()).order(ByteOrder.LITTLE_ENDIAN)
         val w = buf.short.toInt() and 0xFFFF
         val h = buf.short.toInt() and 0xFFFF
@@ -64,10 +76,26 @@ class TmCaptchaAutoSolverTest {
     fun loadsQuantizedMlpModelAndSolvesMewsCaptchaFixture() {
         val model = loadBundledModel()
         assertNotNull(model)
-        val (pixels, w, h) = loadSampleImagePixels()
+        val (pixels, w, h) = loadArgbFixture("mews_sample_24297.argb")
 
         val solved = CaptchaPixelCore.solveWithModel(pixels, w, h, model)
         assertEquals("24297", solved)
+    }
+
+    @Test
+    fun loadsQuantizedCnnEnsembleAndSolvesRealTmFixtures() {
+        val cnn = loadBundledCnnModel()
+        assertNotNull(cnn)
+        val fixtures = listOf(
+            "tm_sample_44694.argb" to "44694",
+            "tm_sample_29477.argb" to "29477",
+            "tm_sample_38008.argb" to "38008",
+        )
+        for ((name, expected) in fixtures) {
+            val (pixels, w, h) = loadArgbFixture(name)
+            val analysis = cnn.analyze(pixels, w, h)
+            assertEquals("Failed on $name (${analysis.rejectReason})", expected, analysis.prediction)
+        }
     }
 
     @Test
@@ -77,5 +105,9 @@ class TmCaptchaAutoSolverTest {
         val h = 40
         val blank = IntArray(w * h) { 0xFFFFFFFF.toInt() }
         assertNull(CaptchaPixelCore.solveWithModel(blank, w, h, model))
+
+        val cnn = loadBundledCnnModel()
+        val blankTm = IntArray(120 * 36) { 0xFFFFFFFF.toInt() }
+        assertNull(cnn.analyze(blankTm, 120, 36).prediction)
     }
 }

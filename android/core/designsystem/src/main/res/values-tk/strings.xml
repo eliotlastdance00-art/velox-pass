@@ -437,6 +437,7 @@
     <string name="captcha_lab_clear">Arassala</string>
     <string name="captcha_lab_label_hint">Suratdaky belgi</string>
     <string name="captcha_lab_save">Sakla</string>
+    <string name="captcha_lab_saved">Saklandy ✓</string>
     <string name="captcha_lab_empty">Entek CAPTCHA ýazgysy ýok. 1 Al basyň ýa-da Awia gözleg ediň.</string>
     <string name="captcha_lab_copied">CAPTCHA JSON göçürildi</string>
     <string name="captcha_lab_close">Ýap</string>

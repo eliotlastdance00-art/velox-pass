@@ -437,6 +437,7 @@
     <string name="captcha_lab_clear">Clear</string>
     <string name="captcha_lab_label_hint">Type exact chars</string>
     <string name="captcha_lab_save">Save</string>
+    <string name="captcha_lab_saved">Saved ✓</string>
     <string name="captcha_lab_empty">No CAPTCHA samples yet. Tap Fetch 1 or run an Air search.</string>
     <string name="captcha_lab_copied">CAPTCHA JSON copied</string>
     <string name="captcha_lab_close">Close</string>

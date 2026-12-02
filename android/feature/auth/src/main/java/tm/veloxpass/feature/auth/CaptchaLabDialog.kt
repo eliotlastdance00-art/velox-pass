@@ -291,11 +291,17 @@ private fun CaptchaSampleCard(
                     monospace = true,
                     modifier = Modifier.weight(1f),
                 )
+                val isSaved = labelInput.isNotBlank() && labelInput == rec.manualLabel
                 TextButton(
                     onClick = { onSaveLabel(labelInput) },
-                    enabled = labelInput.isNotBlank() && labelInput != rec.manualLabel,
+                    enabled = labelInput.isNotBlank() && !isSaved,
                 ) {
-                    Text(stringResource(R.string.captcha_lab_save), color = CyberPalette.Emerald)
+                    Text(
+                        text = stringResource(
+                            if (isSaved) R.string.captcha_lab_saved else R.string.captcha_lab_save,
+                        ),
+                        color = if (isSaved) CyberPalette.Cyan else CyberPalette.Emerald,
+                    )
                 }
             }
         }
