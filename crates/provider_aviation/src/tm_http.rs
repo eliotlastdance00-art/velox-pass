@@ -44,7 +44,15 @@ pub(crate) async fn execute_tm_http(
         }
     }
 
-    match run_reqwest(pool, method.clone(), url, headers.clone(), body_bytes.clone()).await {
+    match run_reqwest(
+        pool,
+        method.clone(),
+        url,
+        headers.clone(),
+        body_bytes.clone(),
+    )
+    .await
+    {
         Ok(out) => Ok(out),
         Err(req_err) => {
             record_diag(format!("{diag_path}->net_err:{req_err}"));

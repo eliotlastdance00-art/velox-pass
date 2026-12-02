@@ -5,8 +5,8 @@ use std::time::Duration;
 pub mod native_bridge;
 
 pub use native_bridge::{
-    format_error_chain, headers_to_pairs, pairs_to_header_map, NativeHttpBridge,
-    NativeHttpRequest, NativeHttpResponse,
+    format_error_chain, headers_to_pairs, pairs_to_header_map, NativeHttpBridge, NativeHttpRequest,
+    NativeHttpResponse,
 };
 
 use async_trait::async_trait;
