@@ -261,6 +261,15 @@ impl From<CaptchaKind> for FfiCaptchaKind {
     }
 }
 
+impl From<FfiCaptchaKind> for CaptchaKind {
+    fn from(v: FfiCaptchaKind) -> Self {
+        match v {
+            FfiCaptchaKind::Search => Self::Search,
+            FfiCaptchaKind::Booking => Self::Booking,
+        }
+    }
+}
+
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct FfiCaptchaChallenge {
     pub key: String,
