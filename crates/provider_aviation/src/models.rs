@@ -176,15 +176,66 @@ pub struct RawCaptcha {
 impl RawCaptcha {
     /// Strip `data:image/png;base64,` (22 chars) or generic `data:*;base64,` prefix and decode PNG bytes.
     pub fn decode_png(&self) -> Result<Vec<u8>, DomainError> {
-        let b64 = match self.img.find("base64,") {
-            Some(pos) => &self.img[pos + 7..],
-            None if self.img.len() > 22 && self.img.starts_with("data:") => &self.img[22..],
-            None => self.img.as_str(),
-        };
-        BASE64
-            .decode(b64.trim())
-            .map_err(|e| DomainError::Protocol(format!("invalid captcha base64: {e}")))
+        decode_captcha_img_bytes(&self.img)
     }
+}
+
+#[derive(Debug, Clone)]
+pub struct RawCaptchaCapture {
+    pub key: String,
+    pub raw_shape: String,
+    pub img_prefix: String,
+    pub image_bytes: Vec<u8>,
+}
+
+impl RawCaptchaCapture {
+    /// Parse a `.tm` `/api/v1/captcha/*` JSON response across top-level or `data`-wrapped shapes
+    /// while preserving original JSON shape and data-URI prefix telemetry.
+    pub fn from_json_value(val: &Value) -> Result<Self, DomainError> {
+        let raw_shape = summarize_json_shape(val);
+        let scope = val.get("data").filter(|d| d.is_object()).unwrap_or(val);
+        let key = scope
+            .get("key")
+            .or_else(|| val.get("key"))
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+        let img = scope
+            .get("img")
+            .or_else(|| scope.get("image"))
+            .or_else(|| val.get("img"))
+            .or_else(|| val.get("image"))
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .trim();
+        let img_prefix = match img.find("base64,") {
+            Some(pos) => img[..pos + 7].to_string(),
+            None => img.chars().take(48).collect(),
+        };
+        let image_bytes = decode_captcha_img_bytes(img)?;
+        Ok(Self {
+            key,
+            raw_shape,
+            img_prefix,
+            image_bytes,
+        })
+    }
+}
+
+fn decode_captcha_img_bytes(img: &str) -> Result<Vec<u8>, DomainError> {
+    let trimmed = img.trim();
+    if trimmed.starts_with("<svg") || trimmed.starts_with("<?xml") {
+        return Ok(trimmed.as_bytes().to_vec());
+    }
+    let b64 = match trimmed.find("base64,") {
+        Some(pos) => &trimmed[pos + 7..],
+        None if trimmed.len() > 22 && trimmed.starts_with("data:") => &trimmed[22..],
+        None => trimmed,
+    };
+    BASE64
+        .decode(b64.trim())
+        .map_err(|e| DomainError::Protocol(format!("invalid captcha base64: {e}")))
 }
 
 #[derive(Debug, Clone, Deserialize)]

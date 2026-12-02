@@ -426,4 +426,18 @@
     <string name="vault_pax_hint_air_intl">Pasport möhleti we raýatlyk Awia üçin ulanylýar (daşary ýurt uçuşlarynda hökmany).</string>
     <string name="vault_pax_exp_badge">MÖHL %1$s</string>
     <string name="vault_pax_rail_only">Diňe Demirýol</string>
+    <string name="captcha_lab_btn">CAPTCHA Data Lab</string>
+    <string name="captcha_lab_title">Awia CAPTCHA Ýygnaýjy</string>
+    <string name="captcha_lab_subtitle">Asyl .tm CAPTCHA suratlaryny, format maglumatyny we model seljermesini ýygnaýar (%1$d ýazgy).</string>
+    <string name="captcha_lab_auto_toggle">Awto-MLP çözüji</string>
+    <string name="captcha_lab_fetch_one">1 Al</string>
+    <string name="captcha_lab_fetch_five">5 Ýygna</string>
+    <string name="captcha_lab_share_zip">ZIP Paýlaş</string>
+    <string name="captcha_lab_copy_json">JSON Göçür</string>
+    <string name="captcha_lab_clear">Arassala</string>
+    <string name="captcha_lab_label_hint">Suratdaky belgi</string>
+    <string name="captcha_lab_save">Sakla</string>
+    <string name="captcha_lab_empty">Entek CAPTCHA ýazgysy ýok. 1 Al basyň ýa-da Awia gözleg ediň.</string>
+    <string name="captcha_lab_copied">CAPTCHA JSON göçürildi</string>
+    <string name="captcha_lab_close">Ýap</string>
 </resources>

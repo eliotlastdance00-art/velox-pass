@@ -426,4 +426,18 @@
     <string name="vault_pax_hint_air_intl">Срок паспорта и гражданство нужны для Авиа (обязательны для зарубежных рейсов).</string>
     <string name="vault_pax_exp_badge">СРОК %1$s</string>
     <string name="vault_pax_rail_only">Только ЖД</string>
+    <string name="captcha_lab_btn">CAPTCHA Data Lab</string>
+    <string name="captcha_lab_title">Сборщик CAPTCHA Авиа</string>
+    <string name="captcha_lab_subtitle">Сохраняет исходные .tm CAPTCHA, формат ответа и диагностику модели (%1$d записей).</string>
+    <string name="captcha_lab_auto_toggle">Авто-MLP решатель</string>
+    <string name="captcha_lab_fetch_one">Взять 1</string>
+    <string name="captcha_lab_fetch_five">Собрать 5</string>
+    <string name="captcha_lab_share_zip">ZIP Экспорт</string>
+    <string name="captcha_lab_copy_json">Копир. JSON</string>
+    <string name="captcha_lab_clear">Очистить</string>
+    <string name="captcha_lab_label_hint">Символы с фото</string>
+    <string name="captcha_lab_save">Сохр.</string>
+    <string name="captcha_lab_empty">Пока нет образцов CAPTCHA. Нажмите Взять 1 или выполните поиск Авиа.</string>
+    <string name="captcha_lab_copied">CAPTCHA JSON скопирован</string>
+    <string name="captcha_lab_close">Закрыть</string>
 </resources>

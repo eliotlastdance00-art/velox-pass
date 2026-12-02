@@ -10,7 +10,7 @@ use crate::error_mapper::map_tm_http_error_for_path;
 use crate::models::{
     extract_auth_token_from_value, summarize_json_shape, AvailableDatesForm, CustomerLoginRequest,
     FlightSearchRequest, RawAirport, RawAvailableDate, RawAvailableDatesEnvelope, RawBank,
-    RawCaptcha, RawCountry, RawFlightSearchData, RawFlightSearchEnvelope,
+    RawCaptchaCapture, RawCountry, RawFlightSearchData, RawFlightSearchEnvelope,
     RawOperationHistoryTicket, RawSummaryEnvelope, RawSummaryResult,
 };
 use crate::tm_client::{CustomerAuth, RequestPayload, TmClient};
@@ -193,6 +193,21 @@ impl TmClient {
         Ok(env.data)
     }
 
+    pub async fn fetch_captcha_sample(
+        &self,
+        kind: CaptchaKind,
+        locale: Locale,
+    ) -> Result<RawCaptchaCapture, DomainError> {
+        let path = match kind {
+            CaptchaKind::Search => "api/v1/captcha/finding",
+            CaptchaKind::Booking => "api/v1/captcha/booking",
+        };
+        let val: Value = self
+            .get_json(path, locale, RequestPriority::Normal, CustomerAuth::Optional)
+            .await?;
+        RawCaptchaCapture::from_json_value(&val)
+    }
+
     pub async fn fetch_captcha(
         &self,
         kind: CaptchaKind,
@@ -203,13 +218,13 @@ impl TmClient {
             CaptchaKind::Search => "api/v1/captcha/finding",
             CaptchaKind::Booking => "api/v1/captcha/booking",
         };
-        let raw: RawCaptcha = self
+        let val: Value = self
             .get_json(path, locale, RequestPriority::High, CustomerAuth::Optional)
             .await?;
-        let image_png_bytes = raw.decode_png()?;
+        let cap = RawCaptchaCapture::from_json_value(&val)?;
         Ok(CaptchaChallenge {
-            key: raw.key,
-            image_png_bytes,
+            key: cap.key,
+            image_png_bytes: cap.image_bytes,
             kind,
             attempt,
         })
@@ -221,9 +236,9 @@ impl TmClient {
         locale: Locale,
         attempt: usize,
     ) -> Result<(String, String), DomainError> {
-        let max_refreshes = if attempt < MAX_CAPTCHA_ATTEMPTS { 2 } else { 0 };
+        let max_refreshes = if attempt < MAX_CAPTCHA_ATTEMPTS { 1 } else { 0 };
         for refresh in 0..=max_refreshes {
-            let effective_attempt = if refresh == 2 && attempt < MAX_CAPTCHA_ATTEMPTS {
+            let effective_attempt = if refresh == 1 && attempt < MAX_CAPTCHA_ATTEMPTS {
                 MAX_CAPTCHA_ATTEMPTS as u8
             } else {
                 attempt as u8

@@ -44,6 +44,8 @@ class EngineRuntimeHolder @Inject constructor(
     private val _startupError = MutableStateFlow<String?>(null)
     val startupError: StateFlow<String?> = _startupError.asStateFlow()
 
+    internal val appContext: Context get() = context
+
     internal fun engineOrNull(): VeloxEngine? = engineRef
 
     internal fun requireEngine(): VeloxEngine {

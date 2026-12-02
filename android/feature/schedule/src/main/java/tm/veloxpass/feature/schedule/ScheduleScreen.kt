@@ -48,6 +48,7 @@ import tm.veloxpass.core.designsystem.AirDiagnosticBanner
 import tm.veloxpass.core.designsystem.OfflineErrorCard
 import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.designsystem.TacticalPrimaryButton
+import tm.veloxpass.core.designsystem.TacticalSecondaryButton
 import tm.veloxpass.core.designsystem.TransportModeSwitcher
 import tm.veloxpass.core.designsystem.classifyUiMessage
 import tm.veloxpass.core.model.RecentRouteRecord
@@ -77,6 +78,7 @@ data class ScheduleStrings(
 fun ScheduleScreen(
     strings: ScheduleStrings,
     onCreateSniperFromSchedule: (SchedulePrefill) -> Unit,
+    onOpenCaptchaLab: (() -> Unit)? = null,
     viewModel: ScheduleViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -180,7 +182,16 @@ fun ScheduleScreen(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OfflineErrorCard(error = classifyUiMessage(ctx, msg), onRetry = viewModel::search)
-                    if (state.mode == TransportVertical.AIR) AirDiagnosticBanner(diagnostic = state.airDiagnostic)
+                    if (state.mode == TransportVertical.AIR) {
+                        AirDiagnosticBanner(diagnostic = state.airDiagnostic)
+                        onOpenCaptchaLab?.let { openLab ->
+                            TacticalSecondaryButton(
+                                text = stringResource(R.string.captcha_lab_btn),
+                                onClick = openLab,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
                 }
             }
         }

@@ -11,7 +11,8 @@ use crate::callbacks::{
     CheckoutHostAdapter, FfiCheckoutHost, FfiTaskEventListener, ListenerBridge,
 };
 use crate::dto_common::{
-    FfiAirport, FfiBankKind, FfiLicenseState, FfiLocale, FfiScheduleEntry, FfiTransportMode,
+    FfiAirport, FfiBankKind, FfiCaptchaKind, FfiCaptchaSample, FfiLicenseState, FfiLocale,
+    FfiScheduleEntry, FfiTransportMode,
 };
 use crate::dto_offers::FfiTripOffer;
 use crate::dto_payment::{
@@ -114,6 +115,27 @@ impl VeloxEngine {
             .check_booking_session_alive(loc)
             .await
             .map_err(|e| FfiError::from_domain(e, loc))
+    }
+
+    pub async fn fetch_air_captcha_sample(
+        &self,
+        kind: FfiCaptchaKind,
+        locale: FfiLocale,
+    ) -> Result<FfiCaptchaSample, FfiError> {
+        let loc: Locale = locale.into();
+        let cap = self
+            .aviation
+            .client()
+            .fetch_captcha_sample(kind.into(), loc)
+            .await
+            .map_err(|e| FfiError::from_domain(e, loc))?;
+        Ok(FfiCaptchaSample {
+            key: cap.key,
+            kind,
+            raw_shape: cap.raw_shape,
+            img_prefix: cap.img_prefix,
+            image_bytes: cap.image_bytes,
+        })
     }
 
     pub async fn logout(&self, mode: FfiTransportMode, locale: FfiLocale) -> Result<(), FfiError> {

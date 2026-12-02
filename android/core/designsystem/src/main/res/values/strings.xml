@@ -426,4 +426,18 @@
     <string name="vault_pax_hint_air_intl">Passport expiry &amp; nationality are used for Air (required for international flights).</string>
     <string name="vault_pax_exp_badge">EXP %1$s</string>
     <string name="vault_pax_rail_only">Rail only</string>
+    <string name="captcha_lab_btn">CAPTCHA Data Lab</string>
+    <string name="captcha_lab_title">Air CAPTCHA Collector</string>
+    <string name="captcha_lab_subtitle">Captures raw .tm CAPTCHA images, format metadata, and model diagnostics (%1$d saved).</string>
+    <string name="captcha_lab_auto_toggle">Auto-MLP solver</string>
+    <string name="captcha_lab_fetch_one">Fetch 1</string>
+    <string name="captcha_lab_fetch_five">Collect 5</string>
+    <string name="captcha_lab_share_zip">Share ZIP</string>
+    <string name="captcha_lab_copy_json">Copy JSON</string>
+    <string name="captcha_lab_clear">Clear</string>
+    <string name="captcha_lab_label_hint">Type exact chars</string>
+    <string name="captcha_lab_save">Save</string>
+    <string name="captcha_lab_empty">No CAPTCHA samples yet. Tap Fetch 1 or run an Air search.</string>
+    <string name="captcha_lab_copied">CAPTCHA JSON copied</string>
+    <string name="captcha_lab_close">Close</string>
 </resources>

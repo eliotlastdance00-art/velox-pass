@@ -4,6 +4,14 @@ import java.util.ArrayDeque
 import kotlin.math.max
 import kotlin.math.min
 
+internal data class CaptchaPixelAnalysis(
+    val prediction: String?,
+    val rawComponents: Int,
+    val splitComponents: Int,
+    val minConfidence: Float?,
+    val rejectReason: String,
+)
+
 internal object CaptchaPixelCore {
     const val GRID_W = 16
     const val GRID_H = 24
@@ -14,29 +22,66 @@ internal object CaptchaPixelCore {
         width: Int,
         height: Int,
         model: CaptchaMlpModel,
-    ): String? {
-        if (width < 24 || height < 16) return null
+    ): String? = analyzeWithModel(pixels, width, height, model).prediction
+
+    fun analyzeWithModel(
+        pixels: IntArray,
+        width: Int,
+        height: Int,
+        model: CaptchaMlpModel,
+    ): CaptchaPixelAnalysis {
+        if (width < 24 || height < 16) {
+            return CaptchaPixelAnalysis(null, 0, 0, null, "too_small_${width}x$height")
+        }
         val mask = buildForegroundMask(pixels, width, height)
         val clean = removeThinLines(mask, width, height)
         val rawComps = extractComponents(clean, width, height)
-        if (rawComps.isEmpty()) return null
+        if (rawComps.isEmpty()) {
+            return CaptchaPixelAnalysis(null, 0, 0, null, "no_components")
+        }
 
         val splitComps = splitWideComponents(filterDominantComponents(rawComps), clean, width)
-        if (splitComps.size !in 4..6) return null
+        if (splitComps.size !in 4..6) {
+            return CaptchaPixelAnalysis(
+                prediction = null,
+                rawComponents = rawComps.size,
+                splitComponents = splitComps.size,
+                minConfidence = null,
+                rejectReason = "comp_count=${splitComps.size}(raw=${rawComps.size})",
+            )
+        }
 
+        return scoreComponents(splitComps, rawComps.size, pixels, width, height, model)
+    }
+
+    private fun scoreComponents(
+        splitComps: List<GlyphComp>,
+        rawCount: Int,
+        pixels: IntArray,
+        width: Int,
+        height: Int,
+        model: CaptchaMlpModel,
+    ): CaptchaPixelAnalysis {
         val ink = buildSoftInkMap(pixels)
         val sb = StringBuilder(splitComps.size)
-        var valid = true
+        var minConf = 1f
         for (comp in splitComps) {
             val feat = extractSoftFeatures(comp, ink, width, height)
             val pred = model.predictDigit(feat)
-            if (pred == null || pred.second < MIN_MODEL_CONFIDENCE) {
-                valid = false
-                break
-            }
+                ?: return CaptchaPixelAnalysis(null, rawCount, splitComps.size, null, "predict_null")
+            if (pred.second < minConf) minConf = pred.second
             sb.append(('0'.code + pred.first).toChar())
         }
-        return if (valid) sb.toString() else null
+        val digits = sb.toString()
+        val ok = minConf >= MIN_MODEL_CONFIDENCE
+        val reason = if (ok) "ok" else "low_conf=${"%.2f".format(minConf)}($digits)"
+        return CaptchaPixelAnalysis(
+            prediction = if (ok) digits else null,
+            rawComponents = rawCount,
+            splitComponents = splitComps.size,
+            minConfidence = minConf,
+            rejectReason = reason,
+        )
     }
 
     internal fun buildForegroundMask(pixels: IntArray, width: Int, height: Int): BooleanArray {

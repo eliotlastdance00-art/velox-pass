@@ -6,17 +6,23 @@ import uniffi.velox_app_ffi.FfiNativeHttpRequest
 import uniffi.velox_app_ffi.FfiNativeHttpResponse
 import uniffi.velox_app_ffi.FfiNativeHttpTransport
 import java.io.IOException
+import java.net.CookieManager
+import java.net.CookiePolicy
 import java.net.HttpURLConnection
 import java.net.URL
 
 internal object AndroidNativeHttpBridge : FfiNativeHttpTransport {
 
+    private val cookieManager = CookieManager(null, CookiePolicy.ACCEPT_ALL)
+
     override fun execute(request: FfiNativeHttpRequest): FfiNativeHttpResponse {
         val timeoutMs = request.timeoutMs.toInt().coerceIn(5_000, 30_000)
-        val conn = openConnection(request.url, request.method, timeoutMs, request.headers)
+        val url = URL(request.url)
+        val conn = openConnection(url, request.method, timeoutMs, request.headers)
         return try {
             writeRequestBody(conn, request.method, request.body)
             val status = conn.responseCode
+            runCatching { cookieManager.put(url.toURI(), conn.headerFields) }
             val respHeaders = extractResponseHeaders(conn)
             val respBytes = readResponseBytes(conn, status)
             FfiNativeHttpResponse(
@@ -34,20 +40,31 @@ internal object AndroidNativeHttpBridge : FfiNativeHttpTransport {
     }
 
     private fun openConnection(
-        urlStr: String,
+        url: URL,
         method: String,
         timeoutMs: Int,
         headers: List<FfiHttpHeader>,
     ): HttpURLConnection {
-        val url = URL(urlStr)
         return (url.openConnection() as HttpURLConnection).apply {
             requestMethod = method.uppercase()
             connectTimeout = minOf(timeoutMs, 12_000)
             readTimeout = timeoutMs
             instanceFollowRedirects = false
             useCaches = false
+            var hasCookieHeader = false
             for (h in headers) {
+                if (h.name.equals("Cookie", ignoreCase = true)) {
+                    hasCookieHeader = true
+                }
                 setRequestProperty(h.name, h.value)
+            }
+            if (!hasCookieHeader) {
+                val cookies = runCatching {
+                    cookieManager.get(url.toURI(), emptyMap())["Cookie"]
+                }.getOrNull().orEmpty().filter { it.isNotBlank() }
+                if (cookies.isNotEmpty()) {
+                    setRequestProperty("Cookie", cookies.joinToString("; "))
+                }
             }
         }
     }

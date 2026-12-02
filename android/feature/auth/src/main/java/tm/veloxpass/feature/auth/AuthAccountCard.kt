@@ -159,8 +159,24 @@ private fun AuthAccountCardContent(
                 state.mode == TransportVertical.RAIL -> RailAuthFields(state, strings, viewModel)
                 else -> AirAuthFields(state, strings, viewModel)
             }
+            if (state.mode == TransportVertical.AIR) {
+                AirCaptchaLabRow()
+            }
         }
     }
+}
+
+@Composable
+private fun AirCaptchaLabRow() {
+    var labOpen by remember { mutableStateOf(false) }
+    if (labOpen) {
+        CaptchaLabDialog(onDismiss = { labOpen = false })
+    }
+    TacticalSecondaryButton(
+        text = stringResource(R.string.captcha_lab_btn),
+        onClick = { labOpen = true },
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 @Composable

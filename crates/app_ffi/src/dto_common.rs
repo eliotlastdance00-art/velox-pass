@@ -427,3 +427,12 @@ pub struct FfiNativeHttpResponse {
     pub headers: Vec<FfiHttpHeader>,
     pub body: Vec<u8>,
 }
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct FfiCaptchaSample {
+    pub key: String,
+    pub kind: FfiCaptchaKind,
+    pub raw_shape: String,
+    pub img_prefix: String,
+    pub image_bytes: Vec<u8>,
+}

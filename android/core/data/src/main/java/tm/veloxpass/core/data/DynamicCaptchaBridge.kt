@@ -23,20 +23,45 @@ import javax.inject.Singleton
 @Singleton
 class DynamicCaptchaBridge @Inject constructor(
     @ApplicationContext private val context: Context,
+    internal val datasetStore: CaptchaDatasetStore,
 ) : FfiCaptchaSolver {
 
     private val _activePrompt = MutableStateFlow<CaptchaPromptRequest?>(null)
     val activePrompt: StateFlow<CaptchaPromptRequest?> = _activePrompt.asStateFlow()
 
+    private val _autoSolveEnabled = MutableStateFlow(true)
+    val autoSolveEnabled: StateFlow<Boolean> = _autoSolveEnabled.asStateFlow()
+
     private val pendingDeferred = AtomicReference<CompletableDeferred<String>?>(null)
+    private val lastChallengeKey = AtomicReference<String?>(null)
+
+    fun setAutoSolveEnabled(enabled: Boolean) {
+        _autoSolveEnabled.value = enabled
+    }
 
     override fun solveCaptcha(challenge: FfiCaptchaChallenge, locale: FfiLocale): String {
-        if (challenge.attempt.toInt() < MANUAL_FALLBACK_ATTEMPT) {
-            val autoSolved = TmCaptchaAutoSolver.solve(context, challenge.imagePngBytes)
+        val uiKind = when (challenge.kind) {
+            FfiCaptchaKind.SEARCH -> CaptchaKindUi.SEARCH
+            FfiCaptchaKind.BOOKING -> CaptchaKindUi.BOOKING
+        }
+        val report = TmCaptchaAutoSolver.analyze(context, challenge.imagePngBytes)
+        datasetStore.recordChallenge(
+            source = "bridge",
+            kind = uiKind,
+            key = challenge.key,
+            rawShape = "bridge_attempt_${challenge.attempt}",
+            imgPrefix = "",
+            imageBytes = challenge.imagePngBytes,
+            report = report,
+        )
+        lastChallengeKey.set(challenge.key)
+
+        if (_autoSolveEnabled.value && challenge.attempt.toInt() < MANUAL_FALLBACK_ATTEMPT) {
+            val autoSolved = report.prediction
             if (!autoSolved.isNullOrEmpty()) {
                 return autoSolved
             }
-            throw FfiException.InvalidCaptcha("Auto-solver requested cleaner captcha")
+            throw FfiException.InvalidCaptcha("Auto-solver: ${report.rejectReason}")
         }
 
         val deferred = CompletableDeferred<String>()
@@ -46,10 +71,7 @@ class DynamicCaptchaBridge @Inject constructor(
             requestId = UUID.randomUUID().toString(),
             key = challenge.key,
             imagePngBytes = challenge.imagePngBytes,
-            kind = when (challenge.kind) {
-                FfiCaptchaKind.SEARCH -> CaptchaKindUi.SEARCH
-                FfiCaptchaKind.BOOKING -> CaptchaKindUi.BOOKING
-            },
+            kind = uiKind,
         )
         _activePrompt.value = req
 
@@ -66,10 +88,21 @@ class DynamicCaptchaBridge @Inject constructor(
         if (clean.isEmpty()) {
             throw FfiException.Cancelled("CAPTCHA cancelled or timed out")
         }
+        datasetStore.updateVerdictByKey(challenge.key, "submitted_manual", manualLabel = clean)
         return clean
     }
 
-    fun markCaptchaConfirmed() = Unit
+    fun markCaptchaConfirmed() {
+        lastChallengeKey.getAndSet(null)?.let { key ->
+            datasetStore.updateVerdictByKey(key, "accepted")
+        }
+    }
+
+    fun markCaptchaFailed(verdict: String) {
+        lastChallengeKey.get()?.let { key ->
+            datasetStore.updateVerdictByKey(key, verdict)
+        }
+    }
 
     fun submitSolution(code: String) {
         val trimmed = code.trim()
