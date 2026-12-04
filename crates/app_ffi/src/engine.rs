@@ -161,7 +161,10 @@ impl VeloxEngine {
                 .register_gateway(senagat),
         );
 
-        let clock = Arc::new(SystemClock::with_pool(Arc::clone(&rail_pool)));
+        let clock = Arc::new(SystemClock::with_pools(vec![
+            Arc::clone(&rail_pool),
+            Arc::clone(&air_pool),
+        ]));
         let auth = Arc::new(AuthCoordinator::new());
         let search = SearchService::new(Arc::clone(&registry));
         let runner = SniperRunner::new(
@@ -263,7 +266,7 @@ impl VeloxEngine {
     }
 
     pub fn estimated_server_now_ms(&self) -> i64 {
-        chrono::Utc::now().timestamp_millis() + self.rail_pool.server_clock_offset_ms()
+        chrono::Utc::now().timestamp_millis() + self.server_clock_offset_ms()
     }
 
     pub fn has_rail_auth_cookies(&self) -> bool {
@@ -347,7 +350,13 @@ impl VeloxEngine {
     }
 
     pub fn server_clock_offset_ms(&self) -> i64 {
-        self.rail_pool.server_clock_offset_ms()
+        if self.rail_pool.is_clock_synced() {
+            self.rail_pool.server_clock_offset_ms()
+        } else if self.air_pool.is_clock_synced() {
+            self.air_pool.server_clock_offset_ms()
+        } else {
+            0
+        }
     }
 
     pub fn get_kv(&self, key: String) -> Result<Option<String>, FfiError> {

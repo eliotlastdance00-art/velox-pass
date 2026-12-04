@@ -94,11 +94,34 @@ impl DomainError {
     pub fn is_retryable(&self) -> bool {
         matches!(
             self,
-            Self::RateLimited { .. } | Self::Protocol(_) | Self::InventoryTaken
+            Self::RateLimited { .. }
+                | Self::Protocol(_)
+                | Self::InventoryTaken
+                | Self::InvalidCaptcha
         )
     }
 
     pub fn is_session_expired(&self) -> bool {
         matches!(self, Self::SessionExpired)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::DomainError;
+
+    #[test]
+    fn retryable_errors_include_transient_and_captcha_failures() {
+        let rate_limited = DomainError::RateLimited {
+            retry_after_sec: Some(30),
+        };
+        assert!(rate_limited.is_retryable());
+        assert!(DomainError::Protocol("timeout".into()).is_retryable());
+        assert!(DomainError::InventoryTaken.is_retryable());
+        assert!(DomainError::InvalidCaptcha.is_retryable());
+
+        assert!(!DomainError::SessionExpired.is_retryable());
+        assert!(!DomainError::WrongOtp.is_retryable());
+        assert!(!DomainError::BadPhone.is_retryable());
     }
 }
