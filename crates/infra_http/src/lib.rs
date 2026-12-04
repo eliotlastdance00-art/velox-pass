@@ -193,7 +193,8 @@ impl HttpSessionPool {
         let Ok(guard) = self.cookie_store.lock() else {
             return false;
         };
-        guard.iter_any().any(|c| names.contains(&c.name()))
+        let found = guard.iter_any().any(|c| names.contains(&c.name()));
+        found
     }
 }
 
