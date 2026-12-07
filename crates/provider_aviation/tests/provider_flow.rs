@@ -966,7 +966,7 @@ async fn booking_refreshes_locally_until_confident_without_wasting_booking_posts
                         let post_idx = booking_posts_srv.fetch_add(1, Ordering::SeqCst);
                         let v: serde_json::Value = serde_json::from_str(&req.body).unwrap();
                         if post_idx == 0 {
-                            assert_eq!(v["captcha_api"], "");
+                            assert!(v["captcha_api"].as_str().unwrap_or("").is_empty());
                             write_http_response(&mut stream, 401, r#"{"message":"Wrong captcha"}"#)
                                 .await;
                         } else {
@@ -1046,7 +1046,10 @@ async fn login_caps_captcha_post_retries_and_fast_fails_bad_credentials() {
                     ("POST", "/api/v1/customers/auth/login") => {
                         let v: serde_json::Value = serde_json::from_str(&req.body).unwrap();
                         login_posts_srv.fetch_add(1, Ordering::SeqCst);
-                        if v["phone"] == "+99363000001" {
+                        let is_bad_cred = v["phone"]
+                            .as_str()
+                            .is_some_and(|p| p.ends_with("63000001"));
+                        if is_bad_cred {
                             write_http_response(&mut stream, 401, r#"{"message":"Unauthorized"}"#)
                                 .await;
                         } else {
@@ -1073,14 +1076,14 @@ async fn login_caps_captcha_post_retries_and_fast_fails_bad_credentials() {
     let secret = std::env::var("VELOX_TEST_INPUT")
         .unwrap_or_else(|_| format!("mock-secret-{}", addr.port()));
 
-    // 1) Wrong password must fail immediately without touching CAPTCHA.
+    // 1) Wrong password must fail across phone format tries without touching CAPTCHA.
     let cred_err = provider
         .login_customer("63000001", &secret, Locale::Tk)
         .await
         .unwrap_err();
     assert_eq!(cred_err, DomainError::InvalidCredentials);
     assert_eq!(captcha_gets.load(Ordering::SeqCst), 0);
-    assert_eq!(login_posts.load(Ordering::SeqCst), 1);
+    assert_eq!(login_posts.load(Ordering::SeqCst), 3);
 
     // 2) Repeated server captcha rejection stops after MAX_CAPTCHA_ATTEMPTS (2) solved POSTs.
     let cap_err = provider
@@ -1088,7 +1091,7 @@ async fn login_caps_captcha_post_retries_and_fast_fails_bad_credentials() {
         .await
         .unwrap_err();
     assert_eq!(cap_err, DomainError::InvalidCaptcha);
-    // 1 bad-credential POST + (1 initial empty POST + 2 solved CAPTCHA POSTs) = 4 total.
-    assert_eq!(login_posts.load(Ordering::SeqCst), 4);
+    // 3 bad-credential POSTs + (1 initial empty POST + 2 solved CAPTCHA POSTs) = 6 total.
+    assert_eq!(login_posts.load(Ordering::SeqCst), 6);
     assert_eq!(prompt.calls.load(Ordering::SeqCst), 2);
 }
