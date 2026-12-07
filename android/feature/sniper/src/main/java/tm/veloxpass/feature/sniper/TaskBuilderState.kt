@@ -242,7 +242,8 @@ internal object TaskBuilderHelper {
     }
 
     private fun latestTravelDate(st: TaskBuilderUiState, fallback: LocalDate): LocalDate {
-        val candidates = (normalizedTravelDates(st) + listOfNotNull(PassengerRules.normalizeToIsoDate(st.returnDateIso)))
+        val returnIso = PassengerRules.normalizeToIsoDate(st.returnDateIso)
+        val candidates = (normalizedTravelDates(st) + listOfNotNull(returnIso))
             .mapNotNull { PassengerRules.parseIsoDate(it) }
         return candidates.maxOrNull() ?: fallback
     }
