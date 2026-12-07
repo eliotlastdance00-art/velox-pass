@@ -449,4 +449,9 @@
     <string name="vault_mrz_apply_btn">MRZ ulan</string>
     <string name="vault_mrz_invalid">Dogry 2 setirli TD3 pasport MRZ kody okalmady.</string>
     <string name="vault_mrz_checksum_warn">MRZ maglumatlary dolduryldy, ýöne barlag sany gabat gelmedi — meýdançalary barlaň.</string>
+    <string name="tickets_calendar_ics_btn">Kalendar (.ics)</string>
+    <string name="tickets_share_summary_btn">Paýlaş</string>
+    <string name="tickets_gate_bright_hint">Gate QR režimi · Ekran ýagtylygy 100%%</string>
+    <string name="tickets_checkin_window_fmt">Hasaba alyş: %1$d sag öň açylýar, %2$d min öň ýapylýar</string>
+    <string name="tickets_refund_est_fmt">Häzirki gaýtaryş çaklamasy: %1$s (%2$d%% tutum)</string>
 </resources>

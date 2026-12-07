@@ -449,4 +449,9 @@
     <string name="vault_mrz_apply_btn">Применить MRZ</string>
     <string name="vault_mrz_invalid">Не удалось распознать 2-строчный MRZ (TD3) паспорта.</string>
     <string name="vault_mrz_checksum_warn">Данные MRZ заполнены, но контрольная сумма не совпала — проверьте поля.</string>
+    <string name="tickets_calendar_ics_btn">Календарь (.ics)</string>
+    <string name="tickets_share_summary_btn">Поделиться</string>
+    <string name="tickets_gate_bright_hint">Режим посадки · Яркость экрана на максимум</string>
+    <string name="tickets_checkin_window_fmt">Регистрация: за %1$d ч до вылета, закрытие за %2$d мин</string>
+    <string name="tickets_refund_est_fmt">Ориентировочный возврат сейчас: %1$s (удержание %2$d%%)</string>
 </resources>

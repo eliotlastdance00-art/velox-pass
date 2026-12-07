@@ -449,4 +449,9 @@
     <string name="vault_mrz_apply_btn">Apply MRZ</string>
     <string name="vault_mrz_invalid">Could not parse a valid 2-line TD3 passport MRZ.</string>
     <string name="vault_mrz_checksum_warn">MRZ applied, but check-digit verification failed — verify fields carefully.</string>
+    <string name="tickets_calendar_ics_btn">Calendar (.ics)</string>
+    <string name="tickets_share_summary_btn">Share</string>
+    <string name="tickets_gate_bright_hint">Gate QR mode · Screen brightness boosted</string>
+    <string name="tickets_checkin_window_fmt">Check-in window: opens %1$dh prior, closes %2$dm before departure</string>
+    <string name="tickets_refund_est_fmt">Estimated refund now: %1$s (%2$d%% fee)</string>
 </resources>
