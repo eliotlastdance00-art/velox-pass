@@ -2,14 +2,11 @@ package tm.veloxpass.feature.sniper
 
 import android.content.Context
 import tm.veloxpass.core.data.ExactTaskAlarmScheduler
-import tm.veloxpass.core.designsystem.errorToken
 import tm.veloxpass.core.model.AirCabinDomain
 import tm.veloxpass.core.model.AirportItem
-import tm.veloxpass.core.model.AppErrorCode
 import tm.veloxpass.core.model.AppLanguage
 import tm.veloxpass.core.model.BerthPreferenceDomain
 import tm.veloxpass.core.model.CreateSniperTaskRequest
-import tm.veloxpass.core.model.MrzPassportParser
 import tm.veloxpass.core.model.PassengerDraft
 import tm.veloxpass.core.model.PassengerGroupRecord
 import tm.veloxpass.core.model.PassengerRules
@@ -124,119 +121,18 @@ internal object TaskBuilderHelper {
     fun validateRouteStep(
         st: TaskBuilderUiState,
         today: LocalDate = LocalDate.now(ASHGABAT_ZONE),
-    ): String? {
-        if (st.originId.isBlank() || st.destinationId.isBlank()) {
-            return errorToken(AppErrorCode.ROUTE_REQUIRED)
-        }
-        if (st.originId == st.destinationId) {
-            return errorToken(AppErrorCode.ROUTE_SAME)
-        }
-        val travelIso = PassengerRules.normalizeToIsoDate(st.travelDateIso)
-            ?: return errorToken(AppErrorCode.INVALID_TRAVEL_DATE)
-        val travelDate = PassengerRules.parseIsoDate(travelIso)
-            ?: return errorToken(AppErrorCode.INVALID_TRAVEL_DATE)
-        if (travelDate.isBefore(today)) {
-            return errorToken(AppErrorCode.PAST_TRAVEL_DATE)
-        }
-        if (st.returnDateIso.isNotBlank()) {
-            val retIso = PassengerRules.normalizeToIsoDate(st.returnDateIso)
-                ?: return errorToken(AppErrorCode.INVALID_RETURN_DATE)
-            val retDate = PassengerRules.parseIsoDate(retIso)
-                ?: return errorToken(AppErrorCode.INVALID_RETURN_DATE)
-            if (retDate.isBefore(travelDate)) {
-                return errorToken(AppErrorCode.INVALID_RETURN_DATE)
-            }
-        }
-        return null
-    }
+    ): String? = TaskBuilderValidators.validateRouteStep(st, today)
 
     fun validatePassengersStep(
         st: TaskBuilderUiState,
         phoneValid: Boolean,
         today: LocalDate = LocalDate.now(ASHGABAT_ZONE),
-    ): String? {
-        if (st.passengers.isEmpty()) {
-            return errorToken(AppErrorCode.PASSENGER_REQUIRED)
-        }
-        for (p in st.passengers) {
-            val needsPrefix = p.identityType != "birth_certificate"
-            if (p.name.isBlank() || p.surname.isBlank() || p.identityNumber.isBlank() ||
-                (needsPrefix && p.identityPrefix.isBlank())
-            ) {
-                return errorToken(AppErrorCode.PASSENGER_INCOMPLETE)
-            }
-            if (!PassengerRules.isDobValid(p.dobIso, today)) {
-                return errorToken(AppErrorCode.PASSENGER_INVALID_DOB)
-            }
-            if (st.mode == TransportVertical.AIR) {
-                val expOk = PassengerRules.isPassportExpiryValid(
-                    raw = p.passportExpiryIso,
-                    required = st.isInternationalAir,
-                    referenceDate = today,
-                )
-                if (!expOk) {
-                    return errorToken(AppErrorCode.PASSENGER_INVALID_PASSPORT_EXPIRY)
-                }
-                if (st.isInternationalAir) {
-                    val maxTravel = latestTravelDate(st, today)
-                    if (!MrzPassportParser.isExpirySatisfyingSixMonths(p.passportExpiryIso, maxTravel)) {
-                        return errorToken(AppErrorCode.PASSENGER_PASSPORT_EXPIRING_SOON)
-                    }
-                }
-            }
-        }
-        if (!phoneValid) {
-            return errorToken(AppErrorCode.CONTACT_PHONE_INVALID)
-        }
-        if (st.mode == TransportVertical.AIR) {
-            if (!PassengerRules.isValidEmail(st.contactEmail)) {
-                return errorToken(AppErrorCode.CONTACT_EMAIL_INVALID)
-            }
-            val groups = st.passengers.mapNotNull { PassengerRules.airAgeGroup(it.dobIso, today) }
-            if (groups.any { it == tm.veloxpass.core.model.AirAgeGroup.INFANT } &&
-                groups.none { it == tm.veloxpass.core.model.AirAgeGroup.ADULT }
-            ) {
-                return errorToken(AppErrorCode.AIR_INFANT_NEEDS_ADULT)
-            }
-        }
-        return null
-    }
+    ): String? = TaskBuilderValidators.validatePassengersStep(st, phoneValid, today)
 
     fun validateTriggerAndCriteriaStep(
         st: TaskBuilderUiState,
         nowInstant: Instant = Instant.now(),
-    ): String? {
-        val minT = st.departureTimeMin.trim()
-        val maxT = st.departureTimeMax.trim()
-        val normMin = if (minT.isEmpty()) {
-            null
-        } else {
-            PassengerRules.normalizeTimeHm(minT) ?: return errorToken(AppErrorCode.INVALID_TIME_RANGE)
-        }
-        val normMax = if (maxT.isEmpty()) {
-            null
-        } else {
-            PassengerRules.normalizeTimeHm(maxT) ?: return errorToken(AppErrorCode.INVALID_TIME_RANGE)
-        }
-        if (normMin != null && normMax != null && normMin > normMax) {
-            return errorToken(AppErrorCode.INVALID_TIME_RANGE)
-        }
-        if (st.maxTotalTmtText.isNotBlank() && parseTmtToDirham(st.maxTotalTmtText) == null) {
-            return errorToken(AppErrorCode.BUDGET_INVALID)
-        }
-        if (st.triggerChoice == TriggerChoice.SCHEDULED_AT) {
-            val rfc = buildScheduledRfc3339(st) ?: return errorToken(AppErrorCode.INVALID_SCHEDULED_TIME)
-            val targetInstant = runCatching { Instant.parse(rfc) }.getOrNull()
-                ?: return errorToken(AppErrorCode.INVALID_SCHEDULED_TIME)
-            if (!targetInstant.isAfter(nowInstant.minusSeconds(30L))) {
-                return errorToken(AppErrorCode.PAST_SCHEDULED_TIME)
-            }
-        }
-        if (st.paymentChoice == PaymentPolicyKind.AUTO_PAY && st.selectedCardId.isBlank()) {
-            return errorToken(AppErrorCode.AUTOPAY_CARD_REQUIRED)
-        }
-        return null
-    }
+    ): String? = TaskBuilderValidators.validateTriggerAndCriteriaStep(st, nowInstant)
 
     fun buildScheduledRfc3339(st: TaskBuilderUiState): String? {
         if (st.triggerChoice != TriggerChoice.SCHEDULED_AT) return null
@@ -249,7 +145,7 @@ internal object TaskBuilderHelper {
         return ZonedDateTime.of(d, LocalTime.of(h, m), ASHGABAT_ZONE).toInstant().toString()
     }
 
-    private fun latestTravelDate(st: TaskBuilderUiState, fallback: LocalDate): LocalDate {
+    internal fun latestTravelDate(st: TaskBuilderUiState, fallback: LocalDate): LocalDate {
         val returnIso = PassengerRules.normalizeToIsoDate(st.returnDateIso)
         val candidates = (normalizedTravelDates(st) + listOfNotNull(returnIso))
             .mapNotNull { PassengerRules.parseIsoDate(it) }
@@ -325,54 +221,60 @@ internal object TaskBuilderHelper {
             dryRun = st.dryRun,
         )
     }
+}
 
-    fun scheduleAlarms(
-        context: Context,
-        alarmScheduler: ExactTaskAlarmScheduler,
-        taskId: Long,
-        st: TaskBuilderUiState,
-        scheduledRfc: String?,
-    ) {
-        val travelDates = normalizedTravelDates(st)
-        when (st.triggerChoice) {
-            TriggerChoice.MIDNIGHT_RELEASE -> {
-                alarmScheduler.computeMidnightReleaseEpochMs(
-                    mode = st.mode,
-                    travelDates = travelDates,
-                    prewarmLeadSeconds = ExactTaskAlarmScheduler.PREWARM_LEAD_SECONDS,
-                )?.let { wakeupMs ->
-                    alarmScheduler.scheduleExactWakeup(
-                        taskId = taskId,
-                        triggerAtMs = wakeupMs,
-                        receiverClass = SniperTaskAlarmReceiver::class.java,
-                        action = SniperTaskAlarmReceiver.ACTION_MIDNIGHT_WAKEUP,
-                        extraTaskIdKey = SniperForegroundService.EXTRA_TASK_ID,
-                    )
-                }
-                alarmScheduler.computePreMidnightTimeEpochMs(st.mode, travelDates, 23, 30)
-                    ?.let { healthMs ->
-                        alarmScheduler.scheduleExactWakeup(
-                            taskId = taskId,
-                            triggerAtMs = healthMs,
-                            receiverClass = SniperTaskAlarmReceiver::class.java,
-                            action = SniperTaskAlarmReceiver.ACTION_PRE_MIDNIGHT_HEALTH,
-                            extraTaskIdKey = SniperForegroundService.EXTRA_TASK_ID,
-                            requestCodeOffset = SniperTaskAlarmReceiver.HEALTH_OFFSET,
-                        )
-                    }
+internal fun scheduleTaskAlarms(
+    context: Context,
+    alarmScheduler: ExactTaskAlarmScheduler,
+    taskId: Long,
+    st: TaskBuilderUiState,
+    scheduledRfc: String?,
+) {
+    val travelDates = TaskBuilderHelper.normalizedTravelDates(st)
+    when (st.triggerChoice) {
+        TriggerChoice.MIDNIGHT_RELEASE -> scheduleMidnightAndPrewarmAlarms(alarmScheduler, taskId, st, travelDates)
+        TriggerChoice.SCHEDULED_AT -> {
+            scheduledRfc?.let { alarmScheduler.computeScheduledAtEpochMs(it) }?.let { wakeupMs ->
+                alarmScheduler.scheduleExactWakeup(
+                    taskId = taskId,
+                    triggerAtMs = wakeupMs,
+                    receiverClass = SniperTaskAlarmReceiver::class.java,
+                    action = SniperTaskAlarmReceiver.ACTION_MIDNIGHT_WAKEUP,
+                    extraTaskIdKey = SniperForegroundService.EXTRA_TASK_ID,
+                )
             }
-            TriggerChoice.SCHEDULED_AT -> {
-                scheduledRfc?.let { alarmScheduler.computeScheduledAtEpochMs(it) }?.let { wakeupMs ->
-                    alarmScheduler.scheduleExactWakeup(
-                        taskId = taskId,
-                        triggerAtMs = wakeupMs,
-                        receiverClass = SniperTaskAlarmReceiver::class.java,
-                        action = SniperTaskAlarmReceiver.ACTION_MIDNIGHT_WAKEUP,
-                        extraTaskIdKey = SniperForegroundService.EXTRA_TASK_ID,
-                    )
-                }
-            }
-            TriggerChoice.IMMEDIATE -> SniperForegroundService.startTask(context, taskId)
         }
+        TriggerChoice.IMMEDIATE -> SniperForegroundService.startTask(context, taskId)
+    }
+}
+
+private fun scheduleMidnightAndPrewarmAlarms(
+    alarmScheduler: ExactTaskAlarmScheduler,
+    taskId: Long,
+    st: TaskBuilderUiState,
+    travelDates: List<String>,
+) {
+    alarmScheduler.computeMidnightReleaseEpochMs(
+        mode = st.mode,
+        travelDates = travelDates,
+        prewarmLeadSeconds = ExactTaskAlarmScheduler.PREWARM_LEAD_SECONDS,
+    )?.let { wakeupMs ->
+        alarmScheduler.scheduleExactWakeup(
+            taskId = taskId,
+            triggerAtMs = wakeupMs,
+            receiverClass = SniperTaskAlarmReceiver::class.java,
+            action = SniperTaskAlarmReceiver.ACTION_MIDNIGHT_WAKEUP,
+            extraTaskIdKey = SniperForegroundService.EXTRA_TASK_ID,
+        )
+    }
+    alarmScheduler.computePreMidnightTimeEpochMs(st.mode, travelDates, 23, 30)?.let { healthMs ->
+        alarmScheduler.scheduleExactWakeup(
+            taskId = taskId,
+            triggerAtMs = healthMs,
+            receiverClass = SniperTaskAlarmReceiver::class.java,
+            action = SniperTaskAlarmReceiver.ACTION_PRE_MIDNIGHT_HEALTH,
+            extraTaskIdKey = SniperForegroundService.EXTRA_TASK_ID,
+            requestCodeOffset = SniperTaskAlarmReceiver.HEALTH_OFFSET,
+        )
     }
 }

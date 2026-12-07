@@ -94,119 +94,177 @@ fun CyberField(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         if (label.isNotBlank() || !overlineRight.isNullOrBlank()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            CyberFieldOverlineRow(
+                label = label,
+                isError = isError,
+                focused = focused,
+                overlineRight = overlineRight,
+                overlineRightColor = overlineRightColor,
+            )
+        }
+        CyberFieldInputWell(
+            value = value,
+            onValueChange = onValueChange,
+            placeholder = placeholder,
+            prefix = prefix,
+            trailingBadge = trailingBadge,
+            trailingBadgeColor = trailingBadgeColor,
+            isError = isError,
+            focused = focused,
+            borderColor = borderColor,
+            borderWidth = borderWidth,
+            textStyle = textStyle,
+            enabled = enabled,
+            readOnly = readOnly,
+            keyboardOptions = keyboardOptions,
+            keyboardActions = keyboardActions,
+            visualTransformation = visualTransformation,
+            interactionSource = interactionSource,
+            trailingIcon = trailingIcon,
+            fieldHeight = fieldHeight,
+        )
+    }
+}
+
+@Composable
+private fun CyberFieldOverlineRow(
+    label: String,
+    isError: Boolean,
+    focused: Boolean,
+    overlineRight: String?,
+    overlineRightColor: Color,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label.uppercase(),
+            color = when {
+                isError -> CyberPalette.Coral
+                focused -> CyberPalette.Cyan
+                else -> CyberPalette.TextSecondary
+            },
+            fontSize = 10.sp,
+            lineHeight = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.7.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        if (!overlineRight.isNullOrBlank()) {
+            Text(
+                text = overlineRight,
+                color = overlineRightColor,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                modifier = Modifier.padding(start = 8.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CyberFieldInputWell(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    prefix: String?,
+    trailingBadge: String?,
+    trailingBadgeColor: Color,
+    isError: Boolean,
+    focused: Boolean,
+    borderColor: Color,
+    borderWidth: Dp,
+    textStyle: TextStyle,
+    enabled: Boolean,
+    readOnly: Boolean,
+    keyboardOptions: KeyboardOptions,
+    keyboardActions: KeyboardActions,
+    visualTransformation: VisualTransformation,
+    interactionSource: MutableInteractionSource,
+    trailingIcon: (@Composable () -> Unit)?,
+    fieldHeight: Dp,
+) {
+    val shape = RoundedCornerShape(10.dp)
+    val haloMod = if (focused && !isError) {
+        Modifier.border(3.dp, CyberPalette.Cyan.copy(alpha = 0.14f), RoundedCornerShape(11.dp))
+    } else {
+        Modifier
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(fieldHeight)
+            .then(haloMod)
+            .clip(shape)
+            .background(if (focused) CyberPalette.Obsidian else CyberPalette.TerminalWell)
+            .border(borderWidth, borderColor, shape)
+            .padding(horizontal = 13.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (!prefix.isNullOrBlank()) {
                 Text(
-                    text = label.uppercase(),
-                    color = when {
-                        isError -> CyberPalette.Coral
-                        focused -> CyberPalette.Cyan
-                        else -> CyberPalette.TextSecondary
-                    },
-                    fontSize = 10.sp,
-                    lineHeight = 13.sp,
+                    text = prefix,
+                    color = CyberPalette.Cyan,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 13.5.sp,
                     fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.7.sp,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
                 )
-                if (!overlineRight.isNullOrBlank()) {
+            }
+            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                if (value.isEmpty() && placeholder.isNotEmpty()) {
                     Text(
-                        text = overlineRight,
-                        color = overlineRightColor,
+                        text = placeholder,
+                        color = CyberPalette.TextMuted,
+                        style = textStyle.copy(color = CyberPalette.TextMuted),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    enabled = enabled,
+                    readOnly = readOnly,
+                    singleLine = true,
+                    textStyle = textStyle,
+                    keyboardOptions = keyboardOptions,
+                    keyboardActions = keyboardActions,
+                    visualTransformation = visualTransformation,
+                    interactionSource = interactionSource,
+                    cursorBrush = SolidColor(CyberPalette.Cyan),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (!trailingBadge.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = trailingBadgeColor.copy(alpha = 0.12f),
+                    border = BorderStroke(0.75.dp, trailingBadgeColor.copy(alpha = 0.35f)),
+                ) {
+                    Text(
+                        text = trailingBadge,
+                        color = trailingBadgeColor,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 9.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
-                        modifier = Modifier.padding(start = 8.dp),
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
                     )
                 }
             }
-        }
-
-        val shape = RoundedCornerShape(10.dp)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(fieldHeight)
-                .then(
-                    if (focused && !isError) {
-                        Modifier.border(3.dp, CyberPalette.Cyan.copy(alpha = 0.14f), RoundedCornerShape(11.dp))
-                    } else {
-                        Modifier
-                    },
-                )
-                .clip(shape)
-                .background(if (focused) CyberPalette.Obsidian else CyberPalette.TerminalWell)
-                .border(borderWidth, borderColor, shape)
-                .padding(horizontal = 13.dp),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (!prefix.isNullOrBlank()) {
-                    Text(
-                        text = prefix,
-                        color = CyberPalette.Cyan,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                    )
-                }
-
-                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    if (value.isEmpty() && placeholder.isNotEmpty()) {
-                        Text(
-                            text = placeholder,
-                            color = CyberPalette.TextMuted,
-                            style = textStyle.copy(color = CyberPalette.TextMuted),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    BasicTextField(
-                        value = value,
-                        onValueChange = onValueChange,
-                        enabled = enabled,
-                        readOnly = readOnly,
-                        singleLine = true,
-                        textStyle = textStyle,
-                        keyboardOptions = keyboardOptions,
-                        keyboardActions = keyboardActions,
-                        visualTransformation = visualTransformation,
-                        interactionSource = interactionSource,
-                        cursorBrush = SolidColor(CyberPalette.Cyan),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-
-                if (!trailingBadge.isNullOrBlank()) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = trailingBadgeColor.copy(alpha = 0.12f),
-                        border = BorderStroke(0.75.dp, trailingBadgeColor.copy(alpha = 0.35f)),
-                    ) {
-                        Text(
-                            text = trailingBadge,
-                            color = trailingBadgeColor,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                        )
-                    }
-                }
-                trailingIcon?.invoke()
-            }
+            trailingIcon?.invoke()
         }
     }
 }
