@@ -454,4 +454,6 @@
     <string name="tickets_gate_bright_hint">Режим посадки · Яркость экрана на максимум</string>
     <string name="tickets_checkin_window_fmt">Регистрация: за %1$d ч до вылета, закрытие за %2$d мин</string>
     <string name="tickets_refund_est_fmt">Ориентировочный возврат сейчас: %1$s (удержание %2$d%%)</string>
+    <string name="schedule_try_rail_corridor">Проверить поезда по этому маршруту</string>
+    <string name="schedule_try_air_corridor">Проверить авиарейсы по этому маршруту</string>
 </resources>

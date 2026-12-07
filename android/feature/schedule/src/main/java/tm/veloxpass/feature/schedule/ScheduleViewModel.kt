@@ -17,6 +17,7 @@ import tm.veloxpass.core.designsystem.LocationGroup
 import tm.veloxpass.core.designsystem.errorToken
 import tm.veloxpass.core.model.AppErrorCode
 import tm.veloxpass.core.model.AppLanguage
+import tm.veloxpass.core.model.MultimodalCorridorMapper
 import tm.veloxpass.core.model.RecentRouteRecord
 import tm.veloxpass.core.model.SchedulePrefill
 import tm.veloxpass.core.model.StationItem
@@ -346,5 +347,46 @@ class ScheduleViewModel @Inject constructor(
             serviceNumber = serviceNumber,
             departureTime = departureTime,
         )
+    }
+
+    fun switchToCrossModeCorridorAndSearch() {
+        val s = _uiState.value
+        val corridor = MultimodalCorridorMapper.findCrossModeCorridor(
+            currentMode = s.mode,
+            originId = s.originId,
+            destinationId = s.destinationId,
+        ) ?: return
+        val lang = repo.language.value
+        val ports = repo.allAirports()
+        val (originLbl, destLbl) = if (corridor.targetMode == TransportVertical.RAIL) {
+            val o = stations.firstOrNull { it.id.toString() == corridor.originId }?.localizedTitle(lang)
+                ?: corridor.originId
+            val d = stations.firstOrNull { it.id.toString() == corridor.destinationId }?.localizedTitle(lang)
+                ?: corridor.destinationId
+            o to d
+        } else {
+            val o = ports.firstOrNull { it.code == corridor.originId }?.localizedLabel(lang)
+                ?: corridor.originId
+            val d = ports.firstOrNull { it.code == corridor.destinationId }?.localizedLabel(lang)
+                ?: corridor.destinationId
+            o to d
+        }
+        cancelRadarScan()
+        _uiState.update {
+            it.copy(
+                mode = corridor.targetMode,
+                originId = corridor.originId,
+                originLabel = originLbl,
+                destinationId = corridor.destinationId,
+                destinationLabel = destLbl,
+                returnDateIso = "",
+                isInternationalAir = false,
+                radarDays = emptyList(),
+                railLiveTrips = emptyList(),
+                offers = emptyList(),
+                errorMessage = null,
+            )
+        }
+        search()
     }
 }

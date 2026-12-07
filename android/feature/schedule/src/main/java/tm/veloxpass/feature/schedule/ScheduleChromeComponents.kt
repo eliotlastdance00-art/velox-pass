@@ -27,8 +27,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import tm.veloxpass.core.designsystem.CyberIcons
 import tm.veloxpass.core.designsystem.CyberPalette
+import tm.veloxpass.core.designsystem.R
+import tm.veloxpass.core.designsystem.TacticalPrimaryButton
+import tm.veloxpass.core.designsystem.TacticalSecondaryButton
 import tm.veloxpass.core.designsystem.formatShortDate
+import tm.veloxpass.core.model.MultimodalCorridorMapper
 import tm.veloxpass.core.model.TransportVertical
 import java.time.LocalDate
 
@@ -147,6 +153,48 @@ internal fun TabPill(
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+internal fun EmptySearchSniperPrompt(
+    state: ScheduleUiState,
+    emptyResults: String,
+    promptRes: Int,
+    snipeLabel: String,
+    onSnipe: () -> Unit,
+    onSwitchCorridor: () -> Unit,
+) {
+    if (!state.hasSearched) {
+        EmptyResultsCard(emptyResults)
+        return
+    }
+    val crossCorridor = MultimodalCorridorMapper.findCrossModeCorridor(
+        currentMode = state.mode,
+        originId = state.originId,
+        destinationId = state.destinationId,
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        EmptyResultsCard(emptyResults)
+        if (crossCorridor != null) {
+            val switchRes = if (crossCorridor.targetMode == TransportVertical.RAIL) {
+                R.string.schedule_try_rail_corridor
+            } else {
+                R.string.schedule_try_air_corridor
+            }
+            TacticalSecondaryButton(
+                text = stringResource(switchRes),
+                onClick = onSwitchCorridor,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        TacticalPrimaryButton(
+            text = stringResource(promptRes, snipeLabel),
+            onClick = onSnipe,
+            icon = CyberIcons.Bolt,
+            containerColor = CyberPalette.Amber,
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }
