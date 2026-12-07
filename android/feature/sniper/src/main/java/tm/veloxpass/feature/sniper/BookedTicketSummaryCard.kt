@@ -76,36 +76,41 @@ fun BookedTicketSummaryCard(
 
             HorizontalDivider(color = CyberPalette.Hairline)
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = summary.departureAt,
-                        color = CyberPalette.TextPrimary,
-                        fontFamily = FontFamily.Monospace,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    if (summary.arrivalAt.isNotBlank()) {
-                        Text(
-                            text = "→ ${summary.arrivalAt}",
-                            color = CyberPalette.TextSecondary,
-                            fontFamily = FontFamily.Monospace,
-                            style = MaterialTheme.typography.labelSmall,
-                        )
-                    }
-                }
+            BookedTicketRouteFooter(summary = summary)
+        }
+    }
+}
+
+@Composable
+private fun BookedTicketRouteFooter(summary: tm.veloxpass.core.model.HoldSummaryDomain) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = summary.departureAt,
+                color = CyberPalette.TextPrimary,
+                fontFamily = FontFamily.Monospace,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            if (summary.arrivalAt.isNotBlank()) {
                 Text(
-                    text = summary.unitLabel,
-                    color = CyberPalette.Cyan,
+                    text = "→ ${summary.arrivalAt}",
+                    color = CyberPalette.TextSecondary,
                     fontFamily = FontFamily.Monospace,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.labelSmall,
                 )
             }
         }
+        Text(
+            text = summary.unitLabel,
+            color = CyberPalette.Cyan,
+            fontFamily = FontFamily.Monospace,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Bold,
+        )
     }
 }

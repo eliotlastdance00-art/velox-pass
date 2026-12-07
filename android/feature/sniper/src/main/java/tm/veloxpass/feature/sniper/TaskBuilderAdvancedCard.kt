@@ -78,7 +78,11 @@ fun TaskBuilderAdvancedCard(
             value = state.serviceFilter,
             onValueChange = vm::updateServiceFilter,
             label = stringResource(
-                if (state.mode == TransportVertical.RAIL) R.string.sniper_train_filter else R.string.sniper_flight_filter,
+                if (state.mode == TransportVertical.RAIL) {
+                    R.string.sniper_train_filter
+                } else {
+                    R.string.sniper_flight_filter
+                },
             ),
             monospace = true,
         )
@@ -166,7 +170,12 @@ private fun ReturnDateBox(
                     Icon(Icons.Outlined.Close, null, tint = CyberPalette.Coral, modifier = Modifier.size(18.dp))
                 }
             } else {
-                Icon(Icons.Outlined.CalendarMonth, null, tint = CyberPalette.TextSecondary, modifier = Modifier.size(18.dp))
+                Icon(
+                    Icons.Outlined.CalendarMonth,
+                    null,
+                    tint = CyberPalette.TextSecondary,
+                    modifier = Modifier.size(18.dp),
+                )
             }
         }
     }

@@ -196,7 +196,12 @@ fun StepRouteContent(
                     .background(CyberPalette.ElevatedSurface)
                     .border(1.dp, CyberPalette.Hairline, RoundedCornerShape(10.dp)),
             ) {
-                Icon(CyberIcons.Swap, contentDescription = null, tint = CyberPalette.Cyan, modifier = Modifier.size(20.dp))
+                Icon(
+                    CyberIcons.Swap,
+                    contentDescription = null,
+                    tint = CyberPalette.Cyan,
+                    modifier = Modifier.size(20.dp),
+                )
             }
             RouteEndpointBox(
                 title = stringResource(R.string.task_label_to),

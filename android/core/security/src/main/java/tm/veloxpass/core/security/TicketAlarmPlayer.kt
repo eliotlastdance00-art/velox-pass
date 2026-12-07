@@ -188,8 +188,12 @@ object TicketAlarmPlayer {
             val cycleFrac = i.toDouble() / totalSamples
             val sample = when (preset) {
                 AlarmSoundPreset.CYBER_PULSE -> {
-                    val p1 = if (t < 0.14) sin(2.0 * PI * 880.0 * t) * 0.6 + sin(2.0 * PI * 1318.5 * t) * 0.4 else 0.0
-                    val p2 = if (t in 0.18..0.34) sin(2.0 * PI * 1174.7 * t) * 0.6 + sin(2.0 * PI * 1760.0 * t) * 0.4 else 0.0
+                    val p1 = if (t < 0.14) {
+                        sin(2.0 * PI * 880.0 * t) * 0.6 + sin(2.0 * PI * 1318.5 * t) * 0.4
+                    } else 0.0
+                    val p2 = if (t in 0.18..0.34) {
+                        sin(2.0 * PI * 1174.7 * t) * 0.6 + sin(2.0 * PI * 1760.0 * t) * 0.4
+                    } else 0.0
                     val env = if (t < 0.14) exp(-10.0 * t) else if (t in 0.18..0.34) exp(-10.0 * (t - 0.18)) else 0.0
                     (p1 + p2) * env
                 }
@@ -197,7 +201,10 @@ object TicketAlarmPlayer {
                     when {
                         t < 0.16 -> sin(2.0 * PI * 523.25 * t) * exp(-7.0 * t)
                         t < 0.32 -> sin(2.0 * PI * 659.25 * t) * exp(-7.0 * (t - 0.16))
-                        t < 0.56 -> (sin(2.0 * PI * 783.99 * t) * 0.65 + sin(2.0 * PI * 1046.5 * t) * 0.35) * exp(-5.0 * (t - 0.32))
+                        t < 0.56 -> {
+                            val tone = sin(2.0 * PI * 783.99 * t) * 0.65 + sin(2.0 * PI * 1046.5 * t) * 0.35
+                            tone * exp(-5.0 * (t - 0.32))
+                        }
                         else -> 0.0
                     }
                 }
@@ -211,7 +218,11 @@ object TicketAlarmPlayer {
                     } else 0.0
                 }
                 AlarmSoundPreset.SIREN -> {
-                    val freq = if (cycleFrac < 0.5) 620.0 + 780.0 * (cycleFrac * 2.0) else 1400.0 - 780.0 * ((cycleFrac - 0.5) * 2.0)
+                    val freq = if (cycleFrac < 0.5) {
+                        620.0 + 780.0 * (cycleFrac * 2.0)
+                    } else {
+                        1400.0 - 780.0 * ((cycleFrac - 0.5) * 2.0)
+                    }
                     sin(2.0 * PI * freq * t) * 0.85
                 }
                 AlarmSoundPreset.CUSTOM -> 0.0

@@ -92,7 +92,11 @@ class AcsFallbackWebViewActivity : AppCompatActivity() {
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = CyberPalette.Emerald),
                             ) {
-                                Text(stringResource(R.string.btn_done), color = CyberPalette.Obsidian, fontWeight = FontWeight.Bold)
+                                Text(
+                                    stringResource(R.string.btn_done),
+                                    color = CyberPalette.Obsidian,
+                                    fontWeight = FontWeight.Bold,
+                                )
                             }
                         }
                     }

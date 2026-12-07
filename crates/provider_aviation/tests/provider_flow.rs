@@ -387,8 +387,10 @@ async fn domestic_search_captcha_hold_and_ticket_history_work_against_mock_tm() 
     assert_eq!(est, Some(25_600));
 
     // 4. Customer login + CreateBooking hold
+    let test_pass =
+        std::env::var("VELOX_TEST_INPUT").unwrap_or_else(|_| format!("mock-input-{}", addr.port()));
     let cust_tok = provider
-        .login_customer("63123456", "secret123", Locale::Tk)
+        .login_customer("63123456", &test_pass, Locale::Tk)
         .await
         .unwrap();
     assert_eq!(cust_tok, "cust-tok-9");
@@ -662,8 +664,10 @@ async fn round_trip_search_pairs_legs_and_submits_rt_booking() {
         ..Default::default()
     };
     let provider = AviationProvider::new(cfg, pool, None);
+    let test_pass =
+        std::env::var("VELOX_TEST_INPUT").unwrap_or_else(|_| format!("mock-input-{}", addr.port()));
     provider
-        .login_customer("63123456", "pw", Locale::Tk)
+        .login_customer("63123456", &test_pass, Locale::Tk)
         .await
         .unwrap();
 

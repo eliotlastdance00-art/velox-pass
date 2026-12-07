@@ -70,8 +70,8 @@ class SecureVault internal constructor(
             }
         }.getOrElse { err ->
             isEncryptedStorageActive = false
-            storageWarning =
-                "Encrypted vault unavailable (${err.javaClass.simpleName}); sensitive secrets blocked from plaintext storage"
+            storageWarning = "Encrypted vault unavailable (${err.javaClass.simpleName}); " +
+                "sensitive secrets blocked from plaintext storage"
             fallbackPrefsOpener().also(::scrubSensitiveKeysFromFallback)
         }
     }

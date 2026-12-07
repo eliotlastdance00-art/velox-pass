@@ -48,8 +48,13 @@ internal fun VeloxBottomNavBar(
                         if (dest == TopRoute.SNIPER && taskBadgeCount > 0) {
                             BadgedBox(
                                 badge = {
+                                    val badgeColor = if (hudTelemetry.lockedTasks > 0) {
+                                        CyberPalette.Emerald
+                                    } else {
+                                        CyberPalette.Cyan
+                                    }
                                     Badge(
-                                        containerColor = if (hudTelemetry.lockedTasks > 0) CyberPalette.Emerald else CyberPalette.Cyan,
+                                        containerColor = badgeColor,
                                         contentColor = CyberPalette.Obsidian,
                                     ) {
                                         Text("$taskBadgeCount")

@@ -345,9 +345,19 @@ mod tests {
         let sk = SigningKey::from_bytes(&[7u8; 32]);
         let pub_hex = hex::encode(sk.verifying_key().to_bytes());
         let dev = "VR-0011223344556677";
+        let nonce: String = rand::rng()
+            .sample_iter(&Alphanumeric)
+            .take(16)
+            .map(char::from)
+            .collect();
+        let wrong_nonce: String = rand::rng()
+            .sample_iter(&Alphanumeric)
+            .take(20)
+            .map(char::from)
+            .collect();
 
-        let raw = make_signed(&sk, dev, "active", 2_000_000_000, 1_700_000_000, "nonce123");
-        let ok = verify_grant_json_with_key(&pub_hex, dev, &raw, Some("nonce123"), 1_800_000_000)
+        let raw = make_signed(&sk, dev, "active", 2_000_000_000, 1_700_000_000, &nonce);
+        let ok = verify_grant_json_with_key(&pub_hex, dev, &raw, Some(&nonce), 1_800_000_000)
             .expect("valid grant");
         assert_eq!(ok.status, LicenseStatusKind::Active);
 
@@ -356,7 +366,7 @@ mod tests {
             &pub_hex,
             dev,
             &tampered,
-            Some("nonce123"),
+            Some(&wrong_nonce),
             1_800_000_000
         )
         .is_err());
