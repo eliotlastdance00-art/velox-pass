@@ -510,6 +510,9 @@ mod tests {
         let booking_limit = local_captcha_refresh_limit(CaptchaKind::Booking, 0, false);
         assert!(login_limit > search_limit);
         assert!(booking_limit >= login_limit);
-        assert_eq!(local_captcha_refresh_limit(CaptchaKind::Booking, 2, false), 0);
+        assert_eq!(
+            local_captcha_refresh_limit(CaptchaKind::Booking, 2, false),
+            0
+        );
     }
 }
