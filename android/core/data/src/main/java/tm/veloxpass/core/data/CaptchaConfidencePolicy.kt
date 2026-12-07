@@ -38,6 +38,16 @@ internal object CaptchaConfidencePolicy {
     private const val STRICT_MIN_JOINT_CONF = 0.45f
     private const val STRICT_MAX_BG_PROB = 0.12f
 
+    private data class AggregatedMetrics(
+        val digits: String,
+        val minConf: Float,
+        val minMargin: Float,
+        val jointConf: Float,
+        val maxBg: Float,
+        val allConsensus: Boolean,
+        val allShiftStable: Boolean,
+    )
+
     fun evaluate(
         digits: String,
         slots: List<DigitSlotScore>,
@@ -62,9 +72,8 @@ internal object CaptchaConfidencePolicy {
             if (!slot.shiftStable) allShiftStable = false
         }
 
-        val reason = rejectionReason(
+        val metrics = AggregatedMetrics(
             digits = digits,
-            strictness = strictness,
             minConf = minConf,
             minMargin = minMargin,
             jointConf = jointConf,
@@ -72,6 +81,7 @@ internal object CaptchaConfidencePolicy {
             allConsensus = allConsensus,
             allShiftStable = allShiftStable,
         )
+        val reason = rejectionReason(metrics, strictness)
         return ConfidenceVerdict(
             accepted = reason == "ok",
             minConfidence = minConf,
@@ -83,28 +93,29 @@ internal object CaptchaConfidencePolicy {
     }
 
     private fun rejectionReason(
-        digits: String,
+        metrics: AggregatedMetrics,
         strictness: CaptchaSolveStrictness,
-        minConf: Float,
-        minMargin: Float,
-        jointConf: Float,
-        maxBg: Float,
-        allConsensus: Boolean,
-        allShiftStable: Boolean,
     ): String {
         val isStrict = strictness == CaptchaSolveStrictness.STRICT
         val confThreshold = if (isStrict) STRICT_MIN_DIGIT_CONF else STANDARD_MIN_DIGIT_CONF
         val marginThreshold = if (isStrict) STRICT_MIN_MARGIN else STANDARD_MIN_MARGIN
         val jointThreshold = if (isStrict) STRICT_MIN_JOINT_CONF else STANDARD_MIN_JOINT_CONF
         val bgThreshold = if (isStrict) STRICT_MAX_BG_PROB else STANDARD_MAX_BG_PROB
+        val digits = metrics.digits
 
         return when {
-            !allConsensus -> "cnn_disagree($digits)"
-            isStrict && !allShiftStable -> "cnn_shift_unstable($digits)"
-            maxBg > bgThreshold -> "cnn_high_bg=${"%.2f".format(maxBg)}($digits)"
-            minMargin < marginThreshold -> "cnn_low_margin=${"%.2f".format(minMargin)}($digits)"
-            minConf < confThreshold -> "cnn_low_conf=${"%.2f".format(minConf)}($digits)"
-            jointConf < jointThreshold -> "cnn_low_joint=${"%.2f".format(jointConf)}($digits)"
+            !metrics.allConsensus -> "cnn_disagree($digits)"
+            isStrict && !metrics.allShiftStable -> "cnn_shift_unstable($digits)"
+            metrics.maxBg > bgThreshold -> "cnn_high_bg=${"%.2f".format(metrics.maxBg)}($digits)"
+            metrics.minMargin < marginThreshold -> {
+                "cnn_low_margin=${"%.2f".format(metrics.minMargin)}($digits)"
+            }
+            metrics.minConf < confThreshold -> {
+                "cnn_low_conf=${"%.2f".format(metrics.minConf)}($digits)"
+            }
+            metrics.jointConf < jointThreshold -> {
+                "cnn_low_joint=${"%.2f".format(metrics.jointConf)}($digits)"
+            }
             else -> "ok"
         }
     }
