@@ -456,4 +456,6 @@
     <string name="tickets_refund_est_fmt">Ориентировочный возврат сейчас: %1$s (удержание %2$d%%)</string>
     <string name="schedule_try_rail_corridor">Проверить поезда по этому маршруту</string>
     <string name="schedule_try_air_corridor">Проверить авиарейсы по этому маршруту</string>
+    <string name="checkout_urgent_rescue_fmt">Бронь сгорит через %1$s — завершите оплату, иначе места автоматически освободятся.</string>
+    <string name="checkout_switch_backup_card_fmt">Резервная карта (•••• %1$s)</string>
 </resources>

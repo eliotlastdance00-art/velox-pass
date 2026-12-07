@@ -456,4 +456,6 @@
     <string name="tickets_refund_est_fmt">Häzirki gaýtaryş çaklamasy: %1$s (%2$d%% tutum)</string>
     <string name="schedule_try_rail_corridor">Şol ugur boýunça otlylary barla</string>
     <string name="schedule_try_air_corridor">Şol ugur boýunça uçarlary barla</string>
+    <string name="checkout_urgent_rescue_fmt">Bron %1$s soň ýatyr — häzir töläň, ýogsam orunlar awtomatiki boşar.</string>
+    <string name="checkout_switch_backup_card_fmt">Ätiýaçlyk kart bilen töle (•••• %1$s)</string>
 </resources>

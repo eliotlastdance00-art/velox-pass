@@ -103,6 +103,7 @@ fun CheckoutScreen(
         onOtpChange = viewModel::updateOtp,
         onSubmitOtp = viewModel::submitOtp,
         onSelectCard = viewModel::selectCard,
+        onSwitchBackupCard = viewModel::switchToBackupCard,
         onCvcChange = viewModel::updateCvc,
         onPayClick = {
             if (state.biometricRequired && activity != null) {
@@ -134,11 +135,13 @@ private fun CheckoutBodyContent(
     onOtpChange: (String) -> Unit,
     onSubmitOtp: () -> Unit,
     onSelectCard: (String) -> Unit,
+    onSwitchBackupCard: () -> Unit,
     onCvcChange: (String) -> Unit,
     onPayClick: () -> Unit,
     onOpenBankPage: () -> Unit,
     onCancelHold: () -> Unit,
 ) {
+    val backupCard = CheckoutRescueHelper.pickBackupCard(hold, state.cards, state.selectedCardId)
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -155,10 +158,13 @@ private fun CheckoutBodyContent(
         )
         CheckoutTripSummaryCard(hold = hold)
 
-        if (state.busy) {
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = CyberPalette.Cyan)
-        }
-        state.errorMessage?.let { ErrorBanner(it) }
+        CheckoutRescueAndErrorSection(
+            state = state,
+            backupLast4 = backupCard?.pan?.takeLast(4),
+            hasBankPageUrl = hasBankPageUrl,
+            onOpenBankPage = onOpenBankPage,
+            onSwitchBackupCard = onSwitchBackupCard,
+        )
 
         when {
             state.fallbackUrl != null -> InAppThreeDsWebCard(
@@ -316,6 +322,72 @@ private fun CheckoutTripSummaryCard(hold: BookingHoldDomain) {
                 formatMoneyAmount(hold.totalDirham, hold.currency, hold.displayAmountMinor),
                 CyberPalette.Emerald,
             )
+        }
+    }
+}
+
+@Composable
+private fun CheckoutRescueAndErrorSection(
+    state: CheckoutUiState,
+    backupLast4: String?,
+    hasBankPageUrl: Boolean,
+    onOpenBankPage: () -> Unit,
+    onSwitchBackupCard: () -> Unit,
+) {
+    state.remainingSecs?.let { secs ->
+        if (CheckoutRescueHelper.isUrgentHoldExpiry(secs)) {
+            CheckoutUrgentRescueBanner(
+                remainingSecs = secs,
+                hasBankPageUrl = hasBankPageUrl && state.fallbackUrl == null,
+                onOpenBankPage = onOpenBankPage,
+            )
+        }
+    }
+    if (state.busy) {
+        LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = CyberPalette.Cyan)
+    }
+    state.errorMessage?.let { err ->
+        ErrorBanner(err)
+        if (!backupLast4.isNullOrBlank()) {
+            TacticalSecondaryButton(
+                text = stringResource(R.string.checkout_switch_backup_card_fmt, backupLast4),
+                onClick = onSwitchBackupCard,
+                enabled = !state.busy,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CheckoutUrgentRescueBanner(
+    remainingSecs: Long,
+    hasBankPageUrl: Boolean,
+    onOpenBankPage: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = CyberPalette.Coral.copy(alpha = 0.14f),
+        border = BorderStroke(1.dp, CyberPalette.Coral.copy(alpha = 0.55f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.checkout_urgent_rescue_fmt, formatCountdownMmSs(remainingSecs)),
+                color = CyberPalette.Coral,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            if (hasBankPageUrl) {
+                TacticalSecondaryButton(
+                    text = stringResource(R.string.checkout_pay_bank_web),
+                    onClick = onOpenBankPage,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
     }
 }

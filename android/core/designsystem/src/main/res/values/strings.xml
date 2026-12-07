@@ -456,4 +456,6 @@
     <string name="tickets_refund_est_fmt">Estimated refund now: %1$s (%2$d%% fee)</string>
     <string name="schedule_try_rail_corridor">Check trains on same route</string>
     <string name="schedule_try_air_corridor">Check flights on same route</string>
+    <string name="checkout_urgent_rescue_fmt">Hold expires in %1$s — complete payment now or unpaid seats will auto-release.</string>
+    <string name="checkout_switch_backup_card_fmt">Try backup card (•••• %1$s)</string>
 </resources>
