@@ -84,19 +84,19 @@ private fun RailPreferencesContent(
         WagonPriorityOption(
             code = 3L,
             title = stringResource(R.string.sniper_plazkart),
-            subtitle = stringResource(R.string.sniper_wagon_plazkart_desc),
+            desc = stringResource(R.string.sniper_wagon_plazkart_desc),
             vip = false,
         ),
         WagonPriorityOption(
             code = 2L,
             title = stringResource(R.string.sniper_coupe),
-            subtitle = stringResource(R.string.sniper_wagon_coupe_desc),
+            desc = stringResource(R.string.sniper_wagon_coupe_desc),
             vip = false,
         ),
         WagonPriorityOption(
             code = 4L,
             title = stringResource(R.string.sniper_lux),
-            subtitle = stringResource(R.string.sniper_wagon_sw_desc),
+            desc = stringResource(R.string.sniper_wagon_sw_desc),
             vip = true,
         ),
         WagonPriorityOption(5L, "VIP", stringResource(R.string.sniper_wagon_vip_desc), true),
