@@ -6,8 +6,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import tm.veloxpass.core.model.BookingHoldDomain
-import tm.veloxpass.core.model.BookingSummaryDomain
 import tm.veloxpass.core.model.CurrencyDomain
+import tm.veloxpass.core.model.HoldSummaryDomain
 import tm.veloxpass.core.model.SavedCardProfile
 import tm.veloxpass.core.model.TransportVertical
 import tm.veloxpass.core.model.VaultBankKind
@@ -20,7 +20,7 @@ class CheckoutRescueHelperTest {
             totalDirham = 12_000L,
             currency = currency,
             checkoutUrl = "https://turkmenistanairlines.tm/pay/1",
-            summary = BookingSummaryDomain(
+            summary = HoldSummaryDomain(
                 mode = TransportVertical.AIR,
                 serviceNumber = "T5-115",
                 origin = "ASB",
@@ -28,6 +28,7 @@ class CheckoutRescueHelperTest {
                 departureAt = "2026-12-20 10:00",
                 arrivalAt = "2026-12-20 11:00",
                 unitLabel = "12A",
+                totalDirham = 12_000L,
             ),
         )
 
@@ -37,10 +38,10 @@ class CheckoutRescueHelperTest {
             label = bank.name,
             bank = bank,
             pan = "993400000000$last4",
-            expiryMonth = "12",
-            expiryYear = "28",
+            month = "12",
+            year = "28",
+            cardholder = "MYRAT",
             cvc = "123",
-            holderName = "MYRAT",
         )
 
     @Test

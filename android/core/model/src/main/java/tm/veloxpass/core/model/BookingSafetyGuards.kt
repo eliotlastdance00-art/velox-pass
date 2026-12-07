@@ -5,7 +5,7 @@ object DuplicateBookingGuard {
         TaskStatusDomain.PENDING,
         TaskStatusDomain.RUNNING,
         TaskStatusDomain.PAYING,
-        TaskStatusDomain.LOCKED,
+        TaskStatusDomain.BOOKING_LOCKED,
     )
 
     fun findConflictingTask(

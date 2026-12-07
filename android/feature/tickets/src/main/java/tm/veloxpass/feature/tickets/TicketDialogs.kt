@@ -300,7 +300,8 @@ private fun exportTicketCalendar(context: Context, ticket: TicketPassDomain) {
     val ics = TravelDayCompanion.buildTicketIcs(ticket) ?: return
     runCatching {
         val dir = File(context.cacheDir, "calendar").apply { mkdirs() }
-        val safeId = ticket.bookingReference.ifBlank { ticket.id }.replace(Regex("[^A-Za-z0-9_-]"), "_")
+        val safeId = ticket.bookingReference.ifBlank { ticket.ticketId }
+            .replace(Regex("[^A-Za-z0-9_-]"), "_")
         val file = File(dir, "trip_$safeId.ics")
         file.writeText(ics, Charsets.UTF_8)
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)

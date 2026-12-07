@@ -116,7 +116,7 @@ object TravelDayCompanion {
         val desc = escapeIcs(
             "PNR: ${ticket.bookingReference} | ${ticket.passengerName} | ${ticket.unitAssignment}",
         )
-        val uid = "${ticket.bookingReference.ifBlank { ticket.id }}@veloxpass.tm"
+        val uid = "${ticket.bookingReference.ifBlank { ticket.ticketId }}@veloxpass.tm"
         return buildString {
             appendLine("BEGIN:VCALENDAR")
             appendLine("VERSION:2.0")

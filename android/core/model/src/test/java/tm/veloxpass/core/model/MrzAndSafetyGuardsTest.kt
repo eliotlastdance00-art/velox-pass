@@ -103,13 +103,10 @@ class MrzAndSafetyGuardsTest {
             name = "Air ASB->IST",
             mode = TransportVertical.AIR,
             originId = "ASB",
-            originLabel = "Ashgabat",
             destinationId = "IST",
-            destinationLabel = "Istanbul",
             travelDates = listOf("2026-12-20"),
             passengers = listOf(pax),
             status = TaskStatusDomain.RUNNING,
-            createdAtRfc3339 = "2026-11-23T00:00:00Z",
         )
 
         assertNotNull(

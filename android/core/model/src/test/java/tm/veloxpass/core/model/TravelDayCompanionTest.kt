@@ -13,9 +13,9 @@ class TravelDayCompanionTest {
 
     private fun airTicket(origin: String = "ASB", dest: String = "KRW"): TicketPassDomain =
         TicketPassDomain(
-            id = "t1",
-            mode = TransportVertical.AIR,
+            ticketId = "t1",
             bookingReference = "PNR7788",
+            mode = TransportVertical.AIR,
             serviceNumber = "T5-115",
             origin = origin,
             destination = dest,
@@ -25,8 +25,8 @@ class TravelDayCompanionTest {
             unitAssignment = "12A",
             totalDirham = 20_000L,
             qrPayload = "T5-PNR7788",
+            statusLabel = "PAID",
             pdfUrl = null,
-            status = "PAID",
         )
 
     @Test
