@@ -231,6 +231,15 @@ class TaskBuilderHelperTest {
             TaskBuilderHelper.validatePassengersStep(intlAir, phoneValid = true, today = today),
         )
 
+        val soonExpiring = intlAir.copy(
+            travelDateIso = "2026-12-20",
+            passengers = listOf(validPassenger().copy(passportExpiryIso = "2027-04-01")),
+        )
+        assertEquals(
+            errorToken(AppErrorCode.PASSENGER_PASSPORT_EXPIRING_SOON),
+            TaskBuilderHelper.validatePassengersStep(soonExpiring, phoneValid = true, today = today),
+        )
+
         val milPax = validPassenger("military_card")
         val normalizedAir = TaskBuilderPrefillMapper.normalizePassengerTariff(milPax, TransportVertical.AIR)
         assertEquals("passport", normalizedAir.identityType)

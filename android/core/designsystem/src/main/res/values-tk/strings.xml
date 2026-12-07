@@ -441,4 +441,12 @@
     <string name="captcha_lab_empty">Entek CAPTCHA ýazgysy ýok. 1 Al basyň ýa-da Awia gözleg ediň.</string>
     <string name="captcha_lab_copied">CAPTCHA JSON göçürildi</string>
     <string name="captcha_lab_close">Ýap</string>
+    <string name="err_passenger_passport_expiring_soon">Daşary ýurt uçuşlary üçin pasportyň möhleti uçuş senesinden soň azyndan 6 aý dowam etmelidir.</string>
+    <string name="err_duplicate_active_booking_risk">Bu ugur, sene we ýolagçy üçin işjeň tabşyryk eýýäm bar. Gaýtalanýan biletiň ýatyrylmazlygy üçin öňküsini üýtgediň ýa-da ýatyryň.</string>
+    <string name="vault_mrz_quickfill_btn">MRZ bilen doldur</string>
+    <string name="vault_mrz_dialog_title">Pasport MRZ koduny goýuň (2 setir)</string>
+    <string name="vault_mrz_hint">Pasportyň aşagyndaky 2 setirli (her biri 44 belgili) MRZ koduny goýuň:</string>
+    <string name="vault_mrz_apply_btn">MRZ ulan</string>
+    <string name="vault_mrz_invalid">Dogry 2 setirli TD3 pasport MRZ kody okalmady.</string>
+    <string name="vault_mrz_checksum_warn">MRZ maglumatlary dolduryldy, ýöne barlag sany gabat gelmedi — meýdançalary barlaň.</string>
 </resources>

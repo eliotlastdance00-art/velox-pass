@@ -21,6 +21,7 @@ import tm.veloxpass.core.model.AirportItem
 import tm.veloxpass.core.model.AppErrorCode
 import tm.veloxpass.core.model.AppLanguage
 import tm.veloxpass.core.model.BerthPreferenceDomain
+import tm.veloxpass.core.model.DuplicateBookingGuard
 import tm.veloxpass.core.model.PassengerDraft
 import tm.veloxpass.core.model.PassengerGroupRecord
 import tm.veloxpass.core.model.PaymentPolicyKind
@@ -457,6 +458,24 @@ class TaskBuilderViewModel @Inject constructor(
         val request = TaskBuilderHelper.buildRequest(st, phone, scheduledRfc)
         viewModelScope.launch {
             _uiState.update { it.copy(saving = true, errorMessage = null) }
+            val existing = repo.listTasks().getOrDefault(emptyList())
+            val conflict = DuplicateBookingGuard.findConflictingTask(
+                existingTasks = existing,
+                mode = st.mode,
+                originId = st.originId,
+                destinationId = st.destinationId,
+                travelDates = request.travelDates,
+                passengers = request.passengers,
+            )
+            if (conflict != null) {
+                _uiState.update {
+                    it.copy(
+                        saving = false,
+                        errorMessage = errorToken(AppErrorCode.DUPLICATE_ACTIVE_BOOKING_RISK),
+                    )
+                }
+                return@launch
+            }
             repo.createTask(request)
                 .onSuccess { task ->
                     TaskBuilderHelper.scheduleAlarms(context, alarmScheduler, task.id, st, scheduledRfc)

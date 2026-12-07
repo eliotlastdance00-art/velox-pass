@@ -441,4 +441,12 @@
     <string name="captcha_lab_empty">No CAPTCHA samples yet. Tap Fetch 1 or run an Air search.</string>
     <string name="captcha_lab_copied">CAPTCHA JSON copied</string>
     <string name="captcha_lab_close">Close</string>
+    <string name="err_passenger_passport_expiring_soon">International flights require a passport valid for at least 6 months after the travel date.</string>
+    <string name="err_duplicate_active_booking_risk">An active task already targets this route, date, and passenger. Cancel or edit the existing task first to avoid duplicate ticket cancellation.</string>
+    <string name="vault_mrz_quickfill_btn">MRZ Quick-Fill</string>
+    <string name="vault_mrz_dialog_title">Paste Passport MRZ (2 lines)</string>
+    <string name="vault_mrz_hint">Paste the 2 bottom lines (44 chars each) from a passport MRZ scan:</string>
+    <string name="vault_mrz_apply_btn">Apply MRZ</string>
+    <string name="vault_mrz_invalid">Could not parse a valid 2-line TD3 passport MRZ.</string>
+    <string name="vault_mrz_checksum_warn">MRZ applied, but check-digit verification failed — verify fields carefully.</string>
 </resources>

@@ -50,6 +50,9 @@ import tm.veloxpass.core.designsystem.ErrorBanner
 import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.designsystem.TacticalIconButton
 import tm.veloxpass.core.designsystem.TacticalPrimaryButton
+import tm.veloxpass.core.designsystem.TacticalSecondaryButton
+import tm.veloxpass.core.model.MrzPassportParser
+import tm.veloxpass.core.model.ParsedPassportMrz
 import tm.veloxpass.core.model.PassengerDraft
 
 private enum class TemplateScope {
@@ -77,12 +80,26 @@ private class PassengerFormState(draft: PassengerDraft? = null) {
     var number by mutableStateOf(draft?.identityNumber.orEmpty())
     var expiry by mutableStateOf(draft?.passportExpiryIso.orEmpty())
     var nationality by mutableStateOf(draft?.nationality?.ifBlank { "TM" } ?: "TM")
+    var mrzWarning by mutableStateOf<String?>(null)
 
     fun selectScope(next: TemplateScope) {
         scope = next
         if (next == TemplateScope.AIR_INTL && docType == "military_card") {
             docType = "passport"
         }
+    }
+
+    fun applyMrz(parsed: ParsedPassportMrz, warnMsg: String) {
+        scope = TemplateScope.AIR_INTL
+        docType = "passport"
+        name = parsed.givenNames
+        surname = parsed.surname
+        dob = parsed.dobIso
+        gender = parsed.gender
+        number = parsed.documentNumber
+        expiry = parsed.expiryIso
+        nationality = parsed.nationalityAlpha2
+        mrzWarning = if (parsed.checksumValid) null else warnMsg
     }
 
     fun toDraft(): PassengerDraft = PassengerDraft(
@@ -205,8 +222,24 @@ private fun PassengerFormFields(
     form: PassengerFormState,
     showDateHints: Boolean,
 ) {
+    var showMrzDialog by remember { mutableStateOf(false) }
     TemplateScopeSwitcher(selected = form.scope, onSelect = form::selectScope)
     TemplateScopeHintBanner(scope = form.scope)
+    TacticalSecondaryButton(
+        text = stringResource(R.string.vault_mrz_quickfill_btn),
+        onClick = { showMrzDialog = true },
+        modifier = Modifier.fillMaxWidth(),
+    )
+    form.mrzWarning?.let { ErrorBanner(it) }
+    if (showMrzDialog) {
+        MrzQuickFillDialog(
+            onDismiss = { showMrzDialog = false },
+            onApplied = { parsed, warnMsg ->
+                form.applyMrz(parsed, warnMsg)
+                showMrzDialog = false
+            },
+        )
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         CyberField(
             value = form.name,
