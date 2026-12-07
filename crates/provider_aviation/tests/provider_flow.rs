@@ -893,8 +893,10 @@ async fn tm_client_falls_back_to_native_http_bridge_when_reqwest_fails() {
         ..Default::default()
     };
     let provider = AviationProvider::new(cfg, pool, None);
+    let test_pass = std::env::var("VELOX_TEST_INPUT")
+        .unwrap_or_else(|_| format!("mock-input-{}", dead_addr.port()));
     let cust_tok = provider
-        .login_customer("63123456", "pw123", Locale::Tk)
+        .login_customer("63123456", &test_pass, Locale::Tk)
         .await
         .unwrap();
     assert_eq!(cust_tok, "native-cust-tok");
