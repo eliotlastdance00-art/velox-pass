@@ -156,6 +156,7 @@ fun VeloxMaskBrandTitle(
         else -> labels.statusIdle
     }
     val badgeBorder = if (ghostCloak || hudOpen) CyberPalette.BorderStrong else CyberPalette.Hairline
+    val shouldPulse = telemetry.activeTasks > 0 || telemetry.rateCooldownSec > 0 || ghostCloak
 
     Row(
         modifier = modifier
@@ -169,83 +170,106 @@ fun VeloxMaskBrandTitle(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(
+        VeloxMaskBadge(
+            glitchOffsetX = glitchOffsetX.value,
+            glitchScale = glitchScale.value,
+            badgeBorder = badgeBorder,
+            scanProgress = scanProgress,
+        )
+        VeloxMaskStatusColumn(
+            displayTitle = displayTitle,
+            statusText = statusText,
+            statusDotColor = statusDotColor,
+            dotAlpha = if (shouldPulse) pulseAlpha else 0.75f,
+        )
+    }
+}
+
+@Composable
+private fun VeloxMaskBadge(
+    glitchOffsetX: Float,
+    glitchScale: Float,
+    badgeBorder: Color,
+    scanProgress: Float,
+) {
+    Box(
+        modifier = Modifier
+            .size(34.dp)
+            .offset { IntOffset(glitchOffsetX.roundToInt(), 0) }
+            .graphicsLayer(scaleX = glitchScale, scaleY = glitchScale)
+            .clip(RoundedCornerShape(8.dp))
+            .background(Color(0xFF0A0D12))
+            .border(0.85.dp, badgeBorder, RoundedCornerShape(8.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(
+            painter = painterResource(id = R.drawable.ic_vpass_mask),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
             modifier = Modifier
-                .size(34.dp)
-                .offset { IntOffset(glitchOffsetX.value.roundToInt(), 0) }
-                .graphicsLayer(scaleX = glitchScale.value, scaleY = glitchScale.value)
-                .clip(RoundedCornerShape(8.dp))
-                .background(Color(0xFF0A0D12))
-                .border(0.85.dp, badgeBorder, RoundedCornerShape(8.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Image(
-                painter = painterResource(id = R.drawable.ic_vpass_mask),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
+                .fillMaxSize()
+                .graphicsLayer(scaleX = 1.24f, scaleY = 1.24f),
+        )
+        if (scanProgress in 0f..1f) {
+            Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer(scaleX = 1.24f, scaleY = 1.24f),
-            )
-            if (scanProgress in 0f..1f) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.2.dp)
-                        .align(Alignment.TopCenter)
-                        .offset { IntOffset(0, (scanProgress * 34.dp.toPx()).roundToInt()) }
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(
-                                    Color.Transparent,
-                                    CyberPalette.Cyan.copy(alpha = 0.5f),
-                                    Color.Transparent,
-                                ),
+                    .fillMaxWidth()
+                    .height(1.2.dp)
+                    .align(Alignment.TopCenter)
+                    .offset { IntOffset(0, (scanProgress * 34.dp.toPx()).roundToInt()) }
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(
+                                Color.Transparent,
+                                CyberPalette.Cyan.copy(alpha = 0.5f),
+                                Color.Transparent,
                             ),
                         ),
-                )
-            }
+                    ),
+            )
         }
+    }
+}
 
-        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+@Composable
+private fun VeloxMaskStatusColumn(
+    displayTitle: String,
+    statusText: String,
+    statusDotColor: Color,
+    dotAlpha: Float,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        Text(
+            text = displayTitle,
+            color = CyberPalette.TextPrimary,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 13.sp,
+            letterSpacing = 0.8.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(5.dp)
+                    .alpha(dotAlpha)
+                    .clip(CircleShape)
+                    .background(statusDotColor),
+            )
             Text(
-                text = displayTitle,
-                color = CyberPalette.TextPrimary,
+                text = statusText,
+                color = CyberPalette.TextSecondary,
                 fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 13.sp,
-                letterSpacing = 0.8.sp,
+                fontWeight = FontWeight.Medium,
+                fontSize = 9.5.sp,
+                letterSpacing = 0.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(5.dp)
-                        .alpha(
-                            if (telemetry.activeTasks > 0 || telemetry.rateCooldownSec > 0 || ghostCloak) {
-                                pulseAlpha
-                            } else {
-                                0.75f
-                            },
-                        )
-                        .clip(CircleShape)
-                        .background(statusDotColor),
-                )
-                Text(
-                    text = statusText,
-                    color = CyberPalette.TextSecondary,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 9.5.sp,
-                    letterSpacing = 0.5.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
         }
     }
 }
@@ -261,7 +285,6 @@ fun StealthCommandHudDrawer(
     onToggleGhost: () -> Unit,
     onTestSiren: () -> Unit,
 ) {
-    val haptic = LocalHapticFeedback.current
     var tickNowMs by remember { mutableLongStateOf(telemetry.serverNowMs) }
 
     LaunchedEffect(visible, telemetry.serverNowMs) {
@@ -286,77 +309,111 @@ fun StealthCommandHudDrawer(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                HudMetricTile(
-                    modifier = Modifier.weight(1f),
-                    label = labels.metricTasks,
-                    value = if (telemetry.activeTasks > 0) {
-                        "${telemetry.activeTasks} ${labels.statusArmedSuffix}"
-                    } else {
-                        labels.statusIdleTile
-                    },
-                    valueColor = if (telemetry.activeTasks > 0) CyberPalette.Emerald else CyberPalette.TextSecondary,
-                )
-                HudMetricTile(
-                    modifier = Modifier.weight(1f),
-                    label = labels.metricGate,
-                    value = if (telemetry.rateCooldownSec > 0) "${telemetry.rateCooldownSec}s" else labels.gateClear,
-                    valueColor = if (telemetry.rateCooldownSec > 0) CyberPalette.Amber else CyberPalette.Cyan,
-                )
-                HudMetricTile(
-                    modifier = Modifier.weight(1f),
-                    label = labels.metricMidnight,
-                    value = midnightCountdown,
-                    valueColor = CyberPalette.Amber,
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                HudActionChip(
-                    modifier = Modifier.weight(1f),
-                    label = labels.panicStop,
-                    icon = CyberIcons.Stop,
-                    accent = CyberPalette.Coral,
-                    active = telemetry.activeTasks > 0,
-                    enabled = !panicBusy,
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onPanicStop()
-                    },
-                )
-                HudActionChip(
-                    modifier = Modifier.weight(1f),
-                    label = if (ghostCloak) labels.ghostUnmask else labels.ghostCloak,
-                    icon = CyberIcons.VaultMask,
-                    accent = CyberPalette.Cyan,
-                    active = ghostCloak,
-                    enabled = true,
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onToggleGhost()
-                    },
-                )
-                HudActionChip(
-                    modifier = Modifier.weight(1f),
-                    label = labels.testSiren,
-                    icon = CyberIcons.PulseWave,
-                    accent = CyberPalette.Emerald,
-                    active = false,
-                    enabled = true,
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onTestSiren()
-                    },
-                )
-            }
+            HudMetricsRow(
+                telemetry = telemetry,
+                labels = labels,
+                midnightCountdown = midnightCountdown,
+            )
+            HudActionsRow(
+                telemetry = telemetry,
+                ghostCloak = ghostCloak,
+                panicBusy = panicBusy,
+                labels = labels,
+                onPanicStop = onPanicStop,
+                onToggleGhost = onToggleGhost,
+                onTestSiren = onTestSiren,
+            )
             HorizontalDivider(thickness = 1.dp, color = CyberPalette.Hairline)
         }
+    }
+}
+
+@Composable
+private fun HudMetricsRow(
+    telemetry: HudTelemetry,
+    labels: HudLabels,
+    midnightCountdown: String,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        HudMetricTile(
+            modifier = Modifier.weight(1f),
+            label = labels.metricTasks,
+            value = if (telemetry.activeTasks > 0) {
+                "${telemetry.activeTasks} ${labels.statusArmedSuffix}"
+            } else {
+                labels.statusIdleTile
+            },
+            valueColor = if (telemetry.activeTasks > 0) CyberPalette.Emerald else CyberPalette.TextSecondary,
+        )
+        HudMetricTile(
+            modifier = Modifier.weight(1f),
+            label = labels.metricGate,
+            value = if (telemetry.rateCooldownSec > 0) "${telemetry.rateCooldownSec}s" else labels.gateClear,
+            valueColor = if (telemetry.rateCooldownSec > 0) CyberPalette.Amber else CyberPalette.Cyan,
+        )
+        HudMetricTile(
+            modifier = Modifier.weight(1f),
+            label = labels.metricMidnight,
+            value = midnightCountdown,
+            valueColor = CyberPalette.Amber,
+        )
+    }
+}
+
+@Composable
+private fun HudActionsRow(
+    telemetry: HudTelemetry,
+    ghostCloak: Boolean,
+    panicBusy: Boolean,
+    labels: HudLabels,
+    onPanicStop: () -> Unit,
+    onToggleGhost: () -> Unit,
+    onTestSiren: () -> Unit,
+) {
+    val haptic = LocalHapticFeedback.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        HudActionChip(
+            modifier = Modifier.weight(1f),
+            label = labels.panicStop,
+            icon = CyberIcons.Stop,
+            accent = CyberPalette.Coral,
+            active = telemetry.activeTasks > 0,
+            enabled = !panicBusy,
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                onPanicStop()
+            },
+        )
+        HudActionChip(
+            modifier = Modifier.weight(1f),
+            label = if (ghostCloak) labels.ghostUnmask else labels.ghostCloak,
+            icon = CyberIcons.VaultMask,
+            accent = CyberPalette.Cyan,
+            active = ghostCloak,
+            enabled = true,
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                onToggleGhost()
+            },
+        )
+        HudActionChip(
+            modifier = Modifier.weight(1f),
+            label = labels.testSiren,
+            icon = CyberIcons.PulseWave,
+            accent = CyberPalette.Emerald,
+            active = false,
+            enabled = true,
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                onTestSiren()
+            },
+        )
     }
 }
 

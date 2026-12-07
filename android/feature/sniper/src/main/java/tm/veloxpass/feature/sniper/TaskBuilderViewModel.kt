@@ -488,7 +488,7 @@ class TaskBuilderViewModel @Inject constructor(
             }
             repo.createTask(request)
                 .onSuccess { task ->
-                    TaskBuilderHelper.scheduleAlarms(context, alarmScheduler, task.id, st, scheduledRfc)
+                    scheduleTaskAlarms(context, alarmScheduler, task.id, st, scheduledRfc)
                     _uiState.update { it.copy(saving = false) }
                     onCreated()
                 }

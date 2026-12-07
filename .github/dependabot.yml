@@ -22,6 +22,10 @@ updates:
         versions: [">= 1.2.0"]
       - dependency-name: "org.jetbrains.kotlinx:kotlinx-serialization-json"
         versions: [">= 1.8.0"]
+      - dependency-name: "androidx.compose:compose-bom"
+        versions: [">= 2025.0.0"]
+      - dependency-name: "com.google.dagger:*"
+        versions: [">= 2.59"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
