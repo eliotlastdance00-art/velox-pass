@@ -342,13 +342,21 @@ class TaskBuilderViewModel @Inject constructor(
 
     fun addBlankPassenger() {
         _uiState.update { st ->
-            if (st.passengers.size >= 5) st else st.copy(passengers = st.passengers + PassengerDraft(id = UUID.randomUUID().toString()))
+            if (st.passengers.size >= 5) {
+                st
+            } else {
+                st.copy(passengers = st.passengers + PassengerDraft(id = UUID.randomUUID().toString()))
+            }
         }
     }
 
     fun removePassenger(index: Int) {
         _uiState.update { st ->
-            if (st.passengers.size <= 1) st else st.copy(passengers = st.passengers.filterIndexed { i, _ -> i != index })
+            if (st.passengers.size <= 1) {
+                st
+            } else {
+                st.copy(passengers = st.passengers.filterIndexed { i, _ -> i != index })
+            }
         }
     }
 
@@ -453,7 +461,9 @@ class TaskBuilderViewModel @Inject constructor(
             return
         }
         vault.setContactEmail(st.contactEmail)
-        settings.pushRecentRoute(RecentRouteRecord(st.mode, st.originId, st.originLabel, st.destinationId, st.destinationLabel))
+        settings.pushRecentRoute(
+            RecentRouteRecord(st.mode, st.originId, st.originLabel, st.destinationId, st.destinationLabel),
+        )
 
         val request = TaskBuilderHelper.buildRequest(st, phone, scheduledRfc)
         viewModelScope.launch {

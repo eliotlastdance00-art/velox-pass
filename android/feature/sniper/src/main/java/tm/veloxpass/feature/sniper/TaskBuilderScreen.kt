@@ -112,7 +112,9 @@ fun TaskBuilderScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             TacticalSecondaryButton(
-                                text = stringResource(if (state.step == 0) R.string.sniper_cancel else R.string.sniper_back),
+                                text = stringResource(
+                                    if (state.step == 0) R.string.sniper_cancel else R.string.sniper_back,
+                                ),
                                 onClick = {
                                     if (state.step == 0) onCancel() else viewModel.setStep(state.step - 1)
                                 },
@@ -120,7 +122,9 @@ fun TaskBuilderScreen(
                                 modifier = Modifier.weight(1f),
                             )
                             TacticalPrimaryButton(
-                                text = stringResource(if (state.step < 2) R.string.sniper_next else R.string.sniper_launch),
+                                text = stringResource(
+                                    if (state.step < 2) R.string.sniper_next else R.string.sniper_launch,
+                                ),
                                 onClick = {
                                     if (state.step < 2) viewModel.setStep(state.step + 1)
                                     else viewModel.submitTask(onDone)

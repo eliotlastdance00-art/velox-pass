@@ -81,9 +81,24 @@ private fun RailPreferencesContent(
         style = MaterialTheme.typography.labelSmall,
     )
     val options = listOf(
-        WagonPriorityOption(3L, stringResource(R.string.sniper_plazkart), stringResource(R.string.sniper_wagon_plazkart_desc), false),
-        WagonPriorityOption(2L, stringResource(R.string.sniper_coupe), stringResource(R.string.sniper_wagon_coupe_desc), false),
-        WagonPriorityOption(4L, stringResource(R.string.sniper_lux), stringResource(R.string.sniper_wagon_sw_desc), true),
+        WagonPriorityOption(
+            code = 3L,
+            title = stringResource(R.string.sniper_plazkart),
+            subtitle = stringResource(R.string.sniper_wagon_plazkart_desc),
+            vip = false,
+        ),
+        WagonPriorityOption(
+            code = 2L,
+            title = stringResource(R.string.sniper_coupe),
+            subtitle = stringResource(R.string.sniper_wagon_coupe_desc),
+            vip = false,
+        ),
+        WagonPriorityOption(
+            code = 4L,
+            title = stringResource(R.string.sniper_lux),
+            subtitle = stringResource(R.string.sniper_wagon_sw_desc),
+            vip = true,
+        ),
         WagonPriorityOption(5L, "VIP", stringResource(R.string.sniper_wagon_vip_desc), true),
     )
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -130,7 +145,11 @@ private fun RailPreferencesContent(
                                 else -> Icons.Outlined.Train
                             },
                             contentDescription = null,
-                            tint = if (opt.vip) CyberPalette.Amber else if (selected) CyberPalette.Cyan else CyberPalette.TextSecondary,
+                            tint = when {
+                                opt.vip -> CyberPalette.Amber
+                                selected -> CyberPalette.Cyan
+                                else -> CyberPalette.TextSecondary
+                            },
                             modifier = Modifier.size(17.dp),
                         )
                     }

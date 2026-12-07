@@ -109,10 +109,20 @@ internal fun InAppThreeDsWebCard(
                     )
                 }
                 IconButton(onClick = { webViewRef?.reload() }, modifier = Modifier.size(28.dp)) {
-                    Icon(Icons.Outlined.Refresh, contentDescription = null, tint = CyberPalette.Cyan, modifier = Modifier.size(16.dp))
+                    Icon(
+                        Icons.Outlined.Refresh,
+                        contentDescription = null,
+                        tint = CyberPalette.Cyan,
+                        modifier = Modifier.size(16.dp),
+                    )
                 }
                 IconButton(onClick = onOpenFullScreen, modifier = Modifier.size(28.dp)) {
-                    Icon(Icons.Outlined.OpenInFull, contentDescription = stringResource(R.string.btn_fullscreen), tint = CyberPalette.Cyan, modifier = Modifier.size(16.dp))
+                    Icon(
+                        Icons.Outlined.OpenInFull,
+                        contentDescription = stringResource(R.string.btn_fullscreen),
+                        tint = CyberPalette.Cyan,
+                        modifier = Modifier.size(16.dp),
+                    )
                 }
             }
         }

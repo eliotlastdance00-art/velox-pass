@@ -242,7 +242,9 @@ internal fun TaskLogsModalBottomSheet(
                             val (color, levelTag) = when {
                                 flags.first -> CyberPalette.Coral to "ERR"
                                 lower.contains("429") || lower.contains("warn") || lower.contains("cooldown") ||
-                                    lower.contains("çäklendirme") || lower.contains("пауза") -> CyberPalette.Amber to "WARN"
+                                    lower.contains("çäklendirme") || lower.contains("пауза") -> {
+                                    CyberPalette.Amber to "WARN"
+                                }
                                 flags.second -> CyberPalette.Emerald to "OK"
                                 lower.contains("00:00") || lower.contains("burst") || lower.contains("hüjüm") ||
                                     lower.contains("импульс") -> CyberPalette.Cyan to "BURST"

@@ -11,6 +11,17 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: "com.android.*"
+        versions: [">= 9.0.0"]
+      - dependency-name: "org.jetbrains.kotlin.*"
+        versions: [">= 2.4.0"]
+      - dependency-name: "androidx.navigation:navigation-compose"
+        versions: [">= 2.9.0"]
+      - dependency-name: "androidx.biometric:biometric"
+        versions: [">= 1.2.0"]
+      - dependency-name: "org.jetbrains.kotlinx:kotlinx-serialization-json"
+        versions: [">= 1.8.0"]
 
   - package-ecosystem: "github-actions"
     directory: "/"

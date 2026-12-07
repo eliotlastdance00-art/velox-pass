@@ -208,8 +208,16 @@ internal object TaskBuilderHelper {
     ): String? {
         val minT = st.departureTimeMin.trim()
         val maxT = st.departureTimeMax.trim()
-        val normMin = if (minT.isEmpty()) null else (PassengerRules.normalizeTimeHm(minT) ?: return errorToken(AppErrorCode.INVALID_TIME_RANGE))
-        val normMax = if (maxT.isEmpty()) null else (PassengerRules.normalizeTimeHm(maxT) ?: return errorToken(AppErrorCode.INVALID_TIME_RANGE))
+        val normMin = if (minT.isEmpty()) {
+            null
+        } else {
+            PassengerRules.normalizeTimeHm(minT) ?: return errorToken(AppErrorCode.INVALID_TIME_RANGE)
+        }
+        val normMax = if (maxT.isEmpty()) {
+            null
+        } else {
+            PassengerRules.normalizeTimeHm(maxT) ?: return errorToken(AppErrorCode.INVALID_TIME_RANGE)
+        }
         if (normMin != null && normMax != null && normMin > normMax) {
             return errorToken(AppErrorCode.INVALID_TIME_RANGE)
         }
@@ -281,8 +289,9 @@ internal object TaskBuilderHelper {
             )
         }
 
+        val modeLabel = if (st.mode == TransportVertical.RAIL) "Rail" else "Air"
         return CreateSniperTaskRequest(
-            name = "${if (st.mode == TransportVertical.RAIL) "Rail" else "Air"} · ${st.originLabel} → ${st.destinationLabel}",
+            name = "$modeLabel · ${st.originLabel} → ${st.destinationLabel}",
             mode = st.mode,
             originId = st.originId,
             destinationId = st.destinationId,

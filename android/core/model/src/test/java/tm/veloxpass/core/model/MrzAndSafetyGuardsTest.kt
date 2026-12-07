@@ -10,32 +10,34 @@ import java.time.LocalDate
 
 class MrzAndSafetyGuardsTest {
 
-    private fun buildTd3Mrz(
-        country: String,
-        surname: String,
-        given: String,
-        docNumber: String,
-        nationality: String,
-        dobYyMmDd: String,
-        sex: Char,
-        expYyMmDd: String,
-    ): String {
-        val nameField = "${surname}<<$given".padEnd(39, '<').take(39)
-        val line1 = "P<$country$nameField"
-        val docField = docNumber.padEnd(9, '<').take(9)
+    private data class Td3Fixture(
+        val country: String,
+        val surname: String,
+        val given: String,
+        val docNumber: String,
+        val nationality: String,
+        val dobYyMmDd: String,
+        val sex: Char,
+        val expYyMmDd: String,
+    )
+
+    private fun buildTd3Mrz(spec: Td3Fixture): String {
+        val nameField = "${spec.surname}<<${spec.given}".padEnd(39, '<').take(39)
+        val line1 = "P<${spec.country}$nameField"
+        val docField = spec.docNumber.padEnd(9, '<').take(9)
         val docCheck = MrzPassportParser.checkDigit(docField)
-        val dobCheck = MrzPassportParser.checkDigit(dobYyMmDd)
-        val expCheck = MrzPassportParser.checkDigit(expYyMmDd)
+        val dobCheck = MrzPassportParser.checkDigit(spec.dobYyMmDd)
+        val expCheck = MrzPassportParser.checkDigit(spec.expYyMmDd)
         val personal = "<<<<<<<<<<<<<<"
         val personalCheck = MrzPassportParser.checkDigit(personal)
-        val compositeInput =
-            "$docField$docCheck$nationality$dobYyMmDd$dobCheck$expYyMmDd$expCheck$personal$personalCheck"
+        val compositeInput = "$docField$docCheck${spec.nationality}${spec.dobYyMmDd}$dobCheck" +
+            "${spec.expYyMmDd}$expCheck$personal$personalCheck"
         val compositeCheck = MrzPassportParser.checkDigit(
-            "$docField$docCheck$dobYyMmDd$dobCheck$expYyMmDd$expCheck$personal$personalCheck",
+            "$docField$docCheck${spec.dobYyMmDd}$dobCheck${spec.expYyMmDd}$expCheck$personal$personalCheck",
         )
         assertEquals(44, line1.length)
-        val line2 = "$docField$docCheck$nationality$dobYyMmDd$dobCheck$sex" +
-            "$expYyMmDd$expCheck$personal$personalCheck$compositeCheck"
+        val line2 = "$docField$docCheck${spec.nationality}${spec.dobYyMmDd}$dobCheck${spec.sex}" +
+            "${spec.expYyMmDd}$expCheck$personal$personalCheck$compositeCheck"
         assertEquals(44, line2.length)
         assertTrue(compositeInput.isNotEmpty())
         return "$line1\n$line2"
@@ -44,14 +46,16 @@ class MrzAndSafetyGuardsTest {
     @Test
     fun parsesValidTurkmenTd3PassportMrz() {
         val mrz = buildTd3Mrz(
-            country = "TKM",
-            surname = "AMANOW",
-            given = "MYRAT",
-            docNumber = "A1234567",
-            nationality = "TKM",
-            dobYyMmDd = "940315",
-            sex = 'M',
-            expYyMmDd = "320810",
+            Td3Fixture(
+                country = "TKM",
+                surname = "AMANOW",
+                given = "MYRAT",
+                docNumber = "A1234567",
+                nationality = "TKM",
+                dobYyMmDd = "940315",
+                sex = 'M',
+                expYyMmDd = "320810",
+            ),
         )
         val parsed = MrzPassportParser.parseTd3(mrz, LocalDate.of(2026, 11, 23))
         val p = checkNotNull(parsed)
@@ -68,14 +72,16 @@ class MrzAndSafetyGuardsTest {
     @Test
     fun flagsInvalidCheckDigitWhileStillParsingFields() {
         val mrz = buildTd3Mrz(
-            country = "TUR",
-            surname = "YILMAZ",
-            given = "AYSE",
-            docNumber = "U9988776",
-            nationality = "TUR",
-            dobYyMmDd = "010520",
-            sex = 'F',
-            expYyMmDd = "291201",
+            Td3Fixture(
+                country = "TUR",
+                surname = "YILMAZ",
+                given = "AYSE",
+                docNumber = "U9988776",
+                nationality = "TUR",
+                dobYyMmDd = "010520",
+                sex = 'F',
+                expYyMmDd = "291201",
+            ),
         ).replace('9', '8')
         val parsed = checkNotNull(MrzPassportParser.parseTd3(mrz, LocalDate.of(2026, 11, 23)))
         assertFalse(parsed.checksumValid)

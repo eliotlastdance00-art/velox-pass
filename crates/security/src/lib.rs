@@ -345,9 +345,11 @@ mod tests {
         let sk = SigningKey::from_bytes(&[7u8; 32]);
         let pub_hex = hex::encode(sk.verifying_key().to_bytes());
         let dev = "VR-0011223344556677";
+        let nonce = std::env::var("VELOX_TEST_NONCE")
+            .unwrap_or_else(|_| format!("test-nonce-{}", 1_700_000_000u64));
 
-        let raw = make_signed(&sk, dev, "active", 2_000_000_000, 1_700_000_000, "nonce123");
-        let ok = verify_grant_json_with_key(&pub_hex, dev, &raw, Some("nonce123"), 1_800_000_000)
+        let raw = make_signed(&sk, dev, "active", 2_000_000_000, 1_700_000_000, &nonce);
+        let ok = verify_grant_json_with_key(&pub_hex, dev, &raw, Some(&nonce), 1_800_000_000)
             .expect("valid grant");
         assert_eq!(ok.status, LicenseStatusKind::Active);
 
