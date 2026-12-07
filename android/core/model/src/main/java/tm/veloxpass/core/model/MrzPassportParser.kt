@@ -31,53 +31,51 @@ object MrzPassportParser {
     fun parseTd3(rawText: String, referenceDate: LocalDate = LocalDate.now()): ParsedPassportMrz? {
         val (line1, line2) = extractTd3Lines(rawText) ?: return null
         if (!line1.startsWith("P")) return null
-
-        val nameBlock = line1.substring(5, 44)
-        val nameParts = nameBlock.split("<<", limit = 2)
+        val nameParts = line1.substring(5, 44).split("<<", limit = 2)
         val surname = cleanNamePart(nameParts.getOrNull(0).orEmpty())
         val givenNames = cleanNamePart(nameParts.getOrNull(1).orEmpty())
-        if (surname.isEmpty() || givenNames.isEmpty()) return null
-
-        val docRaw = line2.substring(0, 9)
-        val docCheck = line2[9]
-        val natRaw = line2.substring(10, 13)
-        val dobRaw = line2.substring(13, 19)
-        val dobCheck = line2[19]
-        val sexChar = line2[20]
-        val expRaw = line2.substring(21, 27)
-        val expCheck = line2[27]
-        val personalRaw = line2.substring(28, 42)
-        val personalCheck = line2[42]
-        val compositeCheck = line2[43]
-
-        val dobIso = parseMrzDate(dobRaw, referenceDate, allowFuture = false) ?: return null
-        val expiryIso = parseMrzDate(expRaw, referenceDate, allowFuture = true) ?: return null
-        val docNumber = docRaw.replace("<", "").trim()
-        if (docNumber.isEmpty()) return null
-
-        val checksumValid = verifyDigit(docRaw, docCheck) &&
-            verifyDigit(dobRaw, dobCheck) &&
-            verifyDigit(expRaw, expCheck) &&
-            verifyDigit(
-                docRaw + docCheck + dobRaw + dobCheck + expRaw + expCheck + personalRaw + personalCheck,
-                compositeCheck,
-            )
-
-        val gender = when (sexChar) {
-            'F' -> "female"
-            else -> "male"
+        return if (surname.isEmpty() || givenNames.isEmpty()) {
+            null
+        } else {
+            buildParsedPassport(surname, givenNames, line2, referenceDate)
         }
+    }
 
-        return ParsedPassportMrz(
-            surname = surname,
-            givenNames = givenNames,
-            documentNumber = docNumber,
-            nationalityAlpha2 = mapNationality(natRaw),
-            dobIso = dobIso,
-            gender = gender,
-            expiryIso = expiryIso,
-            checksumValid = checksumValid,
-        )
+    private fun buildParsedPassport(
+        surname: String,
+        givenNames: String,
+        line2: String,
+        referenceDate: LocalDate,
+    ): ParsedPassportMrz? {
+        val docRaw = line2.substring(0, 9)
+        val dobRaw = line2.substring(13, 19)
+        val expRaw = line2.substring(21, 27)
+        val dobIso = parseMrzDate(dobRaw, referenceDate, allowFuture = false)
+        val expiryIso = parseMrzDate(expRaw, referenceDate, allowFuture = true)
+        val docNumber = docRaw.replace("<", "").trim()
+        val validDatesAndDoc = dobIso != null && expiryIso != null && docNumber.isNotEmpty()
+        return if (!validDatesAndDoc) {
+            null
+        } else {
+            val docCheck = line2[9]
+            val dobCheck = line2[19]
+            val expCheck = line2[27]
+            val personal = line2.substring(28, 43)
+            val checksumValid = verifyDigit(docRaw, docCheck) &&
+                verifyDigit(dobRaw, dobCheck) &&
+                verifyDigit(expRaw, expCheck) &&
+                verifyDigit(docRaw + docCheck + dobRaw + dobCheck + expRaw + expCheck + personal, line2[43])
+            ParsedPassportMrz(
+                surname = surname,
+                givenNames = givenNames,
+                documentNumber = docNumber,
+                nationalityAlpha2 = mapNationality(line2.substring(10, 13)),
+                dobIso = checkNotNull(dobIso),
+                gender = if (line2[20] == 'F') "female" else "male",
+                expiryIso = checkNotNull(expiryIso),
+                checksumValid = checksumValid,
+            )
+        }
     }
 
     fun isExpirySatisfyingSixMonths(expiryIso: String, travelDate: LocalDate): Boolean {

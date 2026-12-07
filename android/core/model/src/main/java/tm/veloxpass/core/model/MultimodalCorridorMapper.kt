@@ -27,18 +27,16 @@ object MultimodalCorridorMapper {
         val normOrig = originId.trim().uppercase()
         val normDest = destinationId.trim().uppercase()
         if (normOrig.isEmpty() || normDest.isEmpty() || normOrig == normDest) return null
-
-        return when (currentMode) {
-            TransportVertical.AIR -> {
-                val railOrig = airToRail[normOrig] ?: return null
-                val railDest = airToRail[normDest] ?: return null
-                CrossModeCorridor(TransportVertical.RAIL, railOrig, railDest)
-            }
-            TransportVertical.RAIL -> {
-                val airOrig = railToAir[normOrig] ?: return null
-                val airDest = railToAir[normDest] ?: return null
-                CrossModeCorridor(TransportVertical.AIR, airOrig, airDest)
-            }
+        val (targetMode, table) = when (currentMode) {
+            TransportVertical.AIR -> TransportVertical.RAIL to airToRail
+            TransportVertical.RAIL -> TransportVertical.AIR to railToAir
+        }
+        val mappedOrig = table[normOrig]
+        val mappedDest = table[normDest]
+        return if (mappedOrig != null && mappedDest != null) {
+            CrossModeCorridor(targetMode, mappedOrig, mappedDest)
+        } else {
+            null
         }
     }
 }

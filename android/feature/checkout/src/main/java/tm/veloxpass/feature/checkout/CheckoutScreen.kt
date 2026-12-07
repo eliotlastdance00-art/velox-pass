@@ -166,31 +166,20 @@ private fun CheckoutBodyContent(
             onSwitchBackupCard = onSwitchBackupCard,
         )
 
-        when {
-            state.fallbackUrl != null -> InAppThreeDsWebCard(
-                url = state.fallbackUrl.orEmpty(),
-                hasSavedCards = state.cards.isNotEmpty(),
-                onSwitchToSavedCards = onSwitchToSavedCards,
-                onOpenFullScreen = onOpenFullScreen,
-                onVerifyStatus = onVerify,
-            )
-            state.acsChallenge != null -> CheckoutThreeDsOtpCard(
-                maskedPhone = state.acsChallenge?.maskedPhone,
-                otpCode = state.otpCode,
-                busy = state.busy,
-                onOtpChange = onOtpChange,
-                onSubmitOtp = onSubmitOtp,
-            )
-            else -> CheckoutCardSelectorCard(
-                hold = hold,
-                state = state,
-                hasBankPageUrl = hasBankPageUrl,
-                onSelectCard = onSelectCard,
-                onCvcChange = onCvcChange,
-                onPayClick = onPayClick,
-                onOpenBankPage = onOpenBankPage,
-            )
-        }
+        CheckoutPaymentStepContent(
+            hold = hold,
+            state = state,
+            hasBankPageUrl = hasBankPageUrl,
+            onSwitchToSavedCards = onSwitchToSavedCards,
+            onOpenFullScreen = onOpenFullScreen,
+            onVerify = onVerify,
+            onOtpChange = onOtpChange,
+            onSubmitOtp = onSubmitOtp,
+            onSelectCard = onSelectCard,
+            onCvcChange = onCvcChange,
+            onPayClick = onPayClick,
+            onOpenBankPage = onOpenBankPage,
+        )
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TacticalSecondaryButton(
@@ -323,6 +312,48 @@ private fun CheckoutTripSummaryCard(hold: BookingHoldDomain) {
                 CyberPalette.Emerald,
             )
         }
+    }
+}
+
+@Composable
+private fun CheckoutPaymentStepContent(
+    hold: BookingHoldDomain,
+    state: CheckoutUiState,
+    hasBankPageUrl: Boolean,
+    onSwitchToSavedCards: () -> Unit,
+    onOpenFullScreen: () -> Unit,
+    onVerify: () -> Unit,
+    onOtpChange: (String) -> Unit,
+    onSubmitOtp: () -> Unit,
+    onSelectCard: (String) -> Unit,
+    onCvcChange: (String) -> Unit,
+    onPayClick: () -> Unit,
+    onOpenBankPage: () -> Unit,
+) {
+    when {
+        state.fallbackUrl != null -> InAppThreeDsWebCard(
+            url = state.fallbackUrl.orEmpty(),
+            hasSavedCards = state.cards.isNotEmpty(),
+            onSwitchToSavedCards = onSwitchToSavedCards,
+            onOpenFullScreen = onOpenFullScreen,
+            onVerifyStatus = onVerify,
+        )
+        state.acsChallenge != null -> CheckoutThreeDsOtpCard(
+            maskedPhone = state.acsChallenge?.maskedPhone,
+            otpCode = state.otpCode,
+            busy = state.busy,
+            onOtpChange = onOtpChange,
+            onSubmitOtp = onSubmitOtp,
+        )
+        else -> CheckoutCardSelectorCard(
+            hold = hold,
+            state = state,
+            hasBankPageUrl = hasBankPageUrl,
+            onSelectCard = onSelectCard,
+            onCvcChange = onCvcChange,
+            onPayClick = onPayClick,
+            onOpenBankPage = onOpenBankPage,
+        )
     }
 }
 
