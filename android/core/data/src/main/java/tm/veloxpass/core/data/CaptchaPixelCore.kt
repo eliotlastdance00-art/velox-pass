@@ -15,20 +15,25 @@ internal data class CaptchaPixelAnalysis(
 internal object CaptchaPixelCore {
     const val GRID_W = 16
     const val GRID_H = 24
-    private const val MIN_MODEL_CONFIDENCE = 0.68f
+    private const val MIN_MODEL_CONFIDENCE_STANDARD = 0.68f
+    private const val MIN_MODEL_CONFIDENCE_STRICT = 0.75f
+    private const val MIN_MODEL_MARGIN_STANDARD = 0.22f
+    private const val MIN_MODEL_MARGIN_STRICT = 0.30f
 
     fun solveWithModel(
         pixels: IntArray,
         width: Int,
         height: Int,
         model: CaptchaMlpModel,
-    ): String? = analyzeWithModel(pixels, width, height, model).prediction
+        strictness: CaptchaSolveStrictness = CaptchaSolveStrictness.STANDARD,
+    ): String? = analyzeWithModel(pixels, width, height, model, strictness).prediction
 
     fun analyzeWithModel(
         pixels: IntArray,
         width: Int,
         height: Int,
         model: CaptchaMlpModel,
+        strictness: CaptchaSolveStrictness = CaptchaSolveStrictness.STANDARD,
     ): CaptchaPixelAnalysis {
         if (width < 24 || height < 16) {
             return CaptchaPixelAnalysis(null, 0, 0, null, "too_small_${width}x$height")
@@ -51,7 +56,7 @@ internal object CaptchaPixelCore {
             )
         }
 
-        return scoreComponents(splitComps, rawComps.size, pixels, width, height, model)
+        return scoreComponents(splitComps, rawComps.size, pixels, width, height, model, strictness)
     }
 
     private fun scoreComponents(
@@ -61,22 +66,31 @@ internal object CaptchaPixelCore {
         width: Int,
         height: Int,
         model: CaptchaMlpModel,
+        strictness: CaptchaSolveStrictness,
     ): CaptchaPixelAnalysis {
         val ink = buildSoftInkMap(pixels)
         val sb = StringBuilder(splitComps.size)
         var minConf = 1f
+        var minMargin = 1f
         for (comp in splitComps) {
             val feat = extractSoftFeatures(comp, ink, width, height)
-            val pred = model.predictDigit(feat)
+            val pred = model.predictDigitWithMargin(feat)
                 ?: return CaptchaPixelAnalysis(null, rawCount, splitComps.size, null, "predict_null")
-            if (pred.second < minConf) minConf = pred.second
-            sb.append(('0'.code + pred.first).toChar())
+            if (pred.confidence < minConf) minConf = pred.confidence
+            if (pred.margin < minMargin) minMargin = pred.margin
+            sb.append(('0'.code + pred.digit).toChar())
         }
         val digits = sb.toString()
-        val ok = minConf >= MIN_MODEL_CONFIDENCE
-        val reason = if (ok) "ok" else "low_conf=${"%.2f".format(minConf)}($digits)"
+        val isStrict = strictness == CaptchaSolveStrictness.STRICT
+        val confGate = if (isStrict) MIN_MODEL_CONFIDENCE_STRICT else MIN_MODEL_CONFIDENCE_STANDARD
+        val marginGate = if (isStrict) MIN_MODEL_MARGIN_STRICT else MIN_MODEL_MARGIN_STANDARD
+        val reason = when {
+            minMargin < marginGate -> "low_margin=${"%.2f".format(minMargin)}($digits)"
+            minConf < confGate -> "low_conf=${"%.2f".format(minConf)}($digits)"
+            else -> "ok"
+        }
         return CaptchaPixelAnalysis(
-            prediction = if (ok) digits else null,
+            prediction = if (reason == "ok") digits else null,
             rawComponents = rawCount,
             splitComponents = splitComps.size,
             minConfidence = minConf,

@@ -20,9 +20,22 @@ internal class CnnLayer(
 internal class TmCaptchaCnnModel(
     private val models: List<List<CnnLayer>>,
 ) {
-    fun analyze(pixels: IntArray, width: Int, height: Int): CaptchaPixelAnalysis {
+    private class EnsembleOutput(
+        val avgLogits: FloatArray,
+        val modelsAgree: Boolean,
+    )
+
+    fun analyze(
+        pixels: IntArray,
+        width: Int,
+        height: Int,
+        strictness: CaptchaSolveStrictness = CaptchaSolveStrictness.STANDARD,
+    ): CaptchaPixelAnalysis {
         if (width != TARGET_W || height != TARGET_H || pixels.size < TARGET_W * TARGET_H) {
             return CaptchaPixelAnalysis(null, 0, 0, null, "cnn_bad_dim_${width}x$height")
+        }
+        if (!hasReadableInk(pixels)) {
+            return CaptchaPixelAnalysis(null, 0, 0, null, "cnn_blank_or_solid")
         }
         val xs = IntArray(SCAN_COUNT) { SCAN_START + it * SCAN_STEP }
         val logProbs = Array(SCAN_COUNT) { FloatArray(NUM_CLASSES) }
@@ -31,8 +44,7 @@ internal class TmCaptchaCnnModel(
 
         for (t in xs.indices) {
             fillPatchRgb(pixels, xs[t], patch)
-            val logits = forwardEnsemble(patch)
-            val probs = softmax(logits)
+            val probs = softmax(forwardEnsemble(patch).avgLogits)
             var bestD = 0
             for (d in 1 until DIGIT_CLASSES) {
                 if (probs[d] > probs[bestD]) bestD = d
@@ -45,7 +57,28 @@ internal class TmCaptchaCnnModel(
 
         val chosen = runViterbiDp(xs, slotScore)
             ?: return CaptchaPixelAnalysis(null, SCAN_COUNT, 0, null, "cnn_dp_failed")
-        return refineAndScore(pixels, xs, chosen, patch)
+        return refineAndScore(pixels, xs, chosen, patch, strictness)
+    }
+
+    private fun hasReadableInk(pixels: IntArray): Boolean {
+        var minLum = 255
+        var maxLum = 0
+        var darkOrChroma = 0
+        val total = TARGET_W * TARGET_H
+        for (i in 0 until total) {
+            val c = pixels[i]
+            val r = (c ushr 16) and 0xFF
+            val g = (c ushr 8) and 0xFF
+            val b = c and 0xFF
+            val lum = (r * 3 + g * 6 + b) / 10
+            val sat = max(r, max(g, b)) - kotlin.math.min(r, kotlin.math.min(g, b))
+            if (lum < minLum) minLum = lum
+            if (lum > maxLum) maxLum = lum
+            if (lum < 195 || sat > 38) darkOrChroma++
+        }
+        val contrastOk = (maxLum - minLum) >= MIN_CONTRAST_RANGE
+        val ratio = darkOrChroma.toFloat() / total.toFloat()
+        return contrastOk && ratio in MIN_INK_RATIO..MAX_INK_RATIO
     }
 
     private fun runViterbiDp(xs: IntArray, slotScore: FloatArray): IntArray? {
@@ -106,49 +139,96 @@ internal class TmCaptchaCnnModel(
         xs: IntArray,
         chosen: IntArray,
         patch: FloatArray,
+        strictness: CaptchaSolveStrictness,
     ): CaptchaPixelAnalysis {
         val sb = StringBuilder(SLOTS)
-        var minConf = 1f
+        val slots = ArrayList<DigitSlotScore>(SLOTS)
         for (k in 0 until SLOTS) {
-            val cx = xs[chosen[k]]
-            val avgP = FloatArray(DIGIT_CLASSES)
-            for (dx in -1..1) {
-                val rx = (cx + dx).coerceIn(4, TARGET_W - 5)
-                fillPatchRgb(pixels, rx, patch)
-                val probs = softmax(forwardEnsemble(patch))
-                for (d in 0 until DIGIT_CLASSES) {
-                    avgP[d] += probs[d] / 3f
-                }
-            }
-            var bestD = 0
-            for (d in 1 until DIGIT_CLASSES) {
-                if (avgP[d] > avgP[bestD]) bestD = d
-            }
-            if (avgP[bestD] < minConf) minConf = avgP[bestD]
-            sb.append(('0'.code + bestD).toChar())
+            val slot = scoreSingleSlot(pixels, xs[chosen[k]], patch)
+            slots += slot
+            sb.append(('0'.code + slot.bestDigit).toChar())
         }
         val digits = sb.toString()
-        val ok = minConf >= MIN_CNN_CONFIDENCE
-        val reason = if (ok) "ok" else "cnn_low_conf=${"%.2f".format(minConf)}($digits)"
+        val verdict = CaptchaConfidencePolicy.evaluate(digits, slots, strictness)
         return CaptchaPixelAnalysis(
-            prediction = if (ok) digits else null,
+            prediction = if (verdict.accepted) digits else null,
             rawComponents = SCAN_COUNT,
             splitComponents = SLOTS,
-            minConfidence = minConf,
-            rejectReason = reason,
+            minConfidence = verdict.minConfidence,
+            rejectReason = verdict.rejectReason,
         )
     }
 
-    private fun forwardEnsemble(patch: FloatArray): FloatArray {
+    private fun scoreSingleSlot(
+        pixels: IntArray,
+        cx: Int,
+        patch: FloatArray,
+    ): DigitSlotScore {
+        val avgP = FloatArray(NUM_CLASSES)
+        var centerBest = 0
+        var centerAgree = true
+        for (dx in -1..1) {
+            val rx = (cx + dx).coerceIn(4, TARGET_W - 5)
+            fillPatchRgb(pixels, rx, patch)
+            val ens = forwardEnsemble(patch)
+            val probs = softmax(ens.avgLogits)
+            for (c in 0 until NUM_CLASSES) {
+                avgP[c] += probs[c] / 3f
+            }
+            if (dx == 0) {
+                centerBest = bestDigitIndex(probs)
+                centerAgree = ens.modelsAgree
+            }
+        }
+        val bestD = bestDigitIndex(avgP)
+        val secondP = secondDigitProb(avgP, bestD)
+        return DigitSlotScore(
+            bestDigit = bestD,
+            bestProb = avgP[bestD],
+            secondProb = secondP,
+            bgProb = avgP[BG_CLASS],
+            modelConsensus = centerAgree,
+            shiftStable = centerBest == bestD,
+        )
+    }
+
+    private fun bestDigitIndex(probs: FloatArray): Int {
+        var bestD = 0
+        for (d in 1 until DIGIT_CLASSES) {
+            if (probs[d] > probs[bestD]) bestD = d
+        }
+        return bestD
+    }
+
+    private fun secondDigitProb(probs: FloatArray, bestD: Int): Float {
+        var second = 0f
+        for (d in 0 until DIGIT_CLASSES) {
+            if (d != bestD && probs[d] > second) second = probs[d]
+        }
+        return second
+    }
+
+    private fun forwardEnsemble(patch: FloatArray): EnsembleOutput {
         val sum = FloatArray(NUM_CLASSES)
         val invM = 1f / models.size.toFloat()
+        var firstBest = -1
+        var agree = true
         for (layers in models) {
             val logits = forwardSingleModel(patch, layers)
+            var modelBest = 0
+            for (d in 1 until DIGIT_CLASSES) {
+                if (logits[d] > logits[modelBest]) modelBest = d
+            }
+            if (firstBest < 0) {
+                firstBest = modelBest
+            } else if (modelBest != firstBest) {
+                agree = false
+            }
             for (c in 0 until NUM_CLASSES) {
                 sum[c] += logits[c] * invM
             }
         }
-        return sum
+        return EnsembleOutput(sum, agree)
     }
 
     private fun forwardSingleModel(patch: FloatArray, layers: List<CnnLayer>): FloatArray {
@@ -330,13 +410,15 @@ internal class TmCaptchaCnnModel(
         private const val BG_CLASS = 10
         private const val NUM_CLASSES = 11
         private const val MAX_FIRST_X = 28
-        private const val MIN_GAP = 14
+        private const val MIN_GAP = 12
         private const val MAX_GAP = 32
-        private const val IDEAL_GAP = 22
+        private const val IDEAL_GAP = 21
         private const val GAP_PENALTY = 0.01f
         private const val BG_PENALTY = 0.5f
         private const val NEG_INF = -1e9f
-        private const val MIN_CNN_CONFIDENCE = 0.52f
+        private const val MIN_CONTRAST_RANGE = 16
+        private const val MIN_INK_RATIO = 0.01f
+        private const val MAX_INK_RATIO = 0.85f
         private const val KIND_CONV2D = 1
         private const val HEADER_SIZE = 8
 

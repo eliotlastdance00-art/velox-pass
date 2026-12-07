@@ -12,10 +12,19 @@ internal class CaptchaMlpLayer(
     val weights: ByteArray,
 )
 
+internal data class DigitPrediction(
+    val digit: Int,
+    val confidence: Float,
+    val margin: Float,
+)
+
 internal class CaptchaMlpModel(
     private val layers: List<CaptchaMlpLayer>,
 ) {
-    fun predictDigit(features: FloatArray): Pair<Int, Float>? {
+    fun predictDigit(features: FloatArray): Pair<Int, Float>? =
+        predictDigitWithMargin(features)?.let { it.digit to it.confidence }
+
+    fun predictDigitWithMargin(features: FloatArray): DigitPrediction? {
         if (layers.isEmpty() || features.size != layers[0].inDim) return null
         var act = features
         for (idx in layers.indices) {
@@ -25,7 +34,7 @@ internal class CaptchaMlpModel(
             forwardLayer(act, layer, next, applyRelu = !isLast)
             act = next
         }
-        return softmaxBest(act)
+        return softmaxWithMargin(act)
     }
 
     private fun forwardLayer(
@@ -52,7 +61,7 @@ internal class CaptchaMlpModel(
         }
     }
 
-    private fun softmaxBest(logits: FloatArray): Pair<Int, Float> {
+    private fun softmaxWithMargin(logits: FloatArray): DigitPrediction {
         var maxLogit = Float.NEGATIVE_INFINITY
         for (v in logits) {
             if (v > maxLogit) maxLogit = v
@@ -66,14 +75,18 @@ internal class CaptchaMlpModel(
         }
         var bestIdx = 0
         var bestProb = 0f
+        var secondProb = 0f
         for (i in exps.indices) {
             val p = exps[i] / sumExp
             if (p > bestProb) {
+                secondProb = bestProb
                 bestProb = p
                 bestIdx = i
+            } else if (p > secondProb) {
+                secondProb = p
             }
         }
-        return bestIdx to bestProb
+        return DigitPrediction(bestIdx, bestProb, bestProb - secondProb)
     }
 
     companion object {

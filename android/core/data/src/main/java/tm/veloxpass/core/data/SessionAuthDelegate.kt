@@ -3,6 +3,7 @@ package tm.veloxpass.core.data
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import tm.veloxpass.core.model.AppErrorCode
 import tm.veloxpass.core.model.TransportVertical
 import tm.veloxpass.core.security.SecureVault
 import javax.inject.Inject
@@ -88,6 +89,17 @@ class SessionAuthDelegate @Inject constructor(
                 vault.setAirPhone(phoneDigits)
                 vault.setAirPassword(secretOrOtp)
                 _airAlive.value = true
+            }
+        }.onSuccess {
+            if (mode == TransportVertical.AIR) runtime.captchaBridge.markCaptchaConfirmed()
+        }.onFailure { err ->
+            if (mode == TransportVertical.AIR) {
+                val code = classifyFfiError(err).code
+                if (code == AppErrorCode.INVALID_CAPTCHA) {
+                    runtime.captchaBridge.markCaptchaFailed("rejected_402")
+                } else if (code == AppErrorCode.RATE_LIMITED) {
+                    runtime.captchaBridge.markCaptchaFailed("rate_429")
+                }
             }
         }
     }
