@@ -36,6 +36,18 @@ class TmCaptchaAutoSolverTest {
         }
     }
 
+    private fun loadBundledCrnnModel(): TmCaptchaCrnnModel {
+        val candidates = listOf(
+            File("src/main/assets/tm_captcha_crnn.bin"),
+            File("android/core/data/src/main/assets/tm_captcha_crnn.bin"),
+        )
+        val file = candidates.firstOrNull { it.exists() }
+            ?: error("tm_captcha_crnn.bin not found from ${File(".").absolutePath}")
+        return requireNotNull(TmCaptchaCrnnModel.load(file.readBytes())) {
+            "Failed to parse tm_captcha_crnn.bin"
+        }
+    }
+
     private fun loadArgbFixture(name: String): Triple<IntArray, Int, Int> {
         val candidates = listOf(
             File("src/test/resources/$name"),
@@ -191,5 +203,65 @@ class TmCaptchaAutoSolverTest {
         }
         val res = cnn.analyze(obscured, w, h, CaptchaSolveStrictness.STRICT)
         assertNull("Heavily obscured CAPTCHA must be rejected locally, not guessed: ${res.prediction}", res.prediction)
+    }
+
+    @Test
+    fun loadsQuantizedCrnnCtcEnsembleAndSolvesRealTmFixturesWithHighConfidence() {
+        val crnn = loadBundledCrnnModel()
+        assertNotNull(crnn)
+        val fixtures = listOf(
+            "tm_sample_44694.argb" to "44694",
+            "tm_sample_29477.argb" to "29477",
+            "tm_sample_38008.argb" to "38008",
+        )
+        for ((name, expected) in fixtures) {
+            val (pixels, w, h) = loadArgbFixture(name)
+            for (strictness in CaptchaSolveStrictness.entries) {
+                val analysis = crnn.analyze(pixels, w, h, strictness)
+                assertEquals(
+                    "CRNN failed on $name under $strictness (${analysis.rejectReason})",
+                    expected,
+                    analysis.prediction,
+                )
+                assertTrue(
+                    "Expected >=0.99 minConfidence on $name, got ${analysis.minConfidence}",
+                    (analysis.minConfidence ?: 0f) >= 0.99f,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun crnnRejectsBlankNoiseObscuredAndInvalidAssetPayloads() {
+        val crnn = loadBundledCrnnModel()
+        for (color in listOf(0xFFFFFFFF.toInt(), 0xFF000000.toInt(), 0xFF808080.toInt())) {
+            val res = crnn.analyze(IntArray(120 * 36) { color }, 120, 36, CaptchaSolveStrictness.STANDARD)
+            assertNull(res.prediction)
+            assertEquals("crnn_blank_or_solid", res.rejectReason)
+        }
+
+        val noise = IntArray(120 * 36)
+        var seed = 1337
+        for (i in noise.indices) {
+            seed = seed * 1103515245 + 12345
+            val v = (seed ushr 16) and 0xFF
+            noise[i] = (0xFF shl 24) or (v shl 16) or (((v * 3) and 0xFF) shl 8) or ((v * 7) and 0xFF)
+        }
+        assertNull(crnn.analyze(noise, 120, 36, CaptchaSolveStrictness.STANDARD).prediction)
+        assertNull(crnn.analyze(noise, 120, 36, CaptchaSolveStrictness.STRICT).prediction)
+        assertNull(crnn.analyze(IntArray(60 * 18), 60, 18, CaptchaSolveStrictness.STANDARD).prediction)
+
+        val (pixels, w, h) = loadArgbFixture("tm_sample_44694.argb")
+        val obscured = pixels.copyOf()
+        for (y in 6 until 30) {
+            for (x in 48 until 72) {
+                obscured[y * w + x] = 0xFF000000.toInt()
+            }
+        }
+        assertNull(crnn.analyze(obscured, w, h, CaptchaSolveStrictness.STANDARD).prediction)
+        assertNull(crnn.analyze(obscured, w, h, CaptchaSolveStrictness.STRICT).prediction)
+
+        assertNull(TmCaptchaCrnnModel.load(byteArrayOf(0, 1, 2, 3)))
+        assertNull(TmCaptchaCrnnModel.load("BAD_MAGIC".encodeToByteArray()))
     }
 }

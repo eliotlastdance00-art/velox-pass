@@ -16,12 +16,16 @@ internal data class CaptchaSolveReport(
 object TmCaptchaAutoSolver {
     private const val MLP_ASSET_NAME = "tm_captcha_mlp.bin"
     private const val CNN_ASSET_NAME = "tm_captcha_cnn.bin"
+    private const val CRNN_ASSET_NAME = "tm_captcha_crnn.bin"
 
     @Volatile
     private var cachedMlpModel: CaptchaMlpModel? = null
 
     @Volatile
     private var cachedCnnModel: TmCaptchaCnnModel? = null
+
+    @Volatile
+    private var cachedCrnnModel: TmCaptchaCrnnModel? = null
 
     fun solve(
         context: Context,
@@ -45,7 +49,7 @@ object TmCaptchaAutoSolver {
         val h = rawBmp.height
         val isTmShape = w in 100..145 && h in 28..44
         val analysis = if (isTmShape) {
-            analyzeWithCnn(context, rawBmp, w, h, strictness)
+            analyzeTmShape(context, rawBmp, w, h, strictness)
         } else {
             analyzeWithMlp(context, rawBmp, w, h, strictness)
         }
@@ -59,39 +63,49 @@ object TmCaptchaAutoSolver {
         )
     }
 
-    private fun analyzeWithCnn(
+    private fun analyzeTmShape(
         context: Context,
         rawBmp: Bitmap,
         w: Int,
         h: Int,
         strictness: CaptchaSolveStrictness,
     ): CaptchaPixelAnalysis {
+        val crnnModel = getOrLoadCrnnModel(context)
+        if (crnnModel != null) {
+            val pixels = extractScaledTmPixels(rawBmp, w, h)
+            return crnnModel.analyze(pixels, TmCaptchaCrnnModel.TARGET_W, TmCaptchaCrnnModel.TARGET_H, strictness)
+        }
         val cnnModel = getOrLoadCnnModel(context)
             ?: return analyzeWithMlp(context, rawBmp, w, h, strictness)
-        val bmp = if (w == TmCaptchaCnnModel.TARGET_W && h == TmCaptchaCnnModel.TARGET_H) {
+        val pixels = extractScaledTmPixels(rawBmp, w, h)
+        return cnnModel.analyze(pixels, TmCaptchaCnnModel.TARGET_W, TmCaptchaCnnModel.TARGET_H, strictness)
+    }
+
+    private fun extractScaledTmPixels(rawBmp: Bitmap, w: Int, h: Int): IntArray {
+        val bmp = if (w == TmCaptchaCrnnModel.TARGET_W && h == TmCaptchaCrnnModel.TARGET_H) {
             rawBmp
         } else {
             Bitmap.createScaledBitmap(
                 rawBmp,
-                TmCaptchaCnnModel.TARGET_W,
-                TmCaptchaCnnModel.TARGET_H,
+                TmCaptchaCrnnModel.TARGET_W,
+                TmCaptchaCrnnModel.TARGET_H,
                 true,
             ).also {
                 rawBmp.recycle()
             }
         }
-        val pixels = IntArray(TmCaptchaCnnModel.TARGET_W * TmCaptchaCnnModel.TARGET_H)
+        val pixels = IntArray(TmCaptchaCrnnModel.TARGET_W * TmCaptchaCrnnModel.TARGET_H)
         bmp.getPixels(
             pixels,
             0,
-            TmCaptchaCnnModel.TARGET_W,
+            TmCaptchaCrnnModel.TARGET_W,
             0,
             0,
-            TmCaptchaCnnModel.TARGET_W,
-            TmCaptchaCnnModel.TARGET_H,
+            TmCaptchaCrnnModel.TARGET_W,
+            TmCaptchaCrnnModel.TARGET_H,
         )
         bmp.recycle()
-        return cnnModel.analyze(pixels, TmCaptchaCnnModel.TARGET_W, TmCaptchaCnnModel.TARGET_H, strictness)
+        return pixels
     }
 
     private fun analyzeWithMlp(
@@ -128,6 +142,17 @@ object TmCaptchaAutoSolver {
                     TmCaptchaCnnModel.load(stream.readBytes())
                 }
             }.getOrNull()?.also { cachedCnnModel = it }
+        }
+    }
+
+    private fun getOrLoadCrnnModel(context: Context): TmCaptchaCrnnModel? {
+        cachedCrnnModel?.let { return it }
+        return synchronized(this) {
+            cachedCrnnModel ?: runCatching {
+                context.assets.open(CRNN_ASSET_NAME).use { stream ->
+                    TmCaptchaCrnnModel.load(stream.readBytes())
+                }
+            }.getOrNull()?.also { cachedCrnnModel = it }
         }
     }
 }
