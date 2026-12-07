@@ -26,6 +26,8 @@ updates:
         versions: [">= 2025.0.0"]
       - dependency-name: "com.google.dagger:*"
         versions: [">= 2.59"]
+      - dependency-name: "androidx.hilt:hilt-navigation-compose"
+        versions: [">= 1.3.0"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
