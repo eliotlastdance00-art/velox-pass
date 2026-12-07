@@ -78,7 +78,12 @@ impl TmClient {
                         }
                         Err(DomainError::InvalidCaptcha) if attempt < MAX_CAPTCHA_ATTEMPTS => {
                             let (key, answer) = self
-                                .solve_captcha_prompt(CaptchaKind::Search, locale, attempt)
+                                .solve_captcha_prompt_with_budget(
+                                    CaptchaKind::Search,
+                                    locale,
+                                    attempt,
+                                    true,
+                                )
                                 .await?;
                             captcha_key = key;
                             captcha_api = answer;
@@ -88,7 +93,12 @@ impl TmClient {
                 }
                 Err(DomainError::InvalidCaptcha) if attempt < MAX_CAPTCHA_ATTEMPTS => {
                     let (key, answer) = self
-                        .solve_captcha_prompt(CaptchaKind::Search, locale, attempt)
+                        .solve_captcha_prompt_with_budget(
+                            CaptchaKind::Search,
+                            locale,
+                            attempt,
+                            true,
+                        )
                         .await?;
                     captcha_key = key;
                     captcha_api = answer;
@@ -241,12 +251,31 @@ impl TmClient {
         locale: Locale,
         attempt: usize,
     ) -> Result<(String, String), DomainError> {
-        let max_refreshes = if attempt < MAX_CAPTCHA_ATTEMPTS { 1 } else { 0 };
+        self.solve_captcha_prompt_with_budget(kind, locale, attempt, false)
+            .await
+    }
+
+    async fn solve_captcha_prompt_with_budget(
+        &self,
+        kind: CaptchaKind,
+        locale: Locale,
+        attempt: usize,
+        account_sensitive: bool,
+    ) -> Result<(String, String), DomainError> {
+        let max_refreshes = local_captcha_refresh_limit(kind, attempt, account_sensitive);
         for refresh in 0..=max_refreshes {
-            let effective_attempt = effective_captcha_attempt(attempt, refresh);
+            let effective_attempt = effective_attempt_for_refresh(attempt, refresh, max_refreshes);
             let challenge = self.fetch_captcha(kind, locale, effective_attempt).await?;
             match self.captcha_prompt.solve_captcha(&challenge, locale).await {
-                Ok(answer) => return Ok((challenge.key, answer.trim().to_string())),
+                Ok(answer) => {
+                    let clean = answer.trim();
+                    if !clean.is_empty() {
+                        return Ok((challenge.key, clean.to_string()));
+                    }
+                    if refresh >= max_refreshes {
+                        return Err(DomainError::InvalidCaptcha);
+                    }
+                }
                 Err(DomainError::InvalidCaptcha) if refresh < max_refreshes => continue,
                 Err(e) => return Err(e),
             }
@@ -411,17 +440,45 @@ impl TmClient {
     }
 }
 
-pub(crate) fn effective_captcha_attempt(attempt: usize, refresh: usize) -> u8 {
-    if attempt == 0 && refresh == 1 {
-        1
-    } else {
-        attempt as u8
+pub(crate) fn local_captcha_refresh_limit(
+    kind: CaptchaKind,
+    attempt: usize,
+    account_sensitive: bool,
+) -> usize {
+    if attempt >= MAX_CAPTCHA_ATTEMPTS {
+        return 0;
     }
+    match (kind, account_sensitive) {
+        (CaptchaKind::Booking, _) => 7,
+        (CaptchaKind::Search, true) => 6,
+        (CaptchaKind::Search, false) => 5,
+    }
+}
+
+pub(crate) fn effective_attempt_for_refresh(
+    attempt: usize,
+    refresh: usize,
+    max_refreshes: usize,
+) -> u8 {
+    if refresh == 0 {
+        return attempt.min(usize::from(u8::MAX)) as u8;
+    }
+    if refresh < max_refreshes || max_refreshes < 2 {
+        return 1;
+    }
+    2
+}
+
+pub(crate) fn effective_captcha_attempt(attempt: usize, refresh: usize) -> u8 {
+    effective_attempt_for_refresh(attempt, refresh, 1)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::effective_captcha_attempt;
+    use super::{
+        effective_attempt_for_refresh, effective_captcha_attempt, local_captcha_refresh_limit,
+    };
+    use velox_domain::ports::CaptchaKind;
 
     #[test]
     fn first_refresh_retries_auto_solver_before_manual_escalation() {
@@ -430,5 +487,29 @@ mod tests {
         assert_eq!(effective_captcha_attempt(1, 0), 1);
         assert_eq!(effective_captcha_attempt(1, 1), 1);
         assert_eq!(effective_captcha_attempt(2, 0), 2);
+    }
+
+    #[test]
+    fn local_refresh_keeps_intermediate_fetches_below_manual_threshold() {
+        let booking_limit = local_captcha_refresh_limit(CaptchaKind::Booking, 0, false);
+        assert_eq!(booking_limit, 7);
+        assert_eq!(effective_attempt_for_refresh(0, 0, booking_limit), 0);
+        for refresh in 1..booking_limit {
+            assert_eq!(effective_attempt_for_refresh(0, refresh, booking_limit), 1);
+        }
+        assert_eq!(
+            effective_attempt_for_refresh(0, booking_limit, booking_limit),
+            2
+        );
+    }
+
+    #[test]
+    fn account_sensitive_login_gets_stricter_local_refresh_budget_than_search() {
+        let search_limit = local_captcha_refresh_limit(CaptchaKind::Search, 0, false);
+        let login_limit = local_captcha_refresh_limit(CaptchaKind::Search, 0, true);
+        let booking_limit = local_captcha_refresh_limit(CaptchaKind::Booking, 0, false);
+        assert!(login_limit > search_limit);
+        assert!(booking_limit >= login_limit);
+        assert_eq!(local_captcha_refresh_limit(CaptchaKind::Booking, 2, false), 0);
     }
 }

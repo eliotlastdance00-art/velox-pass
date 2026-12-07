@@ -906,3 +906,189 @@ async fn tm_client_falls_back_to_native_http_bridge_when_reqwest_fails() {
     assert_eq!(cust_tok, "native-cust-tok");
     assert_eq!(bridge.calls.load(Ordering::SeqCst), 2);
 }
+
+struct RejectUntilCallCaptchaPrompt {
+    succeed_on_call: usize,
+    answer: String,
+    calls: AtomicUsize,
+}
+
+#[async_trait]
+impl CaptchaPrompt for RejectUntilCallCaptchaPrompt {
+    async fn solve_captcha(
+        &self,
+        challenge: &CaptchaChallenge,
+        _locale: Locale,
+    ) -> Result<String, DomainError> {
+        let idx = self.calls.fetch_add(1, Ordering::SeqCst);
+        if idx < self.succeed_on_call {
+            return Err(DomainError::InvalidCaptcha);
+        }
+        assert!(!challenge.image_png_bytes.is_empty());
+        Ok(self.answer.clone())
+    }
+}
+
+#[tokio::test]
+async fn booking_refreshes_locally_until_confident_without_wasting_booking_posts() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let captcha_gets = Arc::new(AtomicUsize::new(0));
+    let booking_posts = Arc::new(AtomicUsize::new(0));
+    let captcha_gets_srv = captcha_gets.clone();
+    let booking_posts_srv = booking_posts.clone();
+
+    tokio::spawn(async move {
+        let png_b64 = BASE64.encode([0x89_u8, 0x50, 0x4E, 0x47]);
+        loop {
+            let Ok((mut stream, _)) = listener.accept().await else {
+                break;
+            };
+            let captcha_gets_srv = captcha_gets_srv.clone();
+            let booking_posts_srv = booking_posts_srv.clone();
+            let png_b64 = png_b64.clone();
+            tokio::spawn(async move {
+                let Some(req) = read_http_request(&mut stream).await else {
+                    return;
+                };
+                match (req.method.as_str(), req.path.as_str()) {
+                    ("POST", "/api/v1/auth/login") => {
+                        write_http_response(&mut stream, 200, r#"{"token":"api-tok-b"}"#).await;
+                    }
+                    ("GET", "/api/v1/captcha/booking") => {
+                        let n = captcha_gets_srv.fetch_add(1, Ordering::SeqCst);
+                        let body = format!(
+                            r#"{{"key":"bk-key-{n}","img":"data:image/png;base64,{png_b64}"}}"#
+                        );
+                        write_http_response(&mut stream, 200, &body).await;
+                    }
+                    ("POST", "/api/v1/CreateBooking") => {
+                        let post_idx = booking_posts_srv.fetch_add(1, Ordering::SeqCst);
+                        let v: serde_json::Value = serde_json::from_str(&req.body).unwrap();
+                        if post_idx == 0 {
+                            assert_eq!(v["captcha_api"], "");
+                            write_http_response(&mut stream, 401, r#"{"message":"Wrong captcha"}"#)
+                                .await;
+                        } else {
+                            assert_eq!(v["key"], "bk-key-4");
+                            assert_eq!(v["captcha_api"], "51923");
+                            write_http_response(
+                                &mut stream,
+                                200,
+                                r#"{"data":{"message":"ok","checkoutUrl":"https://mpi.gov.tm/pay?mdOrder=bk-99"}}"#,
+                            )
+                            .await;
+                        }
+                    }
+                    _ => write_http_response(&mut stream, 404, "{}").await,
+                }
+            });
+        }
+    });
+
+    let pool = Arc::new(HttpSessionPool::new().unwrap());
+    let cfg = AviationConfig {
+        base_url: format!("http://{addr}"),
+        ..Default::default()
+    };
+    let prompt = Arc::new(RejectUntilCallCaptchaPrompt {
+        succeed_on_call: 4,
+        answer: "51923".into(),
+        calls: AtomicUsize::new(0),
+    });
+    let client = velox_provider_aviation::tm_client::TmClient::new(cfg, pool, Some(prompt.clone()));
+    client.set_customer_token(Some("cust-tok-b".into()));
+
+    let summary = client
+        .create_booking(serde_json::json!({"searchKey": "SK-1"}), Locale::Tk)
+        .await
+        .unwrap();
+    assert!(summary.checkout_url.contains("bk-99"));
+    assert_eq!(captcha_gets.load(Ordering::SeqCst), 5);
+    assert_eq!(prompt.calls.load(Ordering::SeqCst), 5);
+    // Only 2 POSTs total: initial empty fast-path + 1 confident solved booking POST.
+    assert_eq!(booking_posts.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn login_caps_captcha_post_retries_and_fast_fails_bad_credentials() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let login_posts = Arc::new(AtomicUsize::new(0));
+    let captcha_gets = Arc::new(AtomicUsize::new(0));
+    let login_posts_srv = login_posts.clone();
+    let captcha_gets_srv = captcha_gets.clone();
+
+    tokio::spawn(async move {
+        let png_b64 = BASE64.encode([0x89_u8, 0x50, 0x4E, 0x47]);
+        loop {
+            let Ok((mut stream, _)) = listener.accept().await else {
+                break;
+            };
+            let login_posts_srv = login_posts_srv.clone();
+            let captcha_gets_srv = captcha_gets_srv.clone();
+            let png_b64 = png_b64.clone();
+            tokio::spawn(async move {
+                let Some(req) = read_http_request(&mut stream).await else {
+                    return;
+                };
+                match (req.method.as_str(), req.path.as_str()) {
+                    ("POST", "/api/v1/auth/login") => {
+                        write_http_response(&mut stream, 200, r#"{"token":"api-tok-l"}"#).await;
+                    }
+                    ("GET", "/api/v1/captcha/finding") => {
+                        let n = captcha_gets_srv.fetch_add(1, Ordering::SeqCst);
+                        let body = format!(
+                            r#"{{"key":"lk-{n}","img":"data:image/png;base64,{png_b64}"}}"#
+                        );
+                        write_http_response(&mut stream, 200, &body).await;
+                    }
+                    ("POST", "/api/v1/customers/auth/login") => {
+                        let v: serde_json::Value = serde_json::from_str(&req.body).unwrap();
+                        login_posts_srv.fetch_add(1, Ordering::SeqCst);
+                        if v["phone"] == "+99363000001" {
+                            write_http_response(&mut stream, 401, r#"{"message":"Unauthorized"}"#)
+                                .await;
+                        } else {
+                            write_http_response(&mut stream, 401, r#"{"message":"Wrong captcha"}"#)
+                                .await;
+                        }
+                    }
+                    _ => write_http_response(&mut stream, 404, "{}").await,
+                }
+            });
+        }
+    });
+
+    let pool = Arc::new(HttpSessionPool::new().unwrap());
+    let cfg = AviationConfig {
+        base_url: format!("http://{addr}"),
+        ..Default::default()
+    };
+    let prompt = Arc::new(FixedCaptchaPrompt {
+        answer: "84210".into(),
+        calls: AtomicUsize::new(0),
+    });
+    let provider = AviationProvider::new(cfg, pool, Some(prompt.clone()));
+    let secret = std::env::var("VELOX_TEST_INPUT")
+        .unwrap_or_else(|_| format!("mock-secret-{}", addr.port()));
+
+    // 1) Wrong password must fail immediately without touching CAPTCHA.
+    let cred_err = provider
+        .login_customer("63000001", &secret, Locale::Tk)
+        .await
+        .unwrap_err();
+    assert_eq!(cred_err, DomainError::InvalidCredentials);
+    assert_eq!(captcha_gets.load(Ordering::SeqCst), 0);
+    assert_eq!(login_posts.load(Ordering::SeqCst), 1);
+
+    // 2) Repeated server captcha rejection stops after MAX_CAPTCHA_ATTEMPTS (2) solved POSTs.
+    let cap_err = provider
+        .login_customer("63000002", &secret, Locale::Tk)
+        .await
+        .unwrap_err();
+    assert_eq!(cap_err, DomainError::InvalidCaptcha);
+    // 1 bad-credential POST + (1 initial empty POST + 2 solved CAPTCHA POSTs) = 4 total.
+    assert_eq!(login_posts.load(Ordering::SeqCst), 4);
+    assert_eq!(prompt.calls.load(Ordering::SeqCst), 2);
+}

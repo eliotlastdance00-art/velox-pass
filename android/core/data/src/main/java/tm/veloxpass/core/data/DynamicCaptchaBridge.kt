@@ -25,9 +25,16 @@ internal object CaptchaFallbackPolicy {
     const val MANUAL_FALLBACK_ATTEMPT = 2
 
     fun isManualFallbackAllowed(
-        kind: FfiCaptchaKind,
+        @Suppress("UNUSED_PARAMETER") kind: FfiCaptchaKind,
         interactivePermitDepth: Int,
-    ): Boolean = kind == FfiCaptchaKind.BOOKING || interactivePermitDepth > 0
+    ): Boolean = interactivePermitDepth > 0
+
+    fun strictnessFor(kind: FfiCaptchaKind, attempt: Int): CaptchaSolveStrictness =
+        if (kind == FfiCaptchaKind.BOOKING || attempt >= 1) {
+            CaptchaSolveStrictness.STRICT
+        } else {
+            CaptchaSolveStrictness.STANDARD
+        }
 
     fun shouldEscalateToManual(
         autoSolveEnabled: Boolean,
@@ -81,8 +88,10 @@ class DynamicCaptchaBridge @Inject constructor(
             FfiCaptchaKind.SEARCH -> CaptchaKindUi.SEARCH
             FfiCaptchaKind.BOOKING -> CaptchaKindUi.BOOKING
         }
-        val report = TmCaptchaAutoSolver.analyze(context, challenge.imagePngBytes)
-        if (datasetStore.isBridgeCaptureEnabled()) {
+        val strictness = CaptchaFallbackPolicy.strictnessFor(challenge.kind, challenge.attempt.toInt())
+        val report = TmCaptchaAutoSolver.analyze(context, challenge.imagePngBytes, strictness)
+        val captureEnabled = datasetStore.isBridgeCaptureEnabled()
+        if (captureEnabled) {
             datasetStore.recordChallenge(
                 source = "bridge",
                 kind = uiKind,
@@ -92,15 +101,14 @@ class DynamicCaptchaBridge @Inject constructor(
                 imageBytes = challenge.imagePngBytes,
                 report = report,
             )
-            lastChallengeKey.set(challenge.key)
-        } else {
-            lastChallengeKey.set(null)
         }
+        lastChallengeKey.set(null)
 
         val autoEnabled = _autoSolveEnabled.value
         if (autoEnabled) {
             val autoSolved = report.prediction
             if (!autoSolved.isNullOrEmpty()) {
+                if (captureEnabled) lastChallengeKey.set(challenge.key)
                 return autoSolved
             }
         }
@@ -115,15 +123,19 @@ class DynamicCaptchaBridge @Inject constructor(
             val reason = if (autoEnabled) {
                 "Auto-solver: ${report.rejectReason}"
             } else {
-                "Background search skipped manual CAPTCHA"
+                "Background task skipped manual CAPTCHA"
             }
             throw FfiException.InvalidCaptcha(reason)
         }
 
-        return awaitManualSolution(challenge, uiKind)
+        return awaitManualSolution(challenge, uiKind, captureEnabled)
     }
 
-    private fun awaitManualSolution(challenge: FfiCaptchaChallenge, uiKind: CaptchaKindUi): String {
+    private fun awaitManualSolution(
+        challenge: FfiCaptchaChallenge,
+        uiKind: CaptchaKindUi,
+        captureEnabled: Boolean,
+    ): String {
         val deferred = CompletableDeferred<String>()
         pendingDeferred.getAndSet(deferred)?.cancel()
 
@@ -148,7 +160,8 @@ class DynamicCaptchaBridge @Inject constructor(
         if (clean.isEmpty()) {
             throw FfiException.Cancelled("CAPTCHA cancelled or timed out")
         }
-        if (datasetStore.isBridgeCaptureEnabled()) {
+        if (captureEnabled) {
+            lastChallengeKey.set(challenge.key)
             datasetStore.updateVerdictByKey(challenge.key, "submitted_manual", manualLabel = clean)
         }
         return clean

@@ -23,10 +23,20 @@ object TmCaptchaAutoSolver {
     @Volatile
     private var cachedCnnModel: TmCaptchaCnnModel? = null
 
-    fun solve(context: Context, pngBytes: ByteArray): String? =
-        analyze(context, pngBytes).prediction
+    fun solve(
+        context: Context,
+        pngBytes: ByteArray,
+        strictness: CaptchaSolveStrictness = CaptchaSolveStrictness.STANDARD,
+    ): String? = analyze(context, pngBytes, strictness).prediction
 
-    internal fun analyze(context: Context, imageBytes: ByteArray): CaptchaSolveReport {
+    internal fun analyze(
+        context: Context,
+        imageBytes: ByteArray,
+        strictness: CaptchaSolveStrictness = CaptchaSolveStrictness.STANDARD,
+    ): CaptchaSolveReport {
+        if (imageBytes.isEmpty()) {
+            return CaptchaSolveReport(null, 0, 0, 0, null, "empty_bytes")
+        }
         val rawBmp = runCatching {
             BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size)
         }.getOrNull() ?: return CaptchaSolveReport(null, 0, 0, 0, null, "bitmap_decode_failed")
@@ -35,9 +45,9 @@ object TmCaptchaAutoSolver {
         val h = rawBmp.height
         val isTmShape = w in 100..145 && h in 28..44
         val analysis = if (isTmShape) {
-            analyzeWithCnn(context, rawBmp, w, h)
+            analyzeWithCnn(context, rawBmp, w, h, strictness)
         } else {
-            analyzeWithMlp(context, rawBmp, w, h)
+            analyzeWithMlp(context, rawBmp, w, h, strictness)
         }
         return CaptchaSolveReport(
             prediction = analysis.prediction,
@@ -49,15 +59,24 @@ object TmCaptchaAutoSolver {
         )
     }
 
-    private fun analyzeWithCnn(context: Context, rawBmp: Bitmap, w: Int, h: Int): CaptchaPixelAnalysis {
+    private fun analyzeWithCnn(
+        context: Context,
+        rawBmp: Bitmap,
+        w: Int,
+        h: Int,
+        strictness: CaptchaSolveStrictness,
+    ): CaptchaPixelAnalysis {
         val cnnModel = getOrLoadCnnModel(context)
-        if (cnnModel == null) {
-            return analyzeWithMlp(context, rawBmp, w, h)
-        }
+            ?: return analyzeWithMlp(context, rawBmp, w, h, strictness)
         val bmp = if (w == TmCaptchaCnnModel.TARGET_W && h == TmCaptchaCnnModel.TARGET_H) {
             rawBmp
         } else {
-            Bitmap.createScaledBitmap(rawBmp, TmCaptchaCnnModel.TARGET_W, TmCaptchaCnnModel.TARGET_H, true).also {
+            Bitmap.createScaledBitmap(
+                rawBmp,
+                TmCaptchaCnnModel.TARGET_W,
+                TmCaptchaCnnModel.TARGET_H,
+                true,
+            ).also {
                 rawBmp.recycle()
             }
         }
@@ -72,16 +91,22 @@ object TmCaptchaAutoSolver {
             TmCaptchaCnnModel.TARGET_H,
         )
         bmp.recycle()
-        return cnnModel.analyze(pixels, TmCaptchaCnnModel.TARGET_W, TmCaptchaCnnModel.TARGET_H)
+        return cnnModel.analyze(pixels, TmCaptchaCnnModel.TARGET_W, TmCaptchaCnnModel.TARGET_H, strictness)
     }
 
-    private fun analyzeWithMlp(context: Context, bmp: Bitmap, w: Int, h: Int): CaptchaPixelAnalysis {
+    private fun analyzeWithMlp(
+        context: Context,
+        bmp: Bitmap,
+        w: Int,
+        h: Int,
+        strictness: CaptchaSolveStrictness,
+    ): CaptchaPixelAnalysis {
         val pixels = IntArray(w * h)
         bmp.getPixels(pixels, 0, w, 0, 0, w, h)
         bmp.recycle()
         val model = getOrLoadMlpModel(context)
             ?: return CaptchaPixelAnalysis(null, 0, 0, null, "model_load_failed")
-        return CaptchaPixelCore.analyzeWithModel(pixels, w, h, model)
+        return CaptchaPixelCore.analyzeWithModel(pixels, w, h, model, strictness)
     }
 
     private fun getOrLoadMlpModel(context: Context): CaptchaMlpModel? {
