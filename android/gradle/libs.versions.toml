@@ -1,7 +1,7 @@
 [versions]
 agp = "8.13.2"
 kotlin = "2.3.21"
-ksp = "2.3.14"
+ksp = "2.3.15"
 hilt = "2.58"
 hiltNavigationCompose = "1.2.0"
 composeBom = "2024.10.01"
