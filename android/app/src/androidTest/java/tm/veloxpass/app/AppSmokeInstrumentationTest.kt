@@ -9,6 +9,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -120,6 +121,7 @@ class AppSmokeInstrumentationTest {
 
     @Test
     fun crnnCaptchaAutoSolverDecodesPngsAndRejectsBadFramesOnAndroidRuntime() {
+        assertTrue("Expected tm_captcha_crnn.bin to load on Android runtime", TmCaptchaAutoSolver.isCrnnReady(context))
         val fixtures = listOf(
             "tm_sample_44694.argb" to "44694",
             "tm_sample_29477.argb" to "29477",
@@ -232,8 +234,10 @@ class AppSmokeInstrumentationTest {
     }
 
     private suspend fun submitWhenPromptAppears(bridge: DynamicCaptchaBridge, code: String) {
-        while (bridge.activePrompt.value == null) {
-            delay(20)
+        withTimeout(5_000L) {
+            while (bridge.activePrompt.value == null) {
+                delay(20)
+            }
         }
         assertNotNull(bridge.activePrompt.value)
         bridge.submitSolution(code)

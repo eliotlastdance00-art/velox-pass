@@ -433,23 +433,30 @@ internal class TmCaptchaCrnnModel(
         }
 
         private fun readSingleModel(buf: ByteBuffer): CrnnSingleModel? {
-            val convs = ArrayList<CrnnConvLayer>(CONV_COUNT)
-            for (i in 0 until CONV_COUNT) {
-                convs += readConvLayer(buf) ?: return null
-            }
-            if (buf.remaining() < 4) return null
+            val convs = (0 until CONV_COUNT).mapNotNull { readConvLayer(buf) }
+            val convDimsOk = convs.size == CONV_COUNT &&
+                convs[0].cin == 3 && convs[0].cout == 16 && convs[0].kh == 3 && convs[0].kw == 3 &&
+                convs[1].cin == 16 && convs[1].cout == 32 && convs[1].kh == 3 && convs[1].kw == 3 &&
+                convs[2].cin == 32 && convs[2].cout == 48 && convs[2].kh == 3 && convs[2].kw == 3 &&
+                convs[3].cin == 48 && convs[3].cout == 64 && convs[3].kh == 3 && convs[3].kw == 1
+            if (!convDimsOk || buf.remaining() < 4) return null
             val inDim = buf.short.toInt() and 0xFFFF
             val hid = buf.short.toInt() and 0xFFFF
-            val gruFwd = readGruDir(buf, inDim, hid) ?: return null
-            val gruBwd = readGruDir(buf, inDim, hid) ?: return null
-            if (buf.remaining() < 8) return null
-            val headIn = buf.short.toInt() and 0xFFFF
-            val headOut = buf.short.toInt() and 0xFFFF
-            val headScale = buf.float
-            if (buf.remaining() < headOut * 4 + headOut * headIn) return null
-            val headBias = FloatArray(headOut) { buf.float }
-            val headWeights = readScaledI8(buf, headOut * headIn, headScale)
-            return CrnnSingleModel(convs, gruFwd, gruBwd, headIn, headOut, headBias, headWeights)
+            val gruFwd = if (inDim == 64 && hid == 48) readGruDir(buf, inDim, hid) else null
+            val gruBwd = if (gruFwd != null) readGruDir(buf, inDim, hid) else null
+            val hasHead = gruBwd != null && buf.remaining() >= 8
+            val headIn = if (hasHead) buf.short.toInt() and 0xFFFF else 0
+            val headOut = if (hasHead) buf.short.toInt() and 0xFFFF else 0
+            val headScale = if (hasHead) buf.float else 0f
+            val headBytes = headOut * 4 + headOut * headIn
+            val headValid = hasHead && headIn == hid * 2 && headOut == NUM_CLASSES && buf.remaining() >= headBytes
+            return if (!headValid || gruFwd == null || gruBwd == null) {
+                null
+            } else {
+                val headBias = FloatArray(headOut) { buf.float }
+                val headWeights = readScaledI8(buf, headOut * headIn, headScale)
+                CrnnSingleModel(convs, gruFwd, gruBwd, headIn, headOut, headBias, headWeights)
+            }
         }
 
         private fun readConvLayer(buf: ByteBuffer): CrnnConvLayer? {

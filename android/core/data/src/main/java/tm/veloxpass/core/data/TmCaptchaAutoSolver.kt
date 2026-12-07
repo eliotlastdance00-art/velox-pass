@@ -27,6 +27,8 @@ object TmCaptchaAutoSolver {
     @Volatile
     private var cachedCrnnModel: TmCaptchaCrnnModel? = null
 
+    fun isCrnnReady(context: Context): Boolean = getOrLoadCrnnModel(context) != null
+
     fun solve(
         context: Context,
         pngBytes: ByteArray,

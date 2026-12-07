@@ -263,5 +263,18 @@ class TmCaptchaAutoSolverTest {
 
         assertNull(TmCaptchaCrnnModel.load(byteArrayOf(0, 1, 2, 3)))
         assertNull(TmCaptchaCrnnModel.load("BAD_MAGIC".encodeToByteArray()))
+
+        // Valid TMCR header + conv0 with mismatched cin=99 must be rejected at load time.
+        val badDims = ByteBuffer.allocate(32).order(ByteOrder.LITTLE_ENDIAN).apply {
+            put("TMCR".encodeToByteArray())
+            putShort(1.toShort())
+            putShort(1.toShort())
+            putShort(99.toShort())
+            putShort(16.toShort())
+            putShort(3.toShort())
+            putShort(3.toShort())
+            putFloat(1.0f)
+        }.array()
+        assertNull(TmCaptchaCrnnModel.load(badDims))
     }
 }
