@@ -1046,9 +1046,8 @@ async fn login_caps_captcha_post_retries_and_fast_fails_bad_credentials() {
                     ("POST", "/api/v1/customers/auth/login") => {
                         let v: serde_json::Value = serde_json::from_str(&req.body).unwrap();
                         login_posts_srv.fetch_add(1, Ordering::SeqCst);
-                        let is_bad_cred = v["phone"]
-                            .as_str()
-                            .is_some_and(|p| p.ends_with("63000001"));
+                        let is_bad_cred =
+                            v["phone"].as_str().is_some_and(|p| p.ends_with("63000001"));
                         if is_bad_cred {
                             write_http_response(&mut stream, 401, r#"{"message":"Unauthorized"}"#)
                                 .await;
