@@ -34,6 +34,15 @@ class CaptchaLabViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(CaptchaLabUiState())
     val uiState: StateFlow<CaptchaLabUiState> = _uiState.asStateFlow()
 
+    init {
+        repo.captchaBridge.setBridgeDatasetCapture(true)
+    }
+
+    override fun onCleared() {
+        repo.captchaBridge.setBridgeDatasetCapture(false)
+        super.onCleared()
+    }
+
     fun toggleAutoSolver(enabled: Boolean) {
         repo.setAutoCaptchaEnabled(enabled)
     }

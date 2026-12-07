@@ -243,11 +243,7 @@ impl TmClient {
     ) -> Result<(String, String), DomainError> {
         let max_refreshes = if attempt < MAX_CAPTCHA_ATTEMPTS { 1 } else { 0 };
         for refresh in 0..=max_refreshes {
-            let effective_attempt = if refresh == 1 && attempt < MAX_CAPTCHA_ATTEMPTS {
-                MAX_CAPTCHA_ATTEMPTS as u8
-            } else {
-                attempt as u8
-            };
+            let effective_attempt = effective_captcha_attempt(attempt, refresh);
             let challenge = self.fetch_captcha(kind, locale, effective_attempt).await?;
             match self.captcha_prompt.solve_captcha(&challenge, locale).await {
                 Ok(answer) => return Ok((challenge.key, answer.trim().to_string())),
@@ -412,5 +408,27 @@ impl TmClient {
             )
             .await?;
         Ok(env.data)
+    }
+}
+
+pub(crate) fn effective_captcha_attempt(attempt: usize, refresh: usize) -> u8 {
+    if attempt == 0 && refresh == 1 {
+        1
+    } else {
+        attempt as u8
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::effective_captcha_attempt;
+
+    #[test]
+    fn first_refresh_retries_auto_solver_before_manual_escalation() {
+        assert_eq!(effective_captcha_attempt(0, 0), 0);
+        assert_eq!(effective_captcha_attempt(0, 1), 1);
+        assert_eq!(effective_captcha_attempt(1, 0), 1);
+        assert_eq!(effective_captcha_attempt(1, 1), 1);
+        assert_eq!(effective_captcha_attempt(2, 0), 2);
     }
 }

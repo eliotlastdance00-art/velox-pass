@@ -171,15 +171,17 @@ class VeloxRepository @Inject constructor(
         destination: String,
         departureDate: String,
         returnDate: String? = null,
-    ): Result<List<ScheduleEntryDomain>> = runFfiCatching {
-        runtime.requireEngine().searchSchedules(
-            mode = mode.toFfi(),
-            origin = origin,
-            destination = destination,
-            departureDate = departureDate,
-            returnDate = returnDate,
-            locale = language.value.toFfi(),
-        ).map { it.toDomain() }
+    ): Result<List<ScheduleEntryDomain>> = captchaBridge.withInteractivePermit {
+        runFfiCatching {
+            runtime.requireEngine().searchSchedules(
+                mode = mode.toFfi(),
+                origin = origin,
+                destination = destination,
+                departureDate = departureDate,
+                returnDate = returnDate,
+                locale = language.value.toFfi(),
+            ).map { it.toDomain() }
+        }
     }.onSuccess { captchaBridge.markCaptchaConfirmed() }
         .onFailure { err ->
             val code = classifyFfiError(err).code
@@ -218,18 +220,20 @@ class VeloxRepository @Inject constructor(
         adultCount: Int = 1,
         childCount: Int = 0,
         infantCount: Int = 0,
-    ): Result<List<TripOfferDomain>> = runFfiCatching {
-        runtime.requireEngine().searchAvailability(
-            mode = mode.toFfi(),
-            origin = origin,
-            destination = destination,
-            travelDate = travelDate,
-            returnDate = returnDate?.takeIf { it.isNotBlank() },
-            adultCount = adultCount.toUByte(),
-            childCount = childCount.toUByte(),
-            infantCount = infantCount.toUByte(),
-            locale = language.value.toFfi(),
-        ).map { it.toDomain() }
+    ): Result<List<TripOfferDomain>> = captchaBridge.withInteractivePermit {
+        runFfiCatching {
+            runtime.requireEngine().searchAvailability(
+                mode = mode.toFfi(),
+                origin = origin,
+                destination = destination,
+                travelDate = travelDate,
+                returnDate = returnDate?.takeIf { it.isNotBlank() },
+                adultCount = adultCount.toUByte(),
+                childCount = childCount.toUByte(),
+                infantCount = infantCount.toUByte(),
+                locale = language.value.toFfi(),
+            ).map { it.toDomain() }
+        }
     }.onSuccess { captchaBridge.markCaptchaConfirmed() }
         .onFailure { err ->
             val code = classifyFfiError(err).code

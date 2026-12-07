@@ -76,17 +76,19 @@ class SessionAuthDelegate @Inject constructor(
         mode: TransportVertical,
         phoneDigits: String,
         secretOrOtp: String,
-    ): Result<Unit> = runFfiCatching {
-        val eng = runtime.requireEngine()
-        eng.verifyLogin(mode.toFfi(), phoneDigits, secretOrOtp, runtime.language.value.toFfi())
-        runtime.syncSessionSecretsToVault(eng)
-        if (mode == TransportVertical.RAIL) {
-            vault.setRailPhone(phoneDigits)
-            _railAlive.value = true
-        } else {
-            vault.setAirPhone(phoneDigits)
-            vault.setAirPassword(secretOrOtp)
-            _airAlive.value = true
+    ): Result<Unit> = runtime.captchaBridge.withInteractivePermit {
+        runFfiCatching {
+            val eng = runtime.requireEngine()
+            eng.verifyLogin(mode.toFfi(), phoneDigits, secretOrOtp, runtime.language.value.toFfi())
+            runtime.syncSessionSecretsToVault(eng)
+            if (mode == TransportVertical.RAIL) {
+                vault.setRailPhone(phoneDigits)
+                _railAlive.value = true
+            } else {
+                vault.setAirPhone(phoneDigits)
+                vault.setAirPassword(secretOrOtp)
+                _airAlive.value = true
+            }
         }
     }
 

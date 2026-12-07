@@ -14,6 +14,7 @@ import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import javax.inject.Inject
@@ -24,6 +25,7 @@ class CaptchaDatasetStore @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
     private val lock = Any()
+    private val bridgeCaptureEnabled = AtomicBoolean(false)
     private val storeDir: File by lazy {
         File(context.filesDir, DATASET_DIR).apply { mkdirs() }
     }
@@ -31,6 +33,12 @@ class CaptchaDatasetStore @Inject constructor(
 
     private val _samples = MutableStateFlow<List<CaptchaSampleRecord>>(loadFromDisk())
     val samples: StateFlow<List<CaptchaSampleRecord>> = _samples.asStateFlow()
+
+    internal fun setBridgeCaptureEnabled(enabled: Boolean) {
+        bridgeCaptureEnabled.set(enabled)
+    }
+
+    internal fun isBridgeCaptureEnabled(): Boolean = bridgeCaptureEnabled.get()
 
     internal fun recordChallenge(
         source: String,
