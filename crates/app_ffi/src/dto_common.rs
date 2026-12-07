@@ -261,11 +261,21 @@ impl From<CaptchaKind> for FfiCaptchaKind {
     }
 }
 
+impl From<FfiCaptchaKind> for CaptchaKind {
+    fn from(v: FfiCaptchaKind) -> Self {
+        match v {
+            FfiCaptchaKind::Search => Self::Search,
+            FfiCaptchaKind::Booking => Self::Booking,
+        }
+    }
+}
+
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct FfiCaptchaChallenge {
     pub key: String,
     pub image_png_bytes: Vec<u8>,
     pub kind: FfiCaptchaKind,
+    pub attempt: u8,
 }
 
 impl From<&CaptchaChallenge> for FfiCaptchaChallenge {
@@ -274,6 +284,7 @@ impl From<&CaptchaChallenge> for FfiCaptchaChallenge {
             key: c.key.clone(),
             image_png_bytes: c.image_png_bytes.clone(),
             kind: c.kind.into(),
+            attempt: c.attempt,
         }
     }
 }
@@ -402,4 +413,35 @@ pub struct FfiSessionSecrets {
     pub rail_cookies_json: Option<String>,
     pub rail_mobile_tokens_json: Option<String>,
     pub air_customer_token: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FfiHttpHeader {
+    pub name: String,
+    pub value: String,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct FfiNativeHttpRequest {
+    pub method: String,
+    pub url: String,
+    pub headers: Vec<FfiHttpHeader>,
+    pub body: Option<Vec<u8>>,
+    pub timeout_ms: u64,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct FfiNativeHttpResponse {
+    pub status: u16,
+    pub headers: Vec<FfiHttpHeader>,
+    pub body: Vec<u8>,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct FfiCaptchaSample {
+    pub key: String,
+    pub kind: FfiCaptchaKind,
+    pub raw_shape: String,
+    pub img_prefix: String,
+    pub image_bytes: Vec<u8>,
 }

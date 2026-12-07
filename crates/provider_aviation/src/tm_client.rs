@@ -1,8 +1,8 @@
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, RwLock};
-use std::time::Instant;
 
 use reqwest::header::{
-    HeaderMap, HeaderValue, ACCEPT_LANGUAGE, AUTHORIZATION, CONTENT_TYPE, USER_AGENT,
+    HeaderMap, HeaderValue, ACCEPT, ACCEPT_LANGUAGE, AUTHORIZATION, CONTENT_TYPE, USER_AGENT,
 };
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -14,13 +14,22 @@ use velox_domain::ports::{CaptchaPrompt, RejectCaptchaPrompt};
 use velox_infra_http::{parse_retry_after_header, HttpSessionPool, RequestPriority};
 
 use crate::config::AviationConfig;
-use crate::error_mapper::{map_tm_http_error, map_tm_http_error_for_path};
-use crate::models::{ApiAuthLoginRequest, ApiTokenEnvelope};
+use crate::error_mapper::map_tm_http_error_for_path;
+use crate::models::{extract_auth_token_from_value, summarize_json_shape, ApiAuthLoginRequest};
+use crate::tm_http::execute_tm_http;
 
 pub(crate) enum RequestPayload<'a> {
     Empty,
     Json(&'a Value),
     Multipart { boundary: String, body: Vec<u8> },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CustomerAuth {
+    /// Attach `X-Customer-Authorization` whenever a customer token is available.
+    Optional,
+    /// Require `X-Customer-Authorization` (fail with `SessionExpired` locally if missing).
+    Required,
 }
 
 /// Low-level HTTP client for `https://turkmenistanairlines.tm/api/v1/*`
@@ -31,7 +40,9 @@ pub struct TmClient {
     pub(crate) captcha_prompt: Arc<dyn CaptchaPrompt>,
     api_token: RwLock<Option<String>>,
     customer_token: RwLock<Option<String>>,
+    last_diagnostic: RwLock<Option<String>>,
     api_auth_lock: AsyncMutex<()>,
+    prefer_native_http: AtomicBool,
 }
 
 impl TmClient {
@@ -46,7 +57,35 @@ impl TmClient {
             captcha_prompt: captcha_prompt.unwrap_or_else(|| Arc::new(RejectCaptchaPrompt)),
             api_token: RwLock::new(None),
             customer_token: RwLock::new(None),
+            last_diagnostic: RwLock::new(None),
             api_auth_lock: AsyncMutex::new(()),
+            prefer_native_http: AtomicBool::new(false),
+        }
+    }
+
+    pub fn last_diagnostic(&self) -> Option<String> {
+        self.last_diagnostic.read().ok().and_then(|g| g.clone())
+    }
+
+    pub(crate) fn record_diagnostic(&self, entry: impl Into<String>) {
+        let clean: String = entry
+            .into()
+            .chars()
+            .filter(|c| !c.is_control())
+            .take(220)
+            .collect();
+        if clean.is_empty() {
+            return;
+        }
+        if let Ok(mut guard) = self.last_diagnostic.write() {
+            let next = match guard.as_deref() {
+                Some(prev) if !prev.is_empty() => {
+                    let prev_tail = prev.rsplit(" | ").next().unwrap_or(prev);
+                    format!("{prev_tail} | {clean}")
+                }
+                _ => clean,
+            };
+            *guard = Some(next);
         }
     }
 
@@ -89,6 +128,7 @@ impl TmClient {
         headers.insert(USER_AGENT, ua);
 
         let lang = HeaderValue::from_static(locale.as_code());
+        headers.insert(ACCEPT, HeaderValue::from_static("application/json"));
         headers.insert("X-Language", lang.clone());
         headers.insert(ACCEPT_LANGUAGE, lang);
 
@@ -130,25 +170,31 @@ impl TmClient {
         if let Some(existing) = self.api_token() {
             self.pool.governor().acquire(RequestPriority::High).await?;
             let headers = self.base_headers(locale, Some(&existing), None, true)?;
-            if let Ok(resp) = self
-                .pool
-                .http()
-                .post(self.url("api/v1/refresh_api_token"))
-                .headers(headers)
-                .send()
-                .await
+            if let Ok(out) = execute_tm_http(
+                &self.pool,
+                &self.prefer_native_http,
+                reqwest::Method::POST,
+                &self.url("api/v1/refresh_api_token"),
+                "refresh_api_token",
+                headers,
+                &RequestPayload::Empty,
+                |d| self.record_diagnostic(d),
+            )
+            .await
             {
-                if resp.status().is_success() {
-                    if let Ok(text) = resp.text().await {
-                        if let Ok(env) = serde_json::from_str::<ApiTokenEnvelope>(&text) {
-                            if let Some(tok) = env.into_token() {
-                                self.set_api_token(Some(tok.clone()));
-                                return Ok(tok);
-                            }
+                if (200..300).contains(&out.status) {
+                    if let Ok(val) = serde_json::from_str::<Value>(&out.body) {
+                        if let Ok(Some(tok)) = extract_auth_token_from_value(&val) {
+                            self.set_api_token(Some(tok.clone()));
+                            self.record_diagnostic("refresh_api_token->200");
+                            return Ok(tok);
                         }
                     }
+                } else {
+                    self.record_diagnostic(format!("refresh_api_token->{}", out.status));
                 }
             }
+            self.set_api_token(None);
         }
         self.login_api_token_locked(locale).await
     }
@@ -160,25 +206,25 @@ impl TmClient {
             login: &self.config.api_login,
             password: &self.config.api_secret,
         };
-        let req_started = Instant::now();
-        let resp = self
-            .pool
-            .http()
-            .post(self.url("api/v1/auth/login"))
-            .headers(headers)
-            .json(&body)
-            .send()
-            .await
-            .map_err(|e| DomainError::Protocol(format!("api auth login failed: {e}")))?;
-        self.pool
-            .update_clock_offset_with_rtt(resp.headers(), req_started.elapsed());
-        let retry_hdr = parse_retry_after_header(resp.headers());
-        let status = resp.status().as_u16();
-        let text = resp
-            .text()
-            .await
-            .map_err(|e| DomainError::Protocol(format!("api auth read failed: {e}")))?;
+        let body_val = serde_json::to_value(&body)
+            .map_err(|e| DomainError::Protocol(format!("api auth encode failed: {e}")))?;
+        let out = execute_tm_http(
+            &self.pool,
+            &self.prefer_native_http,
+            reqwest::Method::POST,
+            &self.url("api/v1/auth/login"),
+            "auth/login",
+            headers,
+            &RequestPayload::Json(&body_val),
+            |d| self.record_diagnostic(d),
+        )
+        .await?;
+
+        let retry_hdr = parse_retry_after_header(&out.headers);
+        let status = out.status;
+        let text = out.body;
         if !(200..300).contains(&status) {
+            self.record_diagnostic(format!("auth/login->{status}({})", diag_snippet(&text)));
             if status == 429 || status == 450 {
                 let wait_s = self
                     .pool
@@ -189,7 +235,12 @@ impl TmClient {
                     retry_after_sec: Some(wait_s),
                 });
             }
-            return Err(map_tm_http_error(status, &text, retry_hdr));
+            return Err(map_tm_http_error_for_path(
+                "api/v1/auth/login",
+                status,
+                &text,
+                retry_hdr,
+            ));
         }
 
         self.pool
@@ -197,13 +248,109 @@ impl TmClient {
             .record_success_for(RequestPriority::High)
             .await;
 
-        let env: ApiTokenEnvelope = serde_json::from_str(&text)
+        let val: Value = serde_json::from_str(&text)
             .map_err(|e| DomainError::Protocol(format!("api auth decode failed: {e}")))?;
-        let tok = env
-            .into_token()
+        let shape = summarize_json_shape(&val);
+        self.record_diagnostic(format!("auth/login->{status}({shape})"));
+        let tok = extract_auth_token_from_value(&val)?
             .ok_or_else(|| DomainError::Protocol("api auth response missing token".into()))?;
         self.set_api_token(Some(tok.clone()));
         Ok(tok)
+    }
+
+    pub(crate) async fn post_json_raw_optional_api<B: Serialize>(
+        &self,
+        path: &str,
+        body: &B,
+        locale: Locale,
+        priority: RequestPriority,
+    ) -> Result<String, DomainError> {
+        let val = serde_json::to_value(body)
+            .map_err(|e| DomainError::Protocol(format!("JSON encode error on {path}: {e}")))?;
+        let api_tok = self.ensure_api_token(locale).await?;
+        let res = self
+            .send_with_tokens(
+                reqwest::Method::POST,
+                path,
+                locale,
+                priority,
+                Some(api_tok.as_str()),
+                None,
+                RequestPayload::Json(&val),
+            )
+            .await;
+        match res {
+            Ok(text) => Ok(text),
+            Err(DomainError::SessionExpired) => {
+                let refreshed = self.refresh_api_token(locale).await?;
+                self.send_with_tokens(
+                    reqwest::Method::POST,
+                    path,
+                    locale,
+                    priority,
+                    Some(refreshed.as_str()),
+                    None,
+                    RequestPayload::Json(&val),
+                )
+                .await
+            }
+            Err(e) => Err(e),
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn send_with_tokens(
+        &self,
+        method: reqwest::Method,
+        path: &str,
+        locale: Locale,
+        priority: RequestPriority,
+        api_tok: Option<&str>,
+        cust_tok: Option<&str>,
+        payload: RequestPayload<'_>,
+    ) -> Result<String, DomainError> {
+        self.pool.governor().acquire(priority).await?;
+        let has_json_body = matches!(payload, RequestPayload::Json(_));
+        let headers = self.base_headers(locale, api_tok, cust_tok, has_json_body)?;
+        let out = execute_tm_http(
+            &self.pool,
+            &self.prefer_native_http,
+            method,
+            &self.url(path),
+            path,
+            headers,
+            &payload,
+            |d| self.record_diagnostic(d),
+        )
+        .await?;
+
+        let retry_hdr = parse_retry_after_header(&out.headers);
+        let status = out.status;
+        let text = out.body;
+
+        if (200..300).contains(&status) {
+            self.pool.governor().record_success_for(priority).await;
+            return Ok(text);
+        }
+        self.record_diagnostic(format!("{path}->{status}({})", diag_snippet(&text)));
+        if status == 429 || status == 450 {
+            let wait_s = self
+                .pool
+                .governor()
+                .record_rate_limited_for(priority, retry_hdr)
+                .await;
+            return Err(DomainError::RateLimited {
+                retry_after_sec: Some(wait_s),
+            });
+        }
+        let is_customer_login_330 = status == 330
+            || text.to_ascii_lowercase().contains("you must login")
+            || text.to_ascii_lowercase().contains("must login");
+        let mapped = map_tm_http_error_for_path(path, status, &text, retry_hdr);
+        if is_customer_login_330 {
+            return Err(DomainError::SessionExpired);
+        }
+        Err(mapped)
     }
 
     pub(crate) async fn send_raw(
@@ -212,80 +359,75 @@ impl TmClient {
         path: &str,
         locale: Locale,
         priority: RequestPriority,
-        attach_customer: bool,
+        cust_auth: CustomerAuth,
         payload: RequestPayload<'_>,
     ) -> Result<String, DomainError> {
-        let cust_tok = if attach_customer {
-            let Some(tok) = self.customer_token() else {
-                return Err(DomainError::SessionExpired);
-            };
-            Some(tok)
-        } else {
-            None
+        let cust_tok = match cust_auth {
+            CustomerAuth::Required => {
+                let Some(tok) = self.customer_token() else {
+                    return Err(DomainError::SessionExpired);
+                };
+                Some(tok)
+            }
+            CustomerAuth::Optional => self.customer_token(),
         };
 
         let mut api_tok = self.ensure_api_token(locale).await?;
         for attempt in 0..=1 {
-            self.pool.governor().acquire(priority).await?;
-            let is_multipart = matches!(payload, RequestPayload::Multipart { .. });
-            let mut headers =
-                self.base_headers(locale, Some(&api_tok), cust_tok.as_deref(), !is_multipart)?;
-            let mut req = self.pool.http().request(method.clone(), self.url(path));
-            req = match &payload {
-                RequestPayload::Empty => req.headers(headers),
-                RequestPayload::Json(v) => req.headers(headers).json(v),
-                RequestPayload::Multipart { boundary, body } => {
-                    let ct =
-                        HeaderValue::from_str(&format!("multipart/form-data; boundary={boundary}"))
-                            .map_err(|e| {
-                                DomainError::Protocol(format!("invalid multipart header: {e}"))
-                            })?;
-                    headers.insert(CONTENT_TYPE, ct);
-                    req.headers(headers).body(body.clone())
+            match self
+                .send_with_tokens(
+                    method.clone(),
+                    path,
+                    locale,
+                    priority,
+                    Some(&api_tok),
+                    cust_tok.as_deref(),
+                    match &payload {
+                        RequestPayload::Empty => RequestPayload::Empty,
+                        RequestPayload::Json(v) => RequestPayload::Json(v),
+                        RequestPayload::Multipart { boundary, body } => RequestPayload::Multipart {
+                            boundary: boundary.clone(),
+                            body: body.clone(),
+                        },
+                    },
+                )
+                .await
+            {
+                Ok(text) => return Ok(text),
+                Err(DomainError::SessionExpired) if attempt == 0 => {
+                    let diag_is_330 = self.last_diagnostic().is_some_and(|d| d.contains("->330("));
+                    if diag_is_330 {
+                        if cust_tok.is_some() {
+                            self.set_customer_token(None);
+                        }
+                        return Err(DomainError::SessionExpired);
+                    }
+                    if let Ok(new_tok) = self.refresh_api_token(locale).await {
+                        api_tok = new_tok;
+                        continue;
+                    }
+                    if cust_auth == CustomerAuth::Required {
+                        self.set_customer_token(None);
+                    } else {
+                        self.set_api_token(None);
+                    }
+                    return Err(DomainError::SessionExpired);
                 }
-            };
-
-            let req_started = Instant::now();
-            let resp = req
-                .send()
-                .await
-                .map_err(|e| DomainError::Protocol(format!("TM request {path} failed: {e}")))?;
-            self.pool
-                .update_clock_offset_with_rtt(resp.headers(), req_started.elapsed());
-            let retry_hdr = parse_retry_after_header(resp.headers());
-            let status = resp.status().as_u16();
-            let text = resp
-                .text()
-                .await
-                .map_err(|e| DomainError::Protocol(format!("TM response {path} failed: {e}")))?;
-
-            if (200..300).contains(&status) {
-                self.pool.governor().record_success_for(priority).await;
-                return Ok(text);
-            }
-
-            if status == 429 || status == 450 {
-                let wait_s = self
-                    .pool
-                    .governor()
-                    .record_rate_limited_for(priority, retry_hdr)
-                    .await;
-                return Err(DomainError::RateLimited {
-                    retry_after_sec: Some(wait_s),
-                });
-            }
-
-            let mapped = map_tm_http_error_for_path(path, status, &text, retry_hdr);
-            if mapped == DomainError::SessionExpired && attempt == 0 {
-                if let Ok(new_tok) = self.refresh_api_token(locale).await {
-                    api_tok = new_tok;
-                    continue;
+                Err(mapped) => {
+                    if mapped == DomainError::SessionExpired {
+                        let is_330 = self.last_diagnostic().is_some_and(|d| d.contains("->330("));
+                        if cust_auth == CustomerAuth::Required || is_330 {
+                            self.set_customer_token(None);
+                        } else {
+                            self.set_api_token(None);
+                        }
+                    }
+                    return Err(mapped);
                 }
             }
-            if mapped == DomainError::SessionExpired && attach_customer {
-                self.set_customer_token(None);
-            }
-            return Err(mapped);
+        }
+        if cust_auth != CustomerAuth::Required {
+            self.set_api_token(None);
         }
         Err(DomainError::SessionExpired)
     }
@@ -295,7 +437,7 @@ impl TmClient {
         path: &str,
         locale: Locale,
         priority: RequestPriority,
-        attach_customer: bool,
+        cust_auth: CustomerAuth,
     ) -> Result<T, DomainError> {
         let text = self
             .send_raw(
@@ -303,7 +445,7 @@ impl TmClient {
                 path,
                 locale,
                 priority,
-                attach_customer,
+                cust_auth,
                 RequestPayload::Empty,
             )
             .await?;
@@ -317,7 +459,7 @@ impl TmClient {
         body: &B,
         locale: Locale,
         priority: RequestPriority,
-        attach_customer: bool,
+        cust_auth: CustomerAuth,
     ) -> Result<T, DomainError> {
         let val = serde_json::to_value(body)
             .map_err(|e| DomainError::Protocol(format!("JSON encode error on {path}: {e}")))?;
@@ -327,11 +469,24 @@ impl TmClient {
                 path,
                 locale,
                 priority,
-                attach_customer,
+                cust_auth,
                 RequestPayload::Json(&val),
             )
             .await?;
         serde_json::from_str(&text)
             .map_err(|e| DomainError::Protocol(format!("JSON decode error on {path}: {e}")))
     }
+}
+
+fn diag_snippet(text: &str) -> String {
+    if let Ok(val) = serde_json::from_str::<Value>(text) {
+        return summarize_json_shape(&val);
+    }
+    text.replace(['<', '>'], " ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(64)
+        .collect()
 }

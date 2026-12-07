@@ -26,6 +26,22 @@ class SessionAuthDelegate @Inject constructor(
 
     fun hasRailMobileSession(): Boolean = runtime.engineOrNull()?.hasRailMobileSession() == true
 
+    fun getAirDiagnostic(): String? = runtime.engineOrNull()?.getAirDiagnostic()
+
+    suspend fun importAndVerifyAirToken(
+        token: String,
+        phoneDigits: String? = null,
+    ): Result<Boolean> = runFfiCatching {
+        val eng = runtime.requireEngine()
+        val ok = eng.importAndVerifyAirToken(token, runtime.language.value.toFfi())
+        runtime.syncSessionSecretsToVault(eng)
+        _airAlive.value = ok
+        if (ok && !phoneDigits.isNullOrBlank()) {
+            vault.setAirPhone(phoneDigits)
+        }
+        ok
+    }
+
     suspend fun checkSession(mode: TransportVertical): Boolean {
         val startedNs = System.nanoTime()
         val result = runFfiCatching {
@@ -60,17 +76,19 @@ class SessionAuthDelegate @Inject constructor(
         mode: TransportVertical,
         phoneDigits: String,
         secretOrOtp: String,
-    ): Result<Unit> = runFfiCatching {
-        val eng = runtime.requireEngine()
-        eng.verifyLogin(mode.toFfi(), phoneDigits, secretOrOtp, runtime.language.value.toFfi())
-        runtime.syncSessionSecretsToVault(eng)
-        if (mode == TransportVertical.RAIL) {
-            vault.setRailPhone(phoneDigits)
-            _railAlive.value = true
-        } else {
-            vault.setAirPhone(phoneDigits)
-            vault.setAirPassword(secretOrOtp)
-            _airAlive.value = true
+    ): Result<Unit> = runtime.captchaBridge.withInteractivePermit {
+        runFfiCatching {
+            val eng = runtime.requireEngine()
+            eng.verifyLogin(mode.toFfi(), phoneDigits, secretOrOtp, runtime.language.value.toFfi())
+            runtime.syncSessionSecretsToVault(eng)
+            if (mode == TransportVertical.RAIL) {
+                vault.setRailPhone(phoneDigits)
+                _railAlive.value = true
+            } else {
+                vault.setAirPhone(phoneDigits)
+                vault.setAirPassword(secretOrOtp)
+                _airAlive.value = true
+            }
         }
     }
 

@@ -15,9 +15,9 @@ import tm.veloxpass.core.data.VeloxRepository
 import tm.veloxpass.core.designsystem.LocationChoice
 import tm.veloxpass.core.designsystem.LocationGroup
 import tm.veloxpass.core.designsystem.errorToken
-import tm.veloxpass.core.model.AirportItem
 import tm.veloxpass.core.model.AppErrorCode
 import tm.veloxpass.core.model.AppLanguage
+import tm.veloxpass.core.model.MultimodalCorridorMapper
 import tm.veloxpass.core.model.RecentRouteRecord
 import tm.veloxpass.core.model.SchedulePrefill
 import tm.veloxpass.core.model.StationItem
@@ -35,60 +35,28 @@ class ScheduleViewModel @Inject constructor(
 
     private val ashgabatZone = ZoneId.of("Asia/Ashgabat")
     private val stations: List<StationItem> by lazy { repo.allStations() }
+    private val dayCache = ScheduleDayCache()
     private var radarJob: Job? = null
+    private var searchJob: Job? = null
     private var radarScanSeq: Long = 0L
 
-    private fun airports(): List<AirportItem> = repo.allAirports()
-
-    private val _uiState = MutableStateFlow(createInitialState())
+    private val _uiState = MutableStateFlow(
+        buildInitialScheduleState(stations, settings, repo.language.value),
+    )
     val uiState: StateFlow<ScheduleUiState> = _uiState.asStateFlow()
     val language: StateFlow<AppLanguage> = repo.language
-
-    private fun createInitialState(): ScheduleUiState {
-        val recent = settings.getRecentRoutes()
-        val firstRail = recent.firstOrNull { it.mode == TransportVertical.RAIL }
-        val seed = if (firstRail != null) {
-            RouteSeed(
-                firstRail.originId,
-                firstRail.originLabel,
-                firstRail.destinationId,
-                firstRail.destinationLabel,
-            )
-        } else {
-            defaultRailRoute(stations, repo.language.value)
-        }
-        return ScheduleUiState(
-            mode = TransportVertical.RAIL,
-            originId = seed.originId,
-            originLabel = seed.originLabel,
-            destinationId = seed.destinationId,
-            destinationLabel = seed.destinationLabel,
-            recentRoutes = recent,
-        )
-    }
-
-    private fun isAirInternational(mode: TransportVertical, originId: String, destId: String): Boolean {
-        if (mode != TransportVertical.AIR) return false
-        val ports = airports()
-        val orig = ports.firstOrNull { it.code.equals(originId, ignoreCase = true) }
-        val dst = ports.firstOrNull { it.code.equals(destId, ignoreCase = true) }
-        return (orig != null && !orig.isDomestic) || (dst != null && !dst.isDomestic)
-    }
 
     fun selectMode(mode: TransportVertical) {
         if (_uiState.value.mode == mode) return
         cancelRadarScan()
+        searchJob?.cancel()
         val recent = settings.getRecentRoutes()
         val saved = recent.firstOrNull { it.mode == mode }
         val lang = repo.language.value
+        val ports = repo.allAirports()
         val seed = when {
-            saved != null -> RouteSeed(
-                saved.originId,
-                saved.originLabel,
-                saved.destinationId,
-                saved.destinationLabel,
-            )
-            mode == TransportVertical.AIR -> defaultAirRoute(airports(), lang)
+            saved != null -> RouteSeed(saved.originId, saved.originLabel, saved.destinationId, saved.destinationLabel)
+            mode == TransportVertical.AIR -> defaultAirRoute(ports, lang)
             else -> defaultRailRoute(stations, lang)
         }
         _uiState.update {
@@ -104,9 +72,11 @@ class ScheduleViewModel @Inject constructor(
                 radarDays = emptyList(),
                 radarScanning = false,
                 hasSearched = false,
+                loading = false,
                 isCachedOffline = false,
                 errorMessage = null,
-                isInternationalAir = isAirInternational(mode, seed.originId, seed.destinationId),
+                airDiagnostic = null,
+                isInternationalAir = isAirRouteInternational(mode, seed.originId, seed.destinationId, ports),
             )
         }
         if (saved == null && mode == TransportVertical.AIR) {
@@ -115,18 +85,50 @@ class ScheduleViewModel @Inject constructor(
     }
 
     fun selectTab(tab: ScheduleTabKind) {
-        _uiState.update { it.copy(tab = tab, isCachedOffline = false, errorMessage = null) }
+        _uiState.update { it.copy(tab = tab, isCachedOffline = false, errorMessage = null, airDiagnostic = null) }
     }
 
     fun updateDate(isoDate: String) {
-        _uiState.update { st ->
-            val clearedReturn = if (st.returnDateIso.isNotBlank() && st.returnDateIso < isoDate) {
-                ""
-            } else {
-                st.returnDateIso
+        _uiState.update { st -> applyDateUpdateToState(st, isoDate, dayCache) }
+    }
+
+    fun selectRadarDate(dateIso: String) {
+        val st = _uiState.value
+        val radarEntry = st.radarDays.firstOrNull { it.dateIso == dateIso }
+        val cached = dayCache.find(st, dateIso, requireFresh = false)
+
+        if (cached != null) {
+            searchJob?.cancel()
+            _uiState.update { cur ->
+                cur.copy(
+                    travelDateIso = dateIso,
+                    railLiveTrips = cached.railLiveTrips.orEmpty(),
+                    offers = cached.offers.orEmpty(),
+                    hasSearched = true,
+                    loading = false,
+                    errorMessage = null,
+                )
             }
-            st.copy(travelDateIso = isoDate, returnDateIso = clearedReturn, errorMessage = null)
+            return
         }
+
+        if (radarEntry?.loading == true) {
+            searchJob?.cancel()
+            _uiState.update { cur ->
+                cur.copy(
+                    travelDateIso = dateIso,
+                    railLiveTrips = emptyList(),
+                    offers = emptyList(),
+                    hasSearched = true,
+                    loading = true,
+                    errorMessage = null,
+                )
+            }
+            return
+        }
+
+        _uiState.update { it.copy(travelDateIso = dateIso, errorMessage = null) }
+        launchSingleDateSearch(dateIso = dateIso, keepRadarActive = true)
     }
 
     fun updateReturnDate(isoDate: String) {
@@ -135,6 +137,8 @@ class ScheduleViewModel @Inject constructor(
 
     fun swapLocations() {
         cancelRadarScan()
+        searchJob?.cancel()
+        val ports = repo.allAirports()
         _uiState.update {
             it.copy(
                 originId = it.destinationId,
@@ -142,7 +146,11 @@ class ScheduleViewModel @Inject constructor(
                 destinationId = it.originId,
                 destinationLabel = it.originLabel,
                 radarDays = emptyList(),
-                isInternationalAir = isAirInternational(it.mode, it.destinationId, it.originId),
+                railLiveTrips = emptyList(),
+                offers = emptyList(),
+                hasSearched = false,
+                loading = false,
+                isInternationalAir = isAirRouteInternational(it.mode, it.destinationId, it.originId, ports),
                 errorMessage = null,
             )
         }
@@ -159,30 +167,31 @@ class ScheduleViewModel @Inject constructor(
     fun selectLocation(choice: LocationChoice) {
         val target = _uiState.value.pickerTarget ?: return
         cancelRadarScan()
+        searchJob?.cancel()
+        val ports = repo.allAirports()
         _uiState.update {
             val nextOrig = if (target == PickerTarget.ORIGIN) choice.id else it.originId
             val nextDest = if (target == PickerTarget.DESTINATION) choice.id else it.destinationId
-            when (target) {
-                PickerTarget.ORIGIN -> it.copy(
-                    originId = choice.id,
-                    originLabel = choice.title,
-                    radarDays = emptyList(),
-                    pickerTarget = null,
-                    isInternationalAir = isAirInternational(it.mode, nextOrig, nextDest),
-                )
-                PickerTarget.DESTINATION -> it.copy(
-                    destinationId = choice.id,
-                    destinationLabel = choice.title,
-                    radarDays = emptyList(),
-                    pickerTarget = null,
-                    isInternationalAir = isAirInternational(it.mode, nextOrig, nextDest),
-                )
-            }
+            it.copy(
+                originId = nextOrig,
+                originLabel = if (target == PickerTarget.ORIGIN) choice.title else it.originLabel,
+                destinationId = nextDest,
+                destinationLabel = if (target == PickerTarget.DESTINATION) choice.title else it.destinationLabel,
+                radarDays = emptyList(),
+                railLiveTrips = emptyList(),
+                offers = emptyList(),
+                hasSearched = false,
+                loading = false,
+                pickerTarget = null,
+                isInternationalAir = isAirRouteInternational(it.mode, nextOrig, nextDest, ports),
+            )
         }
     }
 
     fun applyRecentRoute(route: RecentRouteRecord) {
         cancelRadarScan()
+        searchJob?.cancel()
+        val ports = repo.allAirports()
         _uiState.update {
             it.copy(
                 mode = route.mode,
@@ -191,8 +200,12 @@ class ScheduleViewModel @Inject constructor(
                 destinationId = route.destinationId,
                 destinationLabel = route.destinationLabel,
                 radarDays = emptyList(),
+                railLiveTrips = emptyList(),
+                offers = emptyList(),
+                hasSearched = false,
+                loading = false,
                 errorMessage = null,
-                isInternationalAir = isAirInternational(route.mode, route.originId, route.destinationId),
+                isInternationalAir = isAirRouteInternational(route.mode, route.originId, route.destinationId, ports),
             )
         }
     }
@@ -202,7 +215,7 @@ class ScheduleViewModel @Inject constructor(
         return if (_uiState.value.mode == TransportVertical.RAIL) {
             stations.map { LocationChoice(it.id.toString(), it.localizedTitle(lang), it.titleEn) }
         } else {
-            airports().map {
+            repo.allAirports().map {
                 LocationChoice(
                     id = it.code,
                     title = it.localizedLabel(lang),
@@ -239,35 +252,28 @@ class ScheduleViewModel @Inject constructor(
 
         val baseDate = runCatching { LocalDate.parse(s.travelDateIso) }.getOrElse { todayAshgabat().plusDays(1) }
         val dates = (0L..4L).map { baseDate.plusDays(it).toString() }
+        val seededDays = dayCache.collectSeededDays(s, dates)
         radarJob?.cancel()
         val scanSeq = ++radarScanSeq
         _uiState.update {
             it.copy(
                 radarScanning = true,
-                radarDays = dates.map { d -> SeatRadarDay(dateIso = d, loading = true) },
+                radarDays = dates.map { d -> SeatRadarDay(dateIso = d, loading = d !in seededDays) },
             )
         }
+        val scanRequest = RadarScanRequest(
+            mode = s.mode,
+            originId = s.originId,
+            destinationId = s.destinationId,
+            dates = dates,
+            preferredDateIso = s.travelDateIso,
+            seededDays = seededDays,
+        )
         radarJob = viewModelScope.launch(Dispatchers.IO) {
-            scanRadarDays(
-                repo = repo,
-                mode = s.mode,
-                originId = s.originId,
-                destinationId = s.destinationId,
-                dates = dates,
-            ) { idx, day, abortRemaining ->
+            scanRadarDays(repo = repo, req = scanRequest) { idx, day, abortRemaining ->
                 if (!isActive || scanSeq != radarScanSeq) return@scanRadarDays
-                _uiState.update { cur ->
-                    val nextList = cur.radarDays.toMutableList()
-                    if (idx in nextList.indices) nextList[idx] = day
-                    if (abortRemaining) {
-                        for (remIdx in (idx + 1) until nextList.size) {
-                            if (nextList[remIdx].loading) {
-                                nextList[remIdx] = nextList[remIdx].copy(loading = false, failed = true)
-                            }
-                        }
-                    }
-                    cur.copy(radarDays = nextList)
-                }
+                dayCache.put(s.mode, s.originId, s.destinationId, day.dateIso, day)
+                _uiState.update { cur -> applyRadarDayToState(cur, idx, day, abortRemaining) }
             }
             if (isActive && scanSeq == radarScanSeq) {
                 _uiState.update { it.copy(radarScanning = false) }
@@ -283,29 +289,47 @@ class ScheduleViewModel @Inject constructor(
             return
         }
         cancelRadarScan()
+        launchSingleDateSearch(dateIso = s.travelDateIso, keepRadarActive = false)
+    }
+
+    private fun launchSingleDateSearch(dateIso: String, keepRadarActive: Boolean) {
+        val s = _uiState.value.copy(travelDateIso = dateIso)
+        if (s.originId.isBlank() || s.destinationId.isBlank() || s.originId == s.destinationId) return
         settings.pushRecentRoute(
-            RecentRouteRecord(
-                mode = s.mode,
-                originId = s.originId,
-                originLabel = s.originLabel,
-                destinationId = s.destinationId,
-                destinationLabel = s.destinationLabel,
-            ),
+            RecentRouteRecord(s.mode, s.originId, s.originLabel, s.destinationId, s.destinationLabel),
         )
         _uiState.update {
             it.copy(
+                travelDateIso = dateIso,
                 loading = true,
                 hasSearched = true,
                 errorMessage = null,
+                airDiagnostic = null,
                 recentRoutes = settings.getRecentRoutes(),
             )
         }
-        viewModelScope.launch {
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch {
             executeScheduleSearch(
                 state = s,
                 repo = repo,
                 settings = settings,
-                onUpdate = _uiState::update,
+                onDayLoaded = { loadedDate, railTrips, offers ->
+                    val radarDay = toRadarDayFromResult(loadedDate, railTrips, offers) ?: return@executeScheduleSearch
+                    dayCache.put(s.mode, s.originId, s.destinationId, loadedDate, radarDay)
+                    _uiState.update { cur ->
+                        if (cur.mode != s.mode || cur.originId != s.originId || cur.destinationId != s.destinationId) {
+                            return@update cur
+                        }
+                        cur.copy(radarDays = cur.radarDays.map { if (it.dateIso == loadedDate) radarDay else it })
+                    }
+                },
+                onUpdate = { transform ->
+                    _uiState.update { cur ->
+                        val updated = transform(cur)
+                        if (!keepRadarActive || cur.travelDateIso == dateIso) updated else cur
+                    }
+                },
             )
         }
     }
@@ -323,5 +347,46 @@ class ScheduleViewModel @Inject constructor(
             serviceNumber = serviceNumber,
             departureTime = departureTime,
         )
+    }
+
+    fun switchToCrossModeCorridorAndSearch() {
+        val s = _uiState.value
+        val corridor = MultimodalCorridorMapper.findCrossModeCorridor(
+            currentMode = s.mode,
+            originId = s.originId,
+            destinationId = s.destinationId,
+        ) ?: return
+        val lang = repo.language.value
+        val ports = repo.allAirports()
+        val (originLbl, destLbl) = if (corridor.targetMode == TransportVertical.RAIL) {
+            val o = stations.firstOrNull { it.id.toString() == corridor.originId }?.localizedTitle(lang)
+                ?: corridor.originId
+            val d = stations.firstOrNull { it.id.toString() == corridor.destinationId }?.localizedTitle(lang)
+                ?: corridor.destinationId
+            o to d
+        } else {
+            val o = ports.firstOrNull { it.code == corridor.originId }?.localizedLabel(lang)
+                ?: corridor.originId
+            val d = ports.firstOrNull { it.code == corridor.destinationId }?.localizedLabel(lang)
+                ?: corridor.destinationId
+            o to d
+        }
+        cancelRadarScan()
+        _uiState.update {
+            it.copy(
+                mode = corridor.targetMode,
+                originId = corridor.originId,
+                originLabel = originLbl,
+                destinationId = corridor.destinationId,
+                destinationLabel = destLbl,
+                returnDateIso = "",
+                isInternationalAir = false,
+                radarDays = emptyList(),
+                railLiveTrips = emptyList(),
+                offers = emptyList(),
+                errorMessage = null,
+            )
+        }
+        search()
     }
 }

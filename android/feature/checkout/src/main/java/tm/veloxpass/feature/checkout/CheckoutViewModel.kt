@@ -137,6 +137,23 @@ class CheckoutViewModel @Inject constructor(
         }
     }
 
+    fun switchToBackupCard() {
+        val st = _uiState.value
+        val hold = st.hold ?: return
+        val backup = CheckoutRescueHelper.pickBackupCard(hold, st.cards, st.selectedCardId) ?: return
+        smsJob?.cancel()
+        _uiState.update {
+            it.copy(
+                selectedCardId = backup.id,
+                cvcOverride = backup.cvc,
+                acsChallenge = null,
+                fallbackUrl = null,
+                otpCode = "",
+                errorMessage = null,
+            )
+        }
+    }
+
     fun updateCvc(v: String) {
         _uiState.update { it.copy(cvcOverride = v.filter(Char::isDigit).take(4)) }
     }

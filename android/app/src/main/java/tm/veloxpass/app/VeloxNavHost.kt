@@ -34,6 +34,7 @@ import tm.veloxpass.core.designsystem.VeloxBrandHeader
 import tm.veloxpass.core.model.LicenseStatusKind
 import tm.veloxpass.feature.auth.AuthAccountCard
 import tm.veloxpass.feature.auth.AuthStrings
+import tm.veloxpass.feature.auth.CaptchaLabDialog
 import tm.veloxpass.feature.auth.CaptchaPromptDialog
 import tm.veloxpass.feature.auth.LicenseGateScreen
 import tm.veloxpass.feature.auth.PermissionsOnboardingDialog
@@ -65,6 +66,7 @@ fun VeloxRootScreen(vm: MainViewModel) {
     val showPermDialog by vm.showPermissionsOnboarding.collectAsStateWithLifecycle()
 
     var hudOpen by remember { mutableStateOf(false) }
+    var captchaLabOpen by remember { mutableStateOf(false) }
 
     val navController = rememberNavController()
     val backStack by navController.currentBackStackEntryAsState()
@@ -172,6 +174,10 @@ fun VeloxRootScreen(vm: MainViewModel) {
             )
         }
 
+        if (captchaLabOpen) {
+            CaptchaLabDialog(onDismiss = { captchaLabOpen = false })
+        }
+
         if (showPermDialog) {
             PermissionsOnboardingDialog(
                 onDismiss = vm::dismissPermissionsOnboarding,
@@ -250,6 +256,7 @@ fun VeloxRootScreen(vm: MainViewModel) {
                                 vm.setPendingPrefill(p)
                                 navController.navigate("task_builder")
                             },
+                            onOpenCaptchaLab = { captchaLabOpen = true },
                         )
                     }
                     composable(TopRoute.SNIPER.route) {

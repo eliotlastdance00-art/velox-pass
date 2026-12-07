@@ -7,7 +7,7 @@ use serde_json::Value;
 use velox_domain::error::DomainError;
 
 pub use crate::flight_models::*;
-use crate::flight_models::{de_opt_f64, de_opt_i64};
+use crate::flight_models::{de_flex_bool, de_opt_f64, de_opt_i64};
 
 pub const TM_TYPE_FLIGHT_DOMESTIC: &str = "1";
 pub const TM_TYPE_FLIGHT_EXTERNAL: &str = "2";
@@ -22,34 +22,135 @@ pub struct ApiAuthLoginRequest<'a> {
     pub password: &'a str,
 }
 
-#[derive(Debug, Clone, Deserialize)]
-pub struct ApiTokenEnvelope {
-    #[serde(default)]
-    pub token: Option<String>,
-    #[serde(default)]
-    pub data: Option<ApiTokenInner>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct ApiTokenInner {
-    #[serde(default)]
-    pub token: Option<String>,
-}
-
-impl ApiTokenEnvelope {
-    pub fn into_token(self) -> Option<String> {
-        self.token.filter(|t| !t.trim().is_empty()).or_else(|| {
-            self.data
-                .and_then(|d| d.token)
-                .filter(|t| !t.trim().is_empty())
-        })
-    }
-}
-
 #[derive(Debug, Clone, Serialize)]
 pub struct CustomerLoginRequest<'a> {
     pub phone: &'a str,
     pub password: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub key: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub captcha_api: &'a str,
+}
+
+/// Extract an auth/customer bearer token from any `.tm` JSON login/refresh shape,
+/// detecting HTTP-200 captcha challenges (`isCaptcha: true`) and error payloads.
+pub fn extract_auth_token_from_value(v: &Value) -> Result<Option<String>, DomainError> {
+    let is_captcha = v.get("isCaptcha").and_then(Value::as_bool) == Some(true)
+        || v.get("data")
+            .and_then(|d| d.get("isCaptcha"))
+            .and_then(Value::as_bool)
+            == Some(true);
+    if is_captcha {
+        return Err(DomainError::InvalidCaptcha);
+    }
+
+    let candidates = [
+        v.get("token").and_then(Value::as_str),
+        v.get("access_token").and_then(Value::as_str),
+        v.get("customer_token").and_then(Value::as_str),
+        v.get("jwt").and_then(Value::as_str),
+        v.get("data").and_then(Value::as_str),
+        v.get("data")
+            .and_then(|d| d.get("token"))
+            .and_then(Value::as_str),
+        v.get("data")
+            .and_then(|d| d.get("access_token"))
+            .and_then(Value::as_str),
+        v.get("data")
+            .and_then(|d| d.get("customer_token"))
+            .and_then(Value::as_str),
+        v.get("data")
+            .and_then(|d| d.get("jwt"))
+            .and_then(Value::as_str),
+        v.get("data")
+            .and_then(|d| d.get("user"))
+            .and_then(|u| u.get("token"))
+            .and_then(Value::as_str),
+        v.get("data")
+            .and_then(|d| d.get("customer"))
+            .and_then(|c| c.get("token"))
+            .and_then(Value::as_str),
+        v.get("user")
+            .and_then(|u| u.get("token"))
+            .and_then(Value::as_str),
+        v.get("customer")
+            .and_then(|c| c.get("token"))
+            .and_then(Value::as_str),
+        v.get("result")
+            .and_then(|r| r.get("token"))
+            .and_then(Value::as_str),
+        v.get("result")
+            .and_then(|r| r.get("access_token"))
+            .and_then(Value::as_str),
+    ];
+
+    for raw in candidates.into_iter().flatten() {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() {
+            return Ok(Some(trimmed.to_string()));
+        }
+    }
+    Ok(None)
+}
+
+/// Produce a token-free, PII-free summary of top-level keys and non-secret status fields
+/// from a `.tm` JSON payload for on-device diagnostics.
+pub fn summarize_json_shape(v: &Value) -> String {
+    let Some(obj) = v.as_object() else {
+        return format!("non-object({})", json_kind(v));
+    };
+    let keys: Vec<&str> = obj.keys().map(String::as_str).take(8).collect();
+    let msg = obj
+        .get("message")
+        .or_else(|| obj.get("msg"))
+        .or_else(|| obj.get("error"))
+        .and_then(Value::as_str)
+        .map(|s| s.chars().take(60).collect::<String>());
+    match msg {
+        Some(m) if !m.is_empty() => format!("keys:[{}] msg:{m}", keys.join(",")),
+        _ => format!("keys:[{}]", keys.join(",")),
+    }
+}
+
+fn json_kind(v: &Value) -> &'static str {
+    match v {
+        Value::Null => "null",
+        Value::Bool(_) => "bool",
+        Value::Number(_) => "num",
+        Value::String(_) => "str",
+        Value::Array(_) => "arr",
+        Value::Object(_) => "obj",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn extracts_auth_tokens_across_tm_response_shapes() {
+        assert_eq!(
+            extract_auth_token_from_value(&json!({"token": "t1"})),
+            Ok(Some("t1".into()))
+        );
+        assert_eq!(
+            extract_auth_token_from_value(&json!({"access_token": "t2"})),
+            Ok(Some("t2".into()))
+        );
+        assert_eq!(
+            extract_auth_token_from_value(&json!({"data": {"access_token": "t3"}})),
+            Ok(Some("t3".into()))
+        );
+        assert_eq!(
+            extract_auth_token_from_value(&json!({"data": "t4"})),
+            Ok(Some("t4".into()))
+        );
+        assert_eq!(
+            extract_auth_token_from_value(&json!({"isCaptcha": true})),
+            Err(DomainError::InvalidCaptcha)
+        );
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -75,15 +176,66 @@ pub struct RawCaptcha {
 impl RawCaptcha {
     /// Strip `data:image/png;base64,` (22 chars) or generic `data:*;base64,` prefix and decode PNG bytes.
     pub fn decode_png(&self) -> Result<Vec<u8>, DomainError> {
-        let b64 = match self.img.find("base64,") {
-            Some(pos) => &self.img[pos + 7..],
-            None if self.img.len() > 22 && self.img.starts_with("data:") => &self.img[22..],
-            None => self.img.as_str(),
-        };
-        BASE64
-            .decode(b64.trim())
-            .map_err(|e| DomainError::Protocol(format!("invalid captcha base64: {e}")))
+        decode_captcha_img_bytes(&self.img)
     }
+}
+
+#[derive(Debug, Clone)]
+pub struct RawCaptchaCapture {
+    pub key: String,
+    pub raw_shape: String,
+    pub img_prefix: String,
+    pub image_bytes: Vec<u8>,
+}
+
+impl RawCaptchaCapture {
+    /// Parse a `.tm` `/api/v1/captcha/*` JSON response across top-level or `data`-wrapped shapes
+    /// while preserving original JSON shape and data-URI prefix telemetry.
+    pub fn from_json_value(val: &Value) -> Result<Self, DomainError> {
+        let raw_shape = summarize_json_shape(val);
+        let scope = val.get("data").filter(|d| d.is_object()).unwrap_or(val);
+        let key = scope
+            .get("key")
+            .or_else(|| val.get("key"))
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+        let img = scope
+            .get("img")
+            .or_else(|| scope.get("image"))
+            .or_else(|| val.get("img"))
+            .or_else(|| val.get("image"))
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .trim();
+        let img_prefix = match img.find("base64,") {
+            Some(pos) => img[..pos + 7].to_string(),
+            None => img.chars().take(48).collect(),
+        };
+        let image_bytes = decode_captcha_img_bytes(img)?;
+        Ok(Self {
+            key,
+            raw_shape,
+            img_prefix,
+            image_bytes,
+        })
+    }
+}
+
+fn decode_captcha_img_bytes(img: &str) -> Result<Vec<u8>, DomainError> {
+    let trimmed = img.trim();
+    if trimmed.starts_with("<svg") || trimmed.starts_with("<?xml") {
+        return Ok(trimmed.as_bytes().to_vec());
+    }
+    let b64 = match trimmed.find("base64,") {
+        Some(pos) => &trimmed[pos + 7..],
+        None if trimmed.len() > 22 && trimmed.starts_with("data:") => &trimmed[22..],
+        None => trimmed,
+    };
+    BASE64
+        .decode(b64.trim())
+        .map_err(|e| DomainError::Protocol(format!("invalid captcha base64: {e}")))
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -161,7 +313,10 @@ pub struct RawAvailableDatesEnvelope {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct RawAvailableDatesData {
-    pub result: RawAvailableDatesResult,
+    #[serde(rename = "isCaptcha", default, deserialize_with = "de_flex_bool")]
+    pub is_captcha: bool,
+    #[serde(default)]
+    pub result: Option<RawAvailableDatesResult>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

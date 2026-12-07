@@ -20,6 +20,8 @@ data class SeatRadarDay(
     val totalSeats: Int? = null,
     val minPriceTmt: Double? = null,
     val failed: Boolean = false,
+    val railLiveTrips: List<RailLiveTripAvailabilityDomain>? = null,
+    val offers: List<TripOfferDomain>? = null,
 )
 
 data class ScheduleUiState(
@@ -41,6 +43,7 @@ data class ScheduleUiState(
     val loading: Boolean = false,
     val isCachedOffline: Boolean = false,
     val errorMessage: String? = null,
+    val airDiagnostic: String? = null,
     val pickerTarget: PickerTarget? = null,
     val isInternationalAir: Boolean = false,
 )

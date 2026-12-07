@@ -6,8 +6,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import tm.veloxpass.core.model.AcsHiddenFieldDomain
 import tm.veloxpass.core.model.AirportItem
+import tm.veloxpass.core.model.AppErrorCode
 import tm.veloxpass.core.model.AppLanguage
 import tm.veloxpass.core.model.BookingHoldDomain
+import tm.veloxpass.core.model.CaptchaKindUi
+import tm.veloxpass.core.model.CaptchaSampleRecord
 import tm.veloxpass.core.model.CreateSniperTaskRequest
 import tm.veloxpass.core.model.LicenseUiState
 import tm.veloxpass.core.model.PassengerDraft
@@ -25,12 +28,14 @@ import tm.veloxpass.core.model.TripOfferDomain
 import tm.veloxpass.core.model.VaultBankKind
 import tm.veloxpass.core.model.WagonLayoutDomain
 import tm.veloxpass.core.security.RedactionHelper
+import uniffi.velox_app_ffi.FfiCaptchaKind
 import uniffi.velox_app_ffi.getAirTimetable
 import uniffi.velox_app_ffi.getAirports
 import uniffi.velox_app_ffi.getAllStations
 import uniffi.velox_app_ffi.getWagonLayout
 import uniffi.velox_app_ffi.normalizePhone
 import uniffi.velox_app_ffi.validateLuhnPan
+import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -40,6 +45,8 @@ class VeloxRepository @Inject constructor(
     private val auth: SessionAuthDelegate,
 ) {
     val captchaBridge: DynamicCaptchaBridge get() = runtime.captchaBridge
+    val captchaSamples: StateFlow<List<CaptchaSampleRecord>> get() = runtime.captchaBridge.datasetStore.samples
+    val autoCaptchaEnabled: StateFlow<Boolean> get() = runtime.captchaBridge.autoSolveEnabled
     val language: StateFlow<AppLanguage> get() = runtime.language
     val ghostCloak: StateFlow<Boolean> get() = runtime.ghostCloak
     val railAlive: StateFlow<Boolean> get() = auth.railAlive
@@ -66,6 +73,47 @@ class VeloxRepository @Inject constructor(
     fun hasRailAuthCookies(): Boolean = auth.hasRailAuthCookies()
 
     fun hasRailMobileSession(): Boolean = auth.hasRailMobileSession()
+
+    fun getAirDiagnostic(): String? = auth.getAirDiagnostic()
+
+    fun setAutoCaptchaEnabled(enabled: Boolean) = captchaBridge.setAutoSolveEnabled(enabled)
+
+    suspend fun fetchCaptchaSample(kind: CaptchaKindUi = CaptchaKindUi.SEARCH): Result<CaptchaSampleRecord> =
+        runFfiCatching {
+            val ffiKind = when (kind) {
+                CaptchaKindUi.SEARCH -> FfiCaptchaKind.SEARCH
+                CaptchaKindUi.BOOKING -> FfiCaptchaKind.BOOKING
+            }
+            val sample = runtime.requireEngine().fetchAirCaptchaSample(ffiKind, language.value.toFfi())
+            val report = TmCaptchaAutoSolver.analyze(runtime.appContext, sample.imageBytes)
+            captchaBridge.datasetStore.recordChallenge(
+                source = "lab",
+                kind = kind,
+                key = sample.key,
+                rawShape = sample.rawShape,
+                imgPrefix = sample.imgPrefix,
+                imageBytes = sample.imageBytes,
+                report = report,
+            )
+        }
+
+    fun labelCaptchaSample(id: String, label: String) =
+        captchaBridge.datasetStore.updateManualLabel(id, label)
+
+    fun readCaptchaSampleBytes(fileName: String): ByteArray? =
+        captchaBridge.datasetStore.readImageBytes(fileName)
+
+    fun exportCaptchaDatasetZip(): Result<File> = runCatching {
+        captchaBridge.datasetStore.exportZipFile()
+    }
+
+    fun exportCaptchaDatasetJson(): String =
+        captchaBridge.datasetStore.exportJsonSummary()
+
+    fun clearCaptchaDataset() = captchaBridge.datasetStore.clearAll()
+
+    suspend fun importAndVerifyAirToken(token: String, phoneDigits: String? = null): Result<Boolean> =
+        auth.importAndVerifyAirToken(token, phoneDigits)
 
     fun normalizePhoneNumber(raw: String): Result<String> = runCatching { normalizePhone(raw) }
 
@@ -123,16 +171,23 @@ class VeloxRepository @Inject constructor(
         destination: String,
         departureDate: String,
         returnDate: String? = null,
-    ): Result<List<ScheduleEntryDomain>> = runFfiCatching {
-        runtime.requireEngine().searchSchedules(
-            mode = mode.toFfi(),
-            origin = origin,
-            destination = destination,
-            departureDate = departureDate,
-            returnDate = returnDate,
-            locale = language.value.toFfi(),
-        ).map { it.toDomain() }
-    }
+    ): Result<List<ScheduleEntryDomain>> = captchaBridge.withInteractivePermit {
+        runFfiCatching {
+            runtime.requireEngine().searchSchedules(
+                mode = mode.toFfi(),
+                origin = origin,
+                destination = destination,
+                departureDate = departureDate,
+                returnDate = returnDate,
+                locale = language.value.toFfi(),
+            ).map { it.toDomain() }
+        }
+    }.onSuccess { captchaBridge.markCaptchaConfirmed() }
+        .onFailure { err ->
+            val code = classifyFfiError(err).code
+            if (code == AppErrorCode.INVALID_CAPTCHA) captchaBridge.markCaptchaFailed("rejected_402")
+            else if (code == AppErrorCode.RATE_LIMITED) captchaBridge.markCaptchaFailed("rate_429")
+        }
 
     suspend fun checkRailLiveAvailability(
         sourceId: Long,
@@ -165,19 +220,26 @@ class VeloxRepository @Inject constructor(
         adultCount: Int = 1,
         childCount: Int = 0,
         infantCount: Int = 0,
-    ): Result<List<TripOfferDomain>> = runFfiCatching {
-        runtime.requireEngine().searchAvailability(
-            mode = mode.toFfi(),
-            origin = origin,
-            destination = destination,
-            travelDate = travelDate,
-            returnDate = returnDate?.takeIf { it.isNotBlank() },
-            adultCount = adultCount.toUByte(),
-            childCount = childCount.toUByte(),
-            infantCount = infantCount.toUByte(),
-            locale = language.value.toFfi(),
-        ).map { it.toDomain() }
-    }
+    ): Result<List<TripOfferDomain>> = captchaBridge.withInteractivePermit {
+        runFfiCatching {
+            runtime.requireEngine().searchAvailability(
+                mode = mode.toFfi(),
+                origin = origin,
+                destination = destination,
+                travelDate = travelDate,
+                returnDate = returnDate?.takeIf { it.isNotBlank() },
+                adultCount = adultCount.toUByte(),
+                childCount = childCount.toUByte(),
+                infantCount = infantCount.toUByte(),
+                locale = language.value.toFfi(),
+            ).map { it.toDomain() }
+        }
+    }.onSuccess { captchaBridge.markCaptchaConfirmed() }
+        .onFailure { err ->
+            val code = classifyFfiError(err).code
+            if (code == AppErrorCode.INVALID_CAPTCHA) captchaBridge.markCaptchaFailed("rejected_402")
+            else if (code == AppErrorCode.RATE_LIMITED) captchaBridge.markCaptchaFailed("rate_429")
+        }
 
     suspend fun createTask(request: CreateSniperTaskRequest): Result<SniperTaskDomain> = runFfiCatching {
         val cfg = request.toFfiConfig(language.value)

@@ -1,7 +1,8 @@
 package tm.veloxpass.feature.auth
 
-import android.content.Intent
-import android.net.Uri
+import android.app.Activity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,7 +15,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.LockReset
+import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Icon
@@ -36,6 +38,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import tm.veloxpass.core.designsystem.CyberField
 import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.R
@@ -211,6 +214,10 @@ internal fun AirAuthFields(
             onValueChange = vm::updateAirPassword,
             label = strings.passwordHint,
             visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Password,
+                autoCorrectEnabled = false,
+            ),
             trailingIcon = {
                 IconButton(onClick = { passwordVisible = !passwordVisible }, modifier = Modifier.size(28.dp)) {
                     Icon(
@@ -229,21 +236,41 @@ internal fun AirAuthFields(
             enabled = !state.busy && phoneReady && state.airPassword.isNotBlank(),
             modifier = Modifier.fillMaxWidth(),
         )
-        AirCreateAccountSection(onOpenPortal = {
-            runCatching {
-                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://turkmenistanairlines.tm"))
-                context.startActivity(intent)
+        val lang by vm.language.collectAsStateWithLifecycle()
+        val portalLauncher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.StartActivityForResult(),
+        ) { result ->
+            if (result.resultCode == Activity.RESULT_OK) {
+                val tok = result.data?.getStringExtra(AirPortalActivity.EXTRA_CAPTURED_TOKEN).orEmpty()
+                if (tok.isNotBlank()) vm.onPortalTokenCaptured(tok)
             }
-        })
+        }
+        AirCreateAccountSection(
+            onRegister = {
+                portalLauncher.launch(AirPortalActivity.createIntent(context, lang, AirPortalMode.REGISTER))
+            },
+            onResetPassword = {
+                portalLauncher.launch(AirPortalActivity.createIntent(context, lang, AirPortalMode.LOGIN_OR_RESET))
+            },
+        )
     }
 }
 
 @Composable
-private fun AirCreateAccountSection(onOpenPortal: () -> Unit) {
+private fun AirCreateAccountSection(
+    onRegister: () -> Unit,
+    onResetPassword: () -> Unit,
+) {
     TacticalSecondaryButton(
         text = stringResource(R.string.auth_air_create_account),
-        icon = Icons.Outlined.OpenInNew,
-        onClick = onOpenPortal,
+        icon = Icons.Outlined.PersonAdd,
+        onClick = onRegister,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    TacticalSecondaryButton(
+        text = stringResource(R.string.auth_air_forgot_password),
+        icon = Icons.Outlined.LockReset,
+        onClick = onResetPassword,
         modifier = Modifier.fillMaxWidth(),
     )
     Surface(

@@ -129,8 +129,9 @@ private fun RadarDayCell(
     val accent = when {
         day.loading -> CyberPalette.Cyan
         day.failed -> CyberPalette.TextMuted
-        available -> CyberPalette.Emerald
-        else -> CyberPalette.Coral
+        !available -> CyberPalette.Coral
+        (day.totalSeats ?: 6) <= 5 -> CyberPalette.Amber
+        else -> CyberPalette.Emerald
     }
     val statusText = when {
         day.loading -> "…"

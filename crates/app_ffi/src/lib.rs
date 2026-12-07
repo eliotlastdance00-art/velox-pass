@@ -14,7 +14,9 @@ pub mod license_ops;
 
 uniffi::setup_scaffolding!();
 
-pub use callbacks::{FfiCaptchaSolver, FfiCheckoutHost, FfiTaskEventListener};
+pub use callbacks::{
+    FfiCaptchaSolver, FfiCheckoutHost, FfiNativeHttpTransport, FfiTaskEventListener,
+};
 pub use dto_common::*;
 pub use dto_offers::*;
 pub use dto_passenger::*;

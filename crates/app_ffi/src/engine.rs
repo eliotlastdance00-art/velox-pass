@@ -17,7 +17,7 @@ use velox_provider_aviation::{AviationConfig, AviationProvider};
 use velox_provider_railway::provider::{RailwayProvider, DEFAULT_RAILWAY_BASE_URL};
 use velox_provider_railway::RailTransportMode;
 
-use crate::callbacks::FfiCaptchaSolver;
+use crate::callbacks::{FfiCaptchaSolver, FfiNativeHttpTransport, NativeHttpAdapter};
 use crate::dto_common::{
     FfiAirport, FfiLicenseRequest, FfiLicenseState, FfiLocale, FfiScheduleEntry, FfiSessionSecrets,
     FfiStation, FfiWagonLayout,
@@ -161,7 +161,10 @@ impl VeloxEngine {
                 .register_gateway(senagat),
         );
 
-        let clock = Arc::new(SystemClock::with_pool(Arc::clone(&rail_pool)));
+        let clock = Arc::new(SystemClock::with_pools(vec![
+            Arc::clone(&rail_pool),
+            Arc::clone(&air_pool),
+        ]));
         let auth = Arc::new(AuthCoordinator::new());
         let search = SearchService::new(Arc::clone(&registry));
         let runner = SniperRunner::new(
@@ -221,6 +224,15 @@ impl VeloxEngine {
         self.captcha_prompt.set_solver(solver);
     }
 
+    pub fn set_native_http_transport(&self, transport: Option<Box<dyn FfiNativeHttpTransport>>) {
+        let bridge = transport.map(|t| {
+            let arc: Arc<dyn FfiNativeHttpTransport> = Arc::from(t);
+            Arc::new(NativeHttpAdapter::new(arc)) as Arc<dyn velox_infra_http::NativeHttpBridge>
+        });
+        self.air_pool.set_native_bridge(bridge.clone());
+        self.rail_pool.set_native_bridge(bridge);
+    }
+
     pub fn configure_device_license(
         &self,
         raw_android_id: String,
@@ -254,7 +266,7 @@ impl VeloxEngine {
     }
 
     pub fn estimated_server_now_ms(&self) -> i64 {
-        chrono::Utc::now().timestamp_millis() + self.rail_pool.server_clock_offset_ms()
+        chrono::Utc::now().timestamp_millis() + self.server_clock_offset_ms()
     }
 
     pub fn has_rail_auth_cookies(&self) -> bool {
@@ -317,6 +329,10 @@ impl VeloxEngine {
         self.railway.transport_mode().into()
     }
 
+    pub fn get_air_diagnostic(&self) -> Option<String> {
+        self.aviation.last_diagnostic()
+    }
+
     pub fn set_rail_transport_mode(&self, mode: FfiRailTransportMode) -> Result<(), FfiError> {
         let domain_mode: RailTransportMode = mode.into();
         self.railway.set_transport_mode(domain_mode);
@@ -334,7 +350,13 @@ impl VeloxEngine {
     }
 
     pub fn server_clock_offset_ms(&self) -> i64 {
-        self.rail_pool.server_clock_offset_ms()
+        if self.rail_pool.is_clock_synced() {
+            self.rail_pool.server_clock_offset_ms()
+        } else if self.air_pool.is_clock_synced() {
+            self.air_pool.server_clock_offset_ms()
+        } else {
+            0
+        }
     }
 
     pub fn get_kv(&self, key: String) -> Result<Option<String>, FfiError> {

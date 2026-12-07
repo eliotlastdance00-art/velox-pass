@@ -84,6 +84,10 @@ fun resolveAppErrorCode(context: Context, code: AppErrorCode, arg: String? = nul
     AppErrorCode.PASSENGER_INVALID_DOB -> context.getString(R.string.err_passenger_invalid_dob)
     AppErrorCode.PASSENGER_INVALID_PASSPORT_EXPIRY ->
         context.getString(R.string.err_passenger_invalid_passport_expiry)
+    AppErrorCode.PASSENGER_PASSPORT_EXPIRING_SOON ->
+        context.getString(R.string.err_passenger_passport_expiring_soon)
+    AppErrorCode.DUPLICATE_ACTIVE_BOOKING_RISK ->
+        context.getString(R.string.err_duplicate_active_booking_risk)
     AppErrorCode.CONTACT_PHONE_INVALID -> context.getString(R.string.err_contact_phone_invalid)
     AppErrorCode.CONTACT_EMAIL_INVALID -> context.getString(R.string.err_contact_email_invalid)
     AppErrorCode.AIR_INFANT_NEEDS_ADULT -> context.getString(R.string.err_air_infant_needs_adult)

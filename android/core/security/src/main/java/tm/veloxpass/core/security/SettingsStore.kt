@@ -165,24 +165,30 @@ class SettingsStore internal constructor(
             .apply()
     }
 
-    internal companion object {
-        const val SETTINGS_PREFS_NAME = "velox_settings"
+    companion object {
+        internal const val SETTINGS_PREFS_NAME = "velox_settings"
         private const val KEY_MIGRATED_FROM_FALLBACK = "_migrated_from_fallback"
 
-        const val KEY_LANGUAGE = "lang"
-        const val KEY_ACCOUNT_NAME = "account_display_name"
-        const val KEY_AUTO_OTP = "auto_otp"
-        const val KEY_BIOMETRIC_CARDS = "biometric_cards"
-        const val KEY_GHOST_CLOAK = "ghost_cloak"
-        const val KEY_ALARM_PRESET = "alarm_preset"
-        const val KEY_CUSTOM_ALARM_URI = "custom_alarm_uri"
-        const val KEY_CUSTOM_ALARM_LABEL = "custom_alarm_label"
-        const val KEY_ALARM_SOUND = "alarm_sound_enabled"
-        const val KEY_ALARM_VIBRATE = "alarm_vibrate_enabled"
-        const val KEY_PERMISSIONS_ACKED = "permissions_onboarding_acked"
-        const val KEY_RECENT_ROUTES = "recent_routes_json"
-        const val KEY_CACHED_TICKETS_PREFIX = "cached_tickets_"
-        const val KEY_CACHED_SCHEDULES_PREFIX = "cached_schedules_"
+        internal const val KEY_LANGUAGE = "lang"
+        internal const val KEY_ACCOUNT_NAME = "account_display_name"
+        internal const val KEY_AUTO_OTP = "auto_otp"
+        internal const val KEY_BIOMETRIC_CARDS = "biometric_cards"
+        internal const val KEY_GHOST_CLOAK = "ghost_cloak"
+        internal const val KEY_ALARM_PRESET = "alarm_preset"
+        internal const val KEY_CUSTOM_ALARM_URI = "custom_alarm_uri"
+        internal const val KEY_CUSTOM_ALARM_LABEL = "custom_alarm_label"
+        internal const val KEY_ALARM_SOUND = "alarm_sound_enabled"
+        internal const val KEY_ALARM_VIBRATE = "alarm_vibrate_enabled"
+        internal const val KEY_PERMISSIONS_ACKED = "permissions_onboarding_acked"
+        internal const val KEY_RECENT_ROUTES = "recent_routes_json"
+        internal const val KEY_CACHED_TICKETS_PREFIX = "cached_tickets_"
+        internal const val KEY_CACHED_SCHEDULES_PREFIX = "cached_schedules_"
+
+        fun readSavedLanguage(context: Context): AppLanguage {
+            val target = context.applicationContext ?: context
+            val prefs = target.getSharedPreferences(SETTINGS_PREFS_NAME, Context.MODE_PRIVATE)
+            return AppLanguage.fromTag(prefs.getString(KEY_LANGUAGE, AppLanguage.TK.tag))
+        }
 
         private val MIGRATABLE_EXACT_KEYS = listOf(
             KEY_LANGUAGE,

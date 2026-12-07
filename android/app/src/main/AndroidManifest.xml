@@ -49,6 +49,12 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
+        <activity
+            android:name="tm.veloxpass.feature.auth.AirPortalActivity"
+            android:exported="false"
+            android:theme="@style/Theme.VeloxPass"
+            android:windowSoftInputMode="adjustResize" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

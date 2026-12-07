@@ -40,13 +40,13 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import tm.veloxpass.core.designsystem.CyberCard
-import tm.veloxpass.core.designsystem.CyberIcons
 import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.FutureOrTodaySelectableDates
 import tm.veloxpass.core.designsystem.LocationPickerDialog
+import tm.veloxpass.core.designsystem.AirDiagnosticBanner
 import tm.veloxpass.core.designsystem.OfflineErrorCard
 import tm.veloxpass.core.designsystem.R
-import tm.veloxpass.core.designsystem.TacticalPrimaryButton
+import tm.veloxpass.core.designsystem.TacticalSecondaryButton
 import tm.veloxpass.core.designsystem.TransportModeSwitcher
 import tm.veloxpass.core.designsystem.classifyUiMessage
 import tm.veloxpass.core.model.RecentRouteRecord
@@ -76,6 +76,7 @@ data class ScheduleStrings(
 fun ScheduleScreen(
     strings: ScheduleStrings,
     onCreateSniperFromSchedule: (SchedulePrefill) -> Unit,
+    onOpenCaptchaLab: (() -> Unit)? = null,
     viewModel: ScheduleViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -162,10 +163,7 @@ fun ScheduleScreen(
                     scanning = state.radarScanning,
                     onScan = viewModel::scanFiveDayRadar,
                     onCancelScan = viewModel::cancelRadarScan,
-                    onSelectDate = { d ->
-                        viewModel.updateDate(d)
-                        viewModel.search()
-                    },
+                    onSelectDate = viewModel::selectRadarDate,
                 )
             }
         }
@@ -179,7 +177,21 @@ fun ScheduleScreen(
             item { CachedOfflineBanner() }
         }
         state.errorMessage?.let { msg ->
-            item { OfflineErrorCard(error = classifyUiMessage(ctx, msg), onRetry = viewModel::search) }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OfflineErrorCard(error = classifyUiMessage(ctx, msg), onRetry = viewModel::search)
+                    if (state.mode == TransportVertical.AIR) {
+                        AirDiagnosticBanner(diagnostic = state.airDiagnostic)
+                        onOpenCaptchaLab?.let { openLab ->
+                            TacticalSecondaryButton(
+                                text = stringResource(R.string.captcha_lab_btn),
+                                onClick = openLab,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
+            }
         }
         scheduleResultsSection(
             state = state,
@@ -187,6 +199,7 @@ fun ScheduleScreen(
             onCreateSniper = { svc, dep ->
                 onCreateSniperFromSchedule(viewModel.buildPrefill(serviceNumber = svc, departureTime = dep))
             },
+            onSwitchCorridor = viewModel::switchToCrossModeCorridorAndSearch,
         )
     }
 }
@@ -263,12 +276,13 @@ private fun LazyListScope.scheduleResultsSection(
     state: ScheduleUiState,
     strings: ScheduleStrings,
     onCreateSniper: (String, String) -> Unit,
+    onSwitchCorridor: () -> Unit,
 ) {
     when {
         state.tab == ScheduleTabKind.AVAILABILITY && state.mode == TransportVertical.RAIL ->
-            railLiveResults(state, strings, onCreateSniper)
+            railLiveResults(state, strings, onCreateSniper, onSwitchCorridor)
         state.tab == ScheduleTabKind.AVAILABILITY ->
-            airOfferResults(state, strings, onCreateSniper)
+            airOfferResults(state, strings, onCreateSniper, onSwitchCorridor)
         !state.loading && state.schedules.isEmpty() ->
             item { EmptyResultsCard(strings.emptyResults) }
         else ->
@@ -286,15 +300,17 @@ private fun LazyListScope.railLiveResults(
     state: ScheduleUiState,
     strings: ScheduleStrings,
     onCreateSniper: (String, String) -> Unit,
+    onSwitchCorridor: () -> Unit,
 ) {
     if (!state.loading && state.railLiveTrips.isEmpty()) {
         item {
             EmptySearchSniperPrompt(
-                hasSearched = state.hasSearched,
+                state = state,
                 emptyResults = strings.emptyResults,
                 promptRes = R.string.schedule_no_trains_snipe,
                 snipeLabel = strings.snipeBtn,
                 onSnipe = { onCreateSniper("", "") },
+                onSwitchCorridor = onSwitchCorridor,
             )
         }
     } else {
@@ -313,15 +329,17 @@ private fun LazyListScope.airOfferResults(
     state: ScheduleUiState,
     strings: ScheduleStrings,
     onCreateSniper: (String, String) -> Unit,
+    onSwitchCorridor: () -> Unit,
 ) {
     if (!state.loading && state.offers.isEmpty()) {
         item {
             EmptySearchSniperPrompt(
-                hasSearched = state.hasSearched,
+                state = state,
                 emptyResults = strings.emptyResults,
                 promptRes = R.string.schedule_no_flights_snipe,
                 snipeLabel = strings.snipeBtn,
                 onSnipe = { onCreateSniper("", "") },
+                onSwitchCorridor = onSwitchCorridor,
             )
         }
     } else {
@@ -333,30 +351,6 @@ private fun LazyListScope.airOfferResults(
                 onSnipe = { onCreateSniper(offer.serviceNumber, offer.departureTime) },
             )
         }
-    }
-}
-
-@Composable
-private fun EmptySearchSniperPrompt(
-    hasSearched: Boolean,
-    emptyResults: String,
-    promptRes: Int,
-    snipeLabel: String,
-    onSnipe: () -> Unit,
-) {
-    if (!hasSearched) {
-        EmptyResultsCard(emptyResults)
-        return
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        EmptyResultsCard(emptyResults)
-        TacticalPrimaryButton(
-            text = stringResource(promptRes, snipeLabel),
-            onClick = onSnipe,
-            icon = CyberIcons.Bolt,
-            containerColor = CyberPalette.Amber,
-            modifier = Modifier.fillMaxWidth(),
-        )
     }
 }
 

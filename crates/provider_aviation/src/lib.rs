@@ -15,6 +15,7 @@ pub mod schedule_catalog;
 mod tm_booking;
 pub mod tm_client;
 mod tm_endpoints;
+mod tm_http;
 pub mod tr_client;
 
 pub use airports::{Airport, AirportCatalog, AirportScope};

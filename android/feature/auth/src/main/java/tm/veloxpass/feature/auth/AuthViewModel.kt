@@ -14,6 +14,7 @@ import tm.veloxpass.core.data.VeloxRepository
 import tm.veloxpass.core.data.classifyFfiError
 import tm.veloxpass.core.designsystem.errorToken
 import tm.veloxpass.core.model.AppErrorCode
+import tm.veloxpass.core.model.AppLanguage
 import tm.veloxpass.core.model.TransportVertical
 import tm.veloxpass.core.security.OtpCaptureBus
 import tm.veloxpass.core.security.SecureVault
@@ -40,6 +41,7 @@ data class AuthUiState(
     val statusKind: AuthStatusKind? = null,
     val statusPhone: String = "",
     val errorMessage: String? = null,
+    val airDiagnostic: String? = null,
 )
 
 @HiltViewModel
@@ -61,6 +63,7 @@ class AuthViewModel @Inject constructor(
 
     val railAlive: StateFlow<Boolean> = repo.railAlive
     val airAlive: StateFlow<Boolean> = repo.airAlive
+    val language: StateFlow<AppLanguage> = repo.language
 
     private var otpListenJob: Job? = null
 
@@ -79,7 +82,9 @@ class AuthViewModel @Inject constructor(
     }
 
     fun selectMode(mode: TransportVertical) {
-        _uiState.update { it.copy(mode = mode, errorMessage = null, statusKind = null) }
+        _uiState.update {
+            it.copy(mode = mode, errorMessage = null, airDiagnostic = null, statusKind = null)
+        }
     }
 
     fun updateRailPhone(value: String) {
@@ -196,20 +201,60 @@ class AuthViewModel @Inject constructor(
             return
         }
         viewModelScope.launch {
-            _uiState.update { it.copy(busy = true, errorMessage = null, statusKind = null) }
+            _uiState.update {
+                it.copy(busy = true, errorMessage = null, airDiagnostic = null, statusKind = null)
+            }
             repo.verifyLogin(TransportVertical.AIR, normalized, state.airPassword)
                 .onSuccess {
                     _uiState.update {
                         it.copy(
                             busy = false,
                             airPhone = normalized,
+                            airDiagnostic = null,
                             statusKind = AuthStatusKind.AIR_ACTIVE,
                         )
                     }
                 }
                 .onFailure { err ->
+                    val diag = repo.getAirDiagnostic()
                     _uiState.update {
-                        it.copy(busy = false, errorMessage = classifyFfiError(err).message)
+                        it.copy(
+                            busy = false,
+                            errorMessage = classifyFfiError(err).message,
+                            airDiagnostic = diag,
+                        )
+                    }
+                }
+        }
+    }
+
+    fun onPortalTokenCaptured(token: String) {
+        val phoneHint = repo.normalizePhoneNumber(_uiState.value.airPhone).getOrNull()
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(busy = true, errorMessage = null, airDiagnostic = null, statusKind = null)
+            }
+            repo.importAndVerifyAirToken(token, phoneHint)
+                .onSuccess { ok ->
+                    _uiState.update {
+                        if (ok) {
+                            it.copy(busy = false, statusKind = AuthStatusKind.AIR_ACTIVE)
+                        } else {
+                            it.copy(
+                                busy = false,
+                                airDiagnostic = repo.getAirDiagnostic(),
+                                errorMessage = errorToken(AppErrorCode.SESSION_EXPIRED),
+                            )
+                        }
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            busy = false,
+                            errorMessage = classifyFfiError(err).message,
+                            airDiagnostic = repo.getAirDiagnostic(),
+                        )
                     }
                 }
         }

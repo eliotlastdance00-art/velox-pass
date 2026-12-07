@@ -9,6 +9,7 @@ import tm.veloxpass.core.model.AppErrorCode
 import tm.veloxpass.core.model.AppLanguage
 import tm.veloxpass.core.model.BerthPreferenceDomain
 import tm.veloxpass.core.model.CreateSniperTaskRequest
+import tm.veloxpass.core.model.MrzPassportParser
 import tm.veloxpass.core.model.PassengerDraft
 import tm.veloxpass.core.model.PassengerGroupRecord
 import tm.veloxpass.core.model.PassengerRules
@@ -176,6 +177,12 @@ internal object TaskBuilderHelper {
                 if (!expOk) {
                     return errorToken(AppErrorCode.PASSENGER_INVALID_PASSPORT_EXPIRY)
                 }
+                if (st.isInternationalAir) {
+                    val maxTravel = latestTravelDate(st, today)
+                    if (!MrzPassportParser.isExpirySatisfyingSixMonths(p.passportExpiryIso, maxTravel)) {
+                        return errorToken(AppErrorCode.PASSENGER_PASSPORT_EXPIRING_SOON)
+                    }
+                }
             }
         }
         if (!phoneValid) {
@@ -232,6 +239,13 @@ internal object TaskBuilderHelper {
         val h = parts[0].toInt()
         val m = parts[1].toInt()
         return ZonedDateTime.of(d, LocalTime.of(h, m), ASHGABAT_ZONE).toInstant().toString()
+    }
+
+    private fun latestTravelDate(st: TaskBuilderUiState, fallback: LocalDate): LocalDate {
+        val returnIso = PassengerRules.normalizeToIsoDate(st.returnDateIso)
+        val candidates = (normalizedTravelDates(st) + listOfNotNull(returnIso))
+            .mapNotNull { PassengerRules.parseIsoDate(it) }
+        return candidates.maxOrNull() ?: fallback
     }
 
     fun normalizedTravelDates(st: TaskBuilderUiState): List<String> {

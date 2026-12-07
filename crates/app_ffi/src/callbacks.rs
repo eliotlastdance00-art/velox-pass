@@ -6,8 +6,12 @@ use velox_domain::error::DomainError;
 use velox_domain::model::ticket::{BankKind, CardCredentials};
 use velox_domain::model::transport::Locale;
 use velox_domain::ports::{CaptchaChallenge, CaptchaPrompt, CheckoutHostBridge, TaskEventSink};
+use velox_infra_http::{NativeHttpBridge, NativeHttpRequest, NativeHttpResponse};
 
-use crate::dto_common::{FfiBankKind, FfiCaptchaChallenge, FfiLocale};
+use crate::dto_common::{
+    FfiBankKind, FfiCaptchaChallenge, FfiHttpHeader, FfiLocale, FfiNativeHttpRequest,
+    FfiNativeHttpResponse,
+};
 use crate::dto_payment::{FfiBookingHold, FfiCardCredentials};
 use crate::dto_tasks::{FfiLogLevel, FfiTaskStatus};
 use crate::error::FfiError;
@@ -40,6 +44,11 @@ pub trait FfiCaptchaSolver: Send + Sync {
         challenge: FfiCaptchaChallenge,
         locale: FfiLocale,
     ) -> Result<String, FfiError>;
+}
+
+#[uniffi::export(callback_interface)]
+pub trait FfiNativeHttpTransport: Send + Sync {
+    fn execute(&self, request: FfiNativeHttpRequest) -> Result<FfiNativeHttpResponse, FfiError>;
 }
 
 pub struct ListenerBridge {
@@ -195,5 +204,46 @@ impl CaptchaPrompt for DynamicCaptchaPrompt {
             .await
             .map_err(|e| DomainError::Internal(format!("captcha solver join failed: {e}")))?
             .map_err(ffi_err_to_domain)
+    }
+}
+
+pub struct NativeHttpAdapter {
+    inner: Arc<dyn FfiNativeHttpTransport>,
+}
+
+impl NativeHttpAdapter {
+    pub fn new(inner: Arc<dyn FfiNativeHttpTransport>) -> Self {
+        Self { inner }
+    }
+}
+
+#[async_trait]
+impl NativeHttpBridge for NativeHttpAdapter {
+    async fn execute(&self, req: NativeHttpRequest) -> Result<NativeHttpResponse, String> {
+        let transport = Arc::clone(&self.inner);
+        let ffi_req = FfiNativeHttpRequest {
+            method: req.method,
+            url: req.url,
+            headers: req
+                .headers
+                .into_iter()
+                .map(|(name, value)| FfiHttpHeader { name, value })
+                .collect(),
+            body: req.body,
+            timeout_ms: req.timeout_ms,
+        };
+        let resp = tokio::task::spawn_blocking(move || transport.execute(ffi_req))
+            .await
+            .map_err(|e| format!("native http join failed: {e}"))?
+            .map_err(|e| e.to_string())?;
+        Ok(NativeHttpResponse {
+            status: resp.status,
+            headers: resp
+                .headers
+                .into_iter()
+                .map(|h| (h.name, h.value))
+                .collect(),
+            body: resp.body,
+        })
     }
 }

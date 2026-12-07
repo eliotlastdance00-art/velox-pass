@@ -59,13 +59,18 @@ internal suspend fun executeScheduleSearch(
     state: ScheduleUiState,
     repo: VeloxRepository,
     settings: SettingsStore,
+    onDayLoaded: (
+        dateIso: String,
+        railTrips: List<tm.veloxpass.core.model.RailLiveTripAvailabilityDomain>?,
+        offers: List<tm.veloxpass.core.model.TripOfferDomain>?,
+    ) -> Unit = { _, _, _ -> },
     onUpdate: ((ScheduleUiState) -> ScheduleUiState) -> Unit,
 ) {
     when {
         state.tab == ScheduleTabKind.AVAILABILITY && state.mode == TransportVertical.RAIL ->
-            searchRailLive(state, repo, onUpdate)
+            searchRailLive(state, repo, onDayLoaded, onUpdate)
         state.tab == ScheduleTabKind.AVAILABILITY ->
-            searchAvailabilityOffers(state, repo, onUpdate)
+            searchAvailabilityOffers(state, repo, onDayLoaded, onUpdate)
         state.mode == TransportVertical.AIR ->
             searchAirTimetableWithLive(state, repo, settings, onUpdate)
         else ->
@@ -76,12 +81,18 @@ internal suspend fun executeScheduleSearch(
 private suspend fun searchRailLive(
     state: ScheduleUiState,
     repo: VeloxRepository,
+    onDayLoaded: (
+        dateIso: String,
+        railTrips: List<tm.veloxpass.core.model.RailLiveTripAvailabilityDomain>?,
+        offers: List<tm.veloxpass.core.model.TripOfferDomain>?,
+    ) -> Unit,
     onUpdate: ((ScheduleUiState) -> ScheduleUiState) -> Unit,
 ) {
     val srcId = state.originId.toLongOrNull() ?: 17L
     val dstId = state.destinationId.toLongOrNull() ?: 4L
     repo.checkRailLiveAvailability(srcId, dstId, state.travelDateIso)
         .onSuccess { list ->
+            onDayLoaded(state.travelDateIso, list, null)
             onUpdate { it.copy(loading = false, railLiveTrips = list, offers = emptyList()) }
         }
         .onFailure { err ->
@@ -92,6 +103,11 @@ private suspend fun searchRailLive(
 private suspend fun searchAvailabilityOffers(
     state: ScheduleUiState,
     repo: VeloxRepository,
+    onDayLoaded: (
+        dateIso: String,
+        railTrips: List<tm.veloxpass.core.model.RailLiveTripAvailabilityDomain>?,
+        offers: List<tm.veloxpass.core.model.TripOfferDomain>?,
+    ) -> Unit,
     onUpdate: ((ScheduleUiState) -> ScheduleUiState) -> Unit,
 ) {
     val returnDate = state.returnDateIso.takeIf { state.mode == TransportVertical.AIR && it.isNotBlank() }
@@ -102,9 +118,19 @@ private suspend fun searchAvailabilityOffers(
         travelDate = state.travelDateIso,
         returnDate = returnDate,
     ).onSuccess { list ->
-        onUpdate { it.copy(loading = false, offers = list, railLiveTrips = emptyList()) }
+        if (returnDate == null) {
+            onDayLoaded(state.travelDateIso, null, list)
+        }
+        onUpdate { it.copy(loading = false, offers = list, railLiveTrips = emptyList(), airDiagnostic = null) }
     }.onFailure { err ->
-        onUpdate { it.copy(loading = false, errorMessage = classifyFfiError(err).message) }
+        val diag = if (state.mode == TransportVertical.AIR) repo.getAirDiagnostic() else null
+        onUpdate {
+            it.copy(
+                loading = false,
+                errorMessage = classifyFfiError(err).message,
+                airDiagnostic = diag,
+            )
+        }
     }
 }
 
@@ -130,15 +156,17 @@ private suspend fun searchAirTimetableWithLive(
             liveList
         }
         settings.saveCachedSchedules(routeKey, merged)
-        onUpdate { it.copy(loading = false, schedules = merged, isCachedOffline = false) }
+        onUpdate { it.copy(loading = false, schedules = merged, isCachedOffline = false, airDiagnostic = null) }
     }.onFailure { err ->
         val fallback = timetable.ifEmpty { settings.getCachedSchedules(routeKey) }
+        val showError = timetable.isEmpty()
         onUpdate {
             it.copy(
                 loading = false,
                 schedules = fallback,
-                isCachedOffline = timetable.isEmpty() && fallback.isNotEmpty(),
-                errorMessage = if (timetable.isEmpty()) classifyFfiError(err).message else null,
+                isCachedOffline = showError && fallback.isNotEmpty(),
+                errorMessage = if (showError) classifyFfiError(err).message else null,
+                airDiagnostic = if (showError) repo.getAirDiagnostic() else null,
             )
         }
     }
