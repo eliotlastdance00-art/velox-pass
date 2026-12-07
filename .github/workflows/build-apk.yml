@@ -58,7 +58,7 @@ jobs:
           export ANDROID_NDK_HOME="${ANDROID_HOME}/ndk/27.2.12479018"
           ./scripts/build_android_rust.sh
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "8.13"
 
