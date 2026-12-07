@@ -469,16 +469,14 @@ pub(crate) fn effective_attempt_for_refresh(
     2
 }
 
-pub(crate) fn effective_captcha_attempt(attempt: usize, refresh: usize) -> u8 {
-    effective_attempt_for_refresh(attempt, refresh, 1)
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{
-        effective_attempt_for_refresh, effective_captcha_attempt, local_captcha_refresh_limit,
-    };
+    use super::{effective_attempt_for_refresh, local_captcha_refresh_limit};
     use velox_domain::ports::CaptchaKind;
+
+    fn effective_captcha_attempt(attempt: usize, refresh: usize) -> u8 {
+        effective_attempt_for_refresh(attempt, refresh, 1)
+    }
 
     #[test]
     fn first_refresh_retries_auto_solver_before_manual_escalation() {
