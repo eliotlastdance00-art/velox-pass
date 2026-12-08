@@ -357,6 +357,8 @@ class SniperForegroundService : Service() {
                 maskedPhone?.let { getString(DesignR.string.notif_otp_sent_fmt, it) }
                     ?: getString(DesignR.string.notif_otp_enter_prompt),
             )
+            // Names the task so the SMS can be routed to the right waiter (#126).
+            .setSubText(getString(DesignR.string.notif_otp_task_fmt, taskId))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .addAction(action)
             .setAutoCancel(true)

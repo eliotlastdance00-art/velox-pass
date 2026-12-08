@@ -321,6 +321,7 @@
     <string name="notif_otp_title_fmt">3DS OTP · %1$s</string>
     <string name="notif_otp_sent_fmt">SMS sent to %1$s</string>
     <string name="notif_otp_enter_prompt">Enter bank OTP code</string>
+    <string name="notif_otp_task_fmt">Task T-%1$d</string>
     <string name="notif_midnight_health_title">00:00 TMT Sniper Alert</string>
     <string name="notif_midnight_health_rail_body">Rail session is offline — open VeloxPass and sign in before midnight release.</string>
     <string name="notif_midnight_health_air_body">Aviation session is offline — open VeloxPass and sign in before midnight release.</string>

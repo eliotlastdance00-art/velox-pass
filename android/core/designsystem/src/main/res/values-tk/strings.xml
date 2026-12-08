@@ -321,6 +321,7 @@
     <string name="notif_otp_title_fmt">3DS OTP · %1$s</string>
     <string name="notif_otp_sent_fmt">SMS %1$s belgä iberildi</string>
     <string name="notif_otp_enter_prompt">Bank OTP koduny giriziň</string>
+    <string name="notif_otp_task_fmt">T-%1$d meýilnama</string>
     <string name="notif_midnight_health_title">00:00 TMT Snaýper Duýduryşy</string>
     <string name="notif_midnight_health_rail_body">Demirýol sessiýasy işjeň däl — 00:00 satuwyndan öň VeloxPass-a giriň.</string>
     <string name="notif_midnight_health_air_body">Awia sessiýasy işjeň däl — 00:00 satuwyndan öň VeloxPass-a giriň.</string>
