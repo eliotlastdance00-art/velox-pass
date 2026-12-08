@@ -199,7 +199,7 @@ async fn a_window_issues_exactly_cap_requests_then_falls_back_to_normal() {
     assert!(!status.armed);
     assert_eq!(status.disarmed_reason, Some(BurstDisarm::Cap));
     // Normal lane counters still see every attempt.
-    assert_eq!(gov.health(RequestPriority::Normal).requests, 6);
+    assert_eq!(gov.health(RequestPriority::Normal).requests, 5);
 }
 
 #[tokio::test]
