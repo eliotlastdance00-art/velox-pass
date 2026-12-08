@@ -108,15 +108,6 @@ impl PaymentOutcome {
     pub fn is_verified_paid(&self) -> bool {
         matches!(self, Self::Completed)
     }
-
-    /// URL the customer still has to open, if any.
-    pub fn customer_action_url(&self) -> Option<&str> {
-        match self {
-            Self::Redirected { target_url } if !target_url.trim().is_empty() => Some(target_url),
-            Self::AcsFallbackRequired { action_url } => Some(action_url),
-            _ => None,
-        }
-    }
 }
 
 /// Confirmed digital ticket or boarding pass across Rail and Air.

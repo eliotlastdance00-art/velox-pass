@@ -407,9 +407,10 @@ impl VeloxEngine {
         locale: FfiLocale,
     ) -> Result<FfiPaymentReconcile, FfiError> {
         let loc: Locale = locale.into();
+        let repo: Arc<dyn TaskRepository> = self.storage.clone();
         let verdict = velox_application::payment_reconcile::reconcile_task_payment(
             &self.registry,
-            &(Arc::clone(&self.storage) as Arc<dyn TaskRepository>),
+            &repo,
             task_id,
             bank.into(),
             &md_order,

@@ -7,11 +7,6 @@ use velox_domain::ports::{PaymentGateway, TaskRepository};
 
 use crate::registry::ProviderRegistry;
 
-/// Hard cap on how long a `Paying` task may stay unconfirmed before the UI
-/// should stop pretending the purchase is live. Bank RBS `remainingSecs`
-/// normally expires well before this.
-pub const RECONCILE_STALE_AFTER_SECS: i64 = 900;
-
 /// Transport-agnostic payment reconciliation.
 ///
 /// This is the **single source of truth** for "did the customer actually pay?".

@@ -2,8 +2,7 @@ use std::sync::Arc;
 
 use velox_domain::error::DomainError;
 use velox_domain::model::task::{LogLevel, PaymentPolicy, SniperTaskConfig, TaskOutcome, TaskStatus};
-use velox_domain::model::ticket::{BookingHold, PaymentOutcome, PaymentSessionInfo};
-use velox_domain::model::transport::Locale;
+use velox_domain::model::ticket::{BookingHold, PaymentOutcome};
 use velox_domain::ports::{CheckoutHostBridge, PaymentGateway, TaskEventSink, TaskRepository};
 
 use crate::payment_reconcile::{classify_session, PaymentReconcile};
@@ -220,14 +219,4 @@ async fn settle_redirect(
         bank: hold.bank,
         action_url: url,
     })
-}
-
-/// Read-only helper used by the FFI/UI to display a truthful status.
-pub fn describe_session(info: &PaymentSessionInfo) -> PaymentReconcile {
-    classify_session(info)
-}
-
-/// Locale-aware one-liner for logs/UI when a session is pending.
-pub fn pending_hint(locale: Locale) -> &'static str {
-    log_payment_still_pending(locale)
 }
