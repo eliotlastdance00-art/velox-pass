@@ -1,0 +1,46 @@
+name: Rust Diagnose (temporary)
+on:
+  push:
+    branches: ["arena/b8eb7d06-velox-pass"]
+permissions:
+  contents: write
+env:
+  CARGO_TERM_COLOR: never
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Clippy (capture)
+        run: |
+          set +e
+          cargo clippy --workspace --all-targets --message-format short -- -D warnings > /tmp/clippy.txt 2>&1
+          echo "clippy exit=$?"
+      - name: Tests (capture)
+        run: |
+          set +e
+          cargo test --workspace --no-fail-fast > /tmp/test.txt 2>&1
+          echo "test exit=$?"
+          grep -nE "(FAILED|panicked|assertion|left:|right:|test result: FAILED)" /tmp/test.txt | head -60 > /tmp/test_trim.txt 2>/dev/null || true
+      - name: Publish result
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          {
+            echo "### clippy"
+            echo '```'
+            grep -E "(: error|^error|^warning)" /tmp/clippy.txt 2>/dev/null | head -40 || echo "(clean)"
+            echo '```'
+            echo "### tests"
+            echo '```'
+            cat /tmp/test_trim.txt 2>/dev/null || echo "(none)"
+            echo '```'
+          } > /tmp/body.md
+          gh api "repos/${REPO}/commits/${SHA}/comments" -F body=@/tmp/body.md >/dev/null && echo posted
