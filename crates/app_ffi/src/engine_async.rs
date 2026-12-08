@@ -16,8 +16,8 @@ use crate::dto_common::{
 };
 use crate::dto_offers::FfiTripOffer;
 use crate::dto_payment::{
-    FfiAcsHiddenField, FfiBookingHold, FfiCardCredentials, FfiPaymentOutcome, FfiPaymentReconcile,
-    FfiPaymentSessionInfo, FfiRecoveryReport, FfiTicketPass,
+    FfiAcsHiddenField, FfiBookingHold, FfiCardCredentials, FfiHoldLeaseReport, FfiPaymentOutcome,
+    FfiPaymentReconcile, FfiPaymentSessionInfo, FfiRecoveryReport, FfiTicketPass,
 };
 use crate::dto_tasks::{FfiSniperTask, FfiSniperTaskConfig, FfiTaskOutcome};
 use crate::engine::{VeloxEngine, KV_AIR_CUSTOMER_TOKEN, KV_RAIL_COOKIES, KV_RAIL_MOBILE_TOKENS};
@@ -436,6 +436,29 @@ impl VeloxEngine {
         let report = velox_application::payment_recovery::sweep_unconfirmed_payments(
             &self.registry,
             &repo,
+            loc,
+        )
+        .await
+        .map_err(|e| FfiError::from_domain(e, loc))?;
+        Ok(report.into())
+    }
+
+    /// Release holds whose lease is over, so a cancelled task never blocks a seat.
+    ///
+    /// **Never books and never charges.** Tasks in `Paying` are skipped on
+    /// purpose: a payment may still land there and releasing the seat would risk
+    /// losing a paid ticket.
+    pub async fn sweep_expired_holds(
+        &self,
+        now_unix: i64,
+        locale: FfiLocale,
+    ) -> Result<FfiHoldLeaseReport, FfiError> {
+        let loc: Locale = locale.into();
+        let repo: Arc<dyn TaskRepository> = self.storage.clone();
+        let report = velox_application::hold_lease::sweep_expired_holds(
+            &self.registry,
+            &repo,
+            now_unix,
             loc,
         )
         .await

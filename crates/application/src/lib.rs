@@ -1,4 +1,5 @@
 pub mod auth_coordinator;
+pub mod hold_lease;
 pub mod payment_coordinator;
 pub mod payment_reconcile;
 pub mod payment_recovery;

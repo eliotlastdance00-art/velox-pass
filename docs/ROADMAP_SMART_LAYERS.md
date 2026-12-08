@@ -13,7 +13,7 @@
 
 ---
 
-## 0. Where we are (status after PR #120)
+## 0. Where we are (status after PR #128)
 
 | Area | State |
 |---|---|
@@ -24,6 +24,8 @@
 | Rust CI (fmt, clippy `-D warnings`, tests) | ✅ green |
 | APK assemble (debug/release) + Kotlin unit tests | ✅ green |
 | Guardian checks (architecture, detekt, cargo-audit, CodeQL) | ✅ |
+| A1 payment recovery sweep (10-min ticker + service nudge) | ✅ merged (#121) |
+| C1 sanity gate before charging (budget/date/window/seats) | ✅ merged (#122) |
 
 Everything below is **additive**. Each item is an independent PR (issue → PR → green CI → squash merge),
 so a rejected idea never blocks the others.
@@ -177,8 +179,8 @@ Each row is already filed as an issue, in the order below (start from the top).
 
 | Order | Item | Issue | Why now | Size |
 |---|---|---|---|---|
-| 1 | **A1** payment recovery sweep | #121 | money already paid, ticket at stake | S |
-| 2 | **C1** sanity gate | #122 | prevents the worst outcome (wrong ticket) | S |
+| 1 | **A1** payment recovery sweep | #121 ✅ merged | money already paid, ticket at stake | S |
+| 2 | **C1** sanity gate | #122 ✅ merged | prevents the worst outcome (wrong ticket) | S |
 | 3 | **A2** idempotent submit + **A3** hold-lease | #124 | data integrity before new features | S/M |
 | 4 | **D3** provider health board | #125 | measurement before tuning | S |
 | 5 | **B1** release burst lane (flag-gated) | #123 | the actual competitive edge | M |

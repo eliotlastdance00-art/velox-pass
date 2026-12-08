@@ -182,18 +182,29 @@ impl TaskRepository for SqliteTaskRepository {
         let cfg_owned = config.clone();
         self.run_blocking(move |conn| {
             let now = Utc::now().timestamp();
+            let content_hash = cfg_owned.content_hash();
+
+            // Idempotent create: a double tap (or a retried FFI call) must not
+            // queue two identical purchases. Widening the window by a few
+            // seconds is intentional — the user still gets a fresh task after
+            // DUPLICATE_WINDOW_SEC, e.g. a second attempt in the evening.
+            if let Some(existing) = find_recent_duplicate(conn, &content_hash, now)? {
+                return Ok(existing);
+            }
+
             let cfg_json = serde_json::to_string(&cfg_owned)
                 .map_err(|e| DomainError::Protocol(format!("config serialize failed: {e}")))?;
             conn.execute(
-                "INSERT INTO tasks (name, transport_mode, status, config_json, created_at_ts, updated_at_ts)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                "INSERT INTO tasks (name, transport_mode, status, config_json, created_at_ts, updated_at_ts, content_hash)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                 params![
                     name_owned,
                     cfg_owned.mode.as_str(),
                     schema::status_to_str(TaskStatus::Pending),
                     cfg_json,
                     now,
-                    now
+                    now,
+                    content_hash
                 ],
             )
             .map_err(|e| DomainError::Protocol(format!("create_task failed: {e}")))?;
@@ -395,4 +406,40 @@ impl TaskRepository for SqliteTaskRepository {
         })
         .await
     }
+}
+
+/// How long an identical task counts as the same submission.
+pub const DUPLICATE_WINDOW_SEC: i64 = 10;
+
+/// Return the task that already expresses this exact purchase, if it was created
+/// within [`DUPLICATE_WINDOW_SEC`] and has **not started** yet.
+///
+/// Only `pending` rows are reused: once a task is running it is a real purchase
+/// attempt, and a second request deserves its own row.
+fn find_recent_duplicate(
+    conn: &rusqlite::Connection,
+    content_hash: &str,
+    now: i64,
+) -> Result<Option<SniperTask>, DomainError> {
+    let cutoff = now - DUPLICATE_WINDOW_SEC;
+    let mut stmt = conn
+        .prepare(
+            "SELECT id, name, status, config_json, booking_hold_json, last_error, created_at_ts, updated_at_ts
+             FROM tasks
+             WHERE content_hash = ?1 AND created_at_ts >= ?2 AND status = 'pending'
+             ORDER BY id ASC LIMIT 1",
+        )
+        .map_err(|e| DomainError::Protocol(format!("duplicate probe failed: {e}")))?;
+    let mut rows = stmt
+        .query(params![content_hash, cutoff])
+        .map_err(|e| DomainError::Protocol(format!("duplicate probe failed: {e}")))?;
+    let Some(row) = rows
+        .next()
+        .map_err(|e| DomainError::Protocol(format!("duplicate probe failed: {e}")))?
+    else {
+        return Ok(None);
+    };
+    let task = SqliteTaskRepository::decode_task_row(row)
+        .map_err(|e| DomainError::Protocol(format!("duplicate decode failed: {e}")))?;
+    Ok(Some(task))
 }

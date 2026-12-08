@@ -51,9 +51,13 @@ internal class PaymentRecoveryRunner(
     private suspend fun sweepOnce() {
         if (!busy.compareAndSet(false, true)) return
         try {
+            // 1) Settle payments the bank already accepted (money already spent).
             repo.sweepUnconfirmedPayments().onSuccess { report ->
                 if (report.isNoteworthy) notifyUser(report)
             }
+            // 2) Release inventory nobody is going to pay for. Independent of the
+            //    payment sweep: it skips `Paying` tasks by construction.
+            repo.sweepExpiredHolds()
         } finally {
             busy.set(false)
         }

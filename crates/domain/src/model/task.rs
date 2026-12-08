@@ -1,5 +1,6 @@
 use chrono::{DateTime, NaiveDate};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 use crate::error::DomainError;
 
@@ -69,6 +70,45 @@ pub struct SniperTaskConfig {
 }
 
 impl SniperTaskConfig {
+    /// Stable fingerprint of "what this task asks for", used to make task
+    /// creation idempotent: a double tap must not buy two tickets.
+    ///
+    /// Only fields that change the purchase are included — the task name, locale
+    /// and dry-run flag are *not* part of the identity.
+    pub fn content_hash(&self) -> String {
+        let mut hasher = Sha256::new();
+        hasher.update(self.mode.as_str().as_bytes());
+        hasher.update([0x1f]);
+        hasher.update(self.origin.0.trim().as_bytes());
+        hasher.update([0x1f]);
+        hasher.update(self.destination.0.trim().as_bytes());
+        for date in &self.travel_dates {
+            hasher.update([0x1f]);
+            hasher.update(date.trim().as_bytes());
+        }
+        if let Some(ret) = &self.return_date {
+            hasher.update([0x1f]);
+            hasher.update(ret.trim().as_bytes());
+        }
+        for p in &self.passengers {
+            hasher.update([0x1f]);
+            hasher.update(p.name.trim().to_uppercase().as_bytes());
+            hasher.update([0x1e]);
+            hasher.update(p.surname.trim().to_uppercase().as_bytes());
+            hasher.update([0x1e]);
+            hasher.update(p.identity_number.trim().as_bytes());
+        }
+        if let Some(max) = self.max_total_dirham {
+            hasher.update([0x1f]);
+            hasher.update(max.to_string().as_bytes());
+        }
+        hasher.update([0x1f]);
+        hasher.update(format!("{:?}", self.criteria).as_bytes());
+        hasher.update([0x1f]);
+        hasher.update(format!("{:?}", self.payment_policy).as_bytes());
+        hex::encode(hasher.finalize())
+    }
+
     /// Validate task invariants before persisting or scheduling execution.
     pub fn validate(&self) -> Result<(), DomainError> {
         let origin = self.origin.0.trim();
