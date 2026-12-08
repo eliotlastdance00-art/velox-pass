@@ -408,7 +408,11 @@ async fn air_sniper_end_to_end_booking_and_rbs_3ds_payment_succeeds() {
     if !matches!(outcome, TaskOutcome::Completed { .. }) {
         if let Ok(logs) = repo.get_logs(task.id, 100) {
             for entry in &logs {
-                eprintln!("LOGDBG [{}] {}", log_level_to_str(entry.level), entry.message);
+                eprintln!(
+                    "LOGDBG [{}] {}",
+                    log_level_to_str(entry.level),
+                    entry.message
+                );
             }
         }
     }
