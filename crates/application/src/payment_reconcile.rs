@@ -90,10 +90,10 @@ pub async fn reconcile_payment(
 
 /// Apply a reconcile verdict to task storage. Idempotent.
 ///
-/// * `Paid`      → `Completed` (only place in the codebase that may do this
-///                 outside a verified gateway `Completed`).
-/// * `Expired`   → `Failed` with an explicit "not charged" reason.
-/// * `Pending`   → stays `Paying`; the caller shows the resume URL.
+/// * `Paid` → `Completed` (the only place outside a verified gateway
+///   `Completed` that may do this).
+/// * `Expired` → `Failed` with an explicit "not charged" reason.
+/// * `Pending` → stays `Paying`; the caller shows the resume URL.
 pub async fn apply_reconcile_result(
     repo: &Arc<dyn TaskRepository>,
     task_id: i64,
