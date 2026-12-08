@@ -38,7 +38,7 @@ fn sample_cfg(mode: TransportMode) -> SniperTaskConfig {
 #[tokio::test]
 async fn atomic_task_lifecycle_and_kv_work() {
     let repo = SqliteTaskRepository::open_in_memory().unwrap();
-    assert_eq!(repo.schema_version().unwrap(), 1);
+    assert_eq!(repo.schema_version().unwrap(), 2);
 
     let task = repo
         .create_task("Rail #606", &sample_cfg(TransportMode::Rail))
@@ -144,4 +144,55 @@ async fn paying_crash_recovers_to_booking_locked_and_logs_are_pruned_to_500() {
     assert_eq!(logs.len(), 500);
     assert_eq!(logs[0].message, "msg-519");
     assert_eq!(logs[499].message, "msg-20");
+}
+
+/// A double tap on "create task" must never queue two purchases.
+#[tokio::test]
+async fn identical_task_submitted_twice_returns_the_first_one() {
+    let repo = SqliteTaskRepository::open_in_memory().unwrap();
+    let cfg = sample_cfg(TransportMode::Rail);
+
+    let first = repo.create_task("Rail #606", &cfg).await.unwrap();
+    let second = repo.create_task("Rail #606 (again)", &cfg).await.unwrap();
+
+    assert_eq!(
+        second.id, first.id,
+        "duplicate must reuse the existing task"
+    );
+    assert_eq!(repo.list_tasks().await.unwrap().len(), 1);
+}
+
+/// A different purchase is a different task, even if it looks similar.
+#[tokio::test]
+async fn a_different_date_or_budget_is_a_new_task() {
+    let repo = SqliteTaskRepository::open_in_memory().unwrap();
+
+    let base = sample_cfg(TransportMode::Rail);
+    let mut other_date = base.clone();
+    other_date.travel_dates = vec!["2026-12-11".into()];
+    let mut other_budget = base.clone();
+    other_budget.max_total_dirham = Some(9_000);
+
+    let a = repo.create_task("a", &base).await.unwrap();
+    let b = repo.create_task("b", &other_date).await.unwrap();
+    let c = repo.create_task("c", &other_budget).await.unwrap();
+
+    assert_ne!(a.id, b.id);
+    assert_ne!(a.id, c.id);
+    assert_eq!(repo.list_tasks().await.unwrap().len(), 3);
+}
+
+/// Only *unstarted* tasks are deduplicated: once a task is running it is a real
+/// purchase attempt and a second request deserves its own row.
+#[tokio::test]
+async fn a_running_task_is_not_reused_for_a_new_submission() {
+    let repo = SqliteTaskRepository::open_in_memory().unwrap();
+    let cfg = sample_cfg(TransportMode::Rail);
+
+    let first = repo.create_task("first", &cfg).await.unwrap();
+    assert!(repo.claim_for_execution(first.id).await.unwrap());
+
+    let second = repo.create_task("second", &cfg).await.unwrap();
+    assert_ne!(second.id, first.id);
+    assert_eq!(repo.list_tasks().await.unwrap().len(), 2);
 }

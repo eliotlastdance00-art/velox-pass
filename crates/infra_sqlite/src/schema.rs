@@ -3,7 +3,7 @@ use rusqlite::{params, Connection};
 use velox_domain::error::DomainError;
 use velox_domain::model::task::TaskStatus;
 
-pub const SCHEMA_VERSION: i64 = 1;
+pub const SCHEMA_VERSION: i64 = 2;
 pub const MAX_LOGS_PER_TASK: i64 = 500;
 
 pub fn status_to_str(status: TaskStatus) -> &'static str {
@@ -51,8 +51,10 @@ pub fn init_schema(conn: &Connection) -> Result<(), DomainError> {
             booking_hold_json TEXT,
             last_error TEXT,
             created_at_ts INTEGER NOT NULL,
-            updated_at_ts INTEGER NOT NULL
+            updated_at_ts INTEGER NOT NULL,
+            content_hash TEXT
         );
+        CREATE INDEX IF NOT EXISTS idx_tasks_content_hash ON tasks(content_hash);
         CREATE TABLE IF NOT EXISTS task_logs (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
@@ -69,6 +71,25 @@ pub fn init_schema(conn: &Connection) -> Result<(), DomainError> {
         "#,
     )
     .map_err(|e| DomainError::Protocol(format!("sqlite schema init failed: {e}")))?;
+    // v2: task identity for idempotent creation. Additive, safe on old files.
+    let has_hash = conn
+        .prepare("PRAGMA table_info(tasks)")
+        .and_then(|mut stmt| {
+            let names = stmt
+                .query_map([], |row| row.get::<_, String>(1))?
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(names.iter().any(|n| n == "content_hash"))
+        })
+        .map_err(|e| DomainError::Protocol(format!("sqlite schema probe failed: {e}")))?;
+    if !has_hash {
+        conn.execute("ALTER TABLE tasks ADD COLUMN content_hash TEXT", [])
+            .map_err(|e| DomainError::Protocol(format!("sqlite v2 migration failed: {e}")))?;
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_tasks_content_hash ON tasks(content_hash)",
+            [],
+        )
+        .map_err(|e| DomainError::Protocol(format!("sqlite v2 index failed: {e}")))?;
+    }
     conn.execute(
         "INSERT OR IGNORE INTO schema_migrations (version, applied_at_ts) VALUES (?1, ?2)",
         params![SCHEMA_VERSION, now],
