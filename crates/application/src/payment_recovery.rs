@@ -115,7 +115,7 @@ mod tests {
         ContactInfo, Gender, IdentityType, PassengerInput, Tariff,
     };
     use velox_domain::model::task::{PaymentPolicy, SniperTaskConfig, TriggerMode};
-    use velox_domain::model::ticket::{BookingHold, HoldSummary};
+    use velox_domain::model::ticket::{BankKind, BookingHold, HoldSummary};
     use velox_domain::model::transport::{LocationId, TransportMode};
 
     fn sample_cfg() -> SniperTaskConfig {
