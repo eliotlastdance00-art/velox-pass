@@ -296,6 +296,7 @@ mod tests {
 
         gov.acquire(RequestPriority::Normal).await.unwrap();
         gov.record_success_for(RequestPriority::Normal).await;
+        gov.note_latency(RequestPriority::Normal, Duration::from_millis(200));
         gov.note_latency(RequestPriority::Normal, Duration::from_millis(120));
         gov.note_latency(RequestPriority::Normal, Duration::from_millis(80));
 
@@ -303,7 +304,8 @@ mod tests {
         assert_eq!(health.requests, 1);
         assert_eq!(health.successes, 1);
         assert_eq!(health.rate_limited, 0);
-        assert_eq!(health.median_latency_ms, 80);
+        // Sorted [80, 120, 200] -> upper-median of the window.
+        assert_eq!(health.median_latency_ms, 120);
         assert_eq!(health.cooldown_sec_left, 0);
     }
 
