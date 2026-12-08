@@ -173,17 +173,20 @@ Per-provider counters (success %, 429s, last error, median latency) shown in a d
 
 ## Order of work (each line = one issue → one PR)
 
-| Order | Item | Why now | Size |
-|---|---|---|---|
-| 1 | **A1** payment recovery sweep | money already paid, ticket at stake | S |
-| 2 | **C1** sanity gate | prevents the worst possible outcome (wrong ticket) | S |
-| 3 | **A2** idempotent submit + **A3** hold-lease | data integrity before new features | S/M |
-| 4 | **D3** provider health board | measurement before tuning | S |
-| 5 | **B1** release burst lane (flag-gated) | the actual competitive edge | M |
-| 6 | **A4** OTP routing by task | needed once >1 task runs | S/M |
-| 7 | **B2** adaptive pacing (uses D3 data) | efficiency | M |
-| 8 | **D1/D2** site-drift hardening | stability | M/S |
-| 9 | **B3, C2, C3, E1–E5** | polish | S–M |
+Each row is already filed as an issue, in the order below (start from the top).
+
+| Order | Item | Issue | Why now | Size |
+|---|---|---|---|---|
+| 1 | **A1** payment recovery sweep | #121 | money already paid, ticket at stake | S |
+| 2 | **C1** sanity gate | #122 | prevents the worst outcome (wrong ticket) | S |
+| 3 | **A2** idempotent submit + **A3** hold-lease | #124 | data integrity before new features | S/M |
+| 4 | **D3** provider health board | #125 | measurement before tuning | S |
+| 5 | **B1** release burst lane (flag-gated) | #123 | the actual competitive edge | M |
+| 6 | **A4** OTP routing by task | #126 | needed once >1 task runs | S/M |
+| 7 | Reproducible builds (lockfile + wrapper) | #127 | stability of the build itself | S/M |
+| 8 | **B2** adaptive pacing (uses D3 data) | — | efficiency | M |
+| 9 | **D1/D2** site-drift hardening | — | stability | M/S |
+| 10 | **B3, C2, C3, E1–E5** | — | polish | S–M |
 
 **Definition of done for every item** (repo rules, unchanged):
 phase-by-phase; design note first; `cargo fmt --check` + `clippy -D warnings` + `cargo test --workspace`
