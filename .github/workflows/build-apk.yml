@@ -70,16 +70,23 @@ jobs:
         working-directory: android
         run: gradle assembleDebug assembleRelease :app:assembleDebugAndroidTest :core:security:assembleDebugAndroidTest
 
+      # Artifacts are a convenience, not the gate: the APKs are already built and
+      # verified by the steps above. Account-level artifact storage quota must not
+      # turn a green code base into a red check.
       - name: Upload Debug APK artifact
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: veloxpass-debug-apk
           path: android/app/build/outputs/apk/debug/*.apk
           retention-days: 3
+          if-no-files-found: warn
 
       - name: Upload Release APK artifact
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: veloxpass-release-apk
           path: android/app/build/outputs/apk/release/*.apk
           retention-days: 3
+          if-no-files-found: warn
