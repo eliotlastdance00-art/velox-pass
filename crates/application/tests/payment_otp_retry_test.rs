@@ -601,11 +601,11 @@ fn sample_hold() -> BookingHold {
 
 #[tokio::test]
 async fn acs_fallback_never_marks_task_completed() {
-    let registry = Arc::new(
-        ProviderRegistry::new().register_gateway(Arc::new(RedirectOnlyGateway {
+    let registry = Arc::new(ProviderRegistry::new().register_gateway(Arc::new(
+        RedirectOnlyGateway {
             session_paid: false,
-        })),
-    );
+        },
+    )));
     let repo_impl = Arc::new(MockRepo {
         status: Mutex::new(TaskStatus::BookingLocked),
     });
@@ -708,9 +708,8 @@ async fn reconcile_marks_completed_only_when_bank_confirms() {
     use velox_application::payment_reconcile::reconcile_task_payment;
 
     let registry = Arc::new(
-        ProviderRegistry::new().register_gateway(Arc::new(RedirectOnlyGateway {
-            session_paid: true,
-        })),
+        ProviderRegistry::new()
+            .register_gateway(Arc::new(RedirectOnlyGateway { session_paid: true })),
     );
     let repo_impl = Arc::new(MockRepo {
         status: Mutex::new(TaskStatus::Paying),
@@ -735,11 +734,11 @@ async fn reconcile_marks_completed_only_when_bank_confirms() {
 async fn reconcile_leaves_task_paying_when_bank_is_silent() {
     use velox_application::payment_reconcile::reconcile_task_payment;
 
-    let registry = Arc::new(
-        ProviderRegistry::new().register_gateway(Arc::new(RedirectOnlyGateway {
+    let registry = Arc::new(ProviderRegistry::new().register_gateway(Arc::new(
+        RedirectOnlyGateway {
             session_paid: false,
-        })),
-    );
+        },
+    )));
     let repo_impl = Arc::new(MockRepo {
         status: Mutex::new(TaskStatus::Paying),
     });

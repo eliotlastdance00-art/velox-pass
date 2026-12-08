@@ -37,14 +37,18 @@ pub struct AcsAutoSubmitForm {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AcsParsedPage {
-    OtpChallenge { challenge: AcsChallenge },
+    OtpChallenge {
+        challenge: AcsChallenge,
+    },
     AutoSubmit(AcsAutoSubmitForm),
     /// The challenge HTML contains **no** form (`authForm`) and no ACS submit
     /// action, so there is no way to drive it programmatically. This is NOT a
     /// completed payment: the customer still has to finish on the bank page.
     /// Renamed from `Completed` because the old name caused the application
     /// layer to mark such tasks as bought tickets (see docs/CODE_REVIEW §3.1).
-    NoActionablePage { html: String },
+    NoActionablePage {
+        html: String,
+    },
 }
 
 /// Rewrite bank `acsUrl` (or form `action`) through the payment proxy (`/paygw/{bank}-acs`).

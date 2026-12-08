@@ -220,9 +220,15 @@ pub enum FfiPaymentOutcome {
     Completed,
     /// Customer still has a bank page to finish. **Not** a sale: the caller must
     /// reconcile with `reconcileTaskPayment` before showing "ticket bought".
-    Redirected { target_url: String },
-    AcsOtpRequired { challenge: FfiAcsChallenge },
-    AcsFallbackRequired { action_url: String },
+    Redirected {
+        target_url: String,
+    },
+    AcsOtpRequired {
+        challenge: FfiAcsChallenge,
+    },
+    AcsFallbackRequired {
+        action_url: String,
+    },
 }
 
 impl From<PaymentOutcome> for FfiPaymentOutcome {

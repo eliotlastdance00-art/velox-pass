@@ -111,8 +111,11 @@ pub async fn apply_reconcile_result(
             .await?;
         }
         PaymentReconcile::Expired | PaymentReconcile::NotPayable => {
-            repo.mark_failed(task_id, "payment not confirmed (hold expired, no money charged)")
-                .await?;
+            repo.mark_failed(
+                task_id,
+                "payment not confirmed (hold expired, no money charged)",
+            )
+            .await?;
         }
         PaymentReconcile::Pending { remaining_secs, .. } => {
             let msg = match remaining_secs {

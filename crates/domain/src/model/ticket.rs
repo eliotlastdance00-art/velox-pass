@@ -98,9 +98,15 @@ pub enum PaymentOutcome {
     /// (ACS/3DS page, receipt page, or an intermediate hop). The money is
     /// **not** confirmed yet — the caller must reconcile via
     /// `get_session_info(md_order)` before reporting success.
-    Redirected { target_url: String },
-    AcsOtpRequired { challenge: AcsChallenge },
-    AcsFallbackRequired { action_url: String },
+    Redirected {
+        target_url: String,
+    },
+    AcsOtpRequired {
+        challenge: AcsChallenge,
+    },
+    AcsFallbackRequired {
+        action_url: String,
+    },
 }
 
 impl PaymentOutcome {

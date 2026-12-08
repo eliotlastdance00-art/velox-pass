@@ -1,7 +1,9 @@
 use std::sync::Arc;
 
 use velox_domain::error::DomainError;
-use velox_domain::model::task::{LogLevel, PaymentPolicy, SniperTaskConfig, TaskOutcome, TaskStatus};
+use velox_domain::model::task::{
+    LogLevel, PaymentPolicy, SniperTaskConfig, TaskOutcome, TaskStatus,
+};
 use velox_domain::model::ticket::{BookingHold, PaymentOutcome};
 use velox_domain::ports::{CheckoutHostBridge, PaymentGateway, TaskEventSink, TaskRepository};
 
@@ -177,17 +179,13 @@ async fn settle_redirect(
                     if verdict.is_paid() {
                         repo.mark_completed(task_id).await?;
                         sink.on_status_changed(task_id, TaskStatus::Completed);
-                        return Ok(TaskOutcome::Completed {
-                            hold: hold.clone(),
-                        });
+                        return Ok(TaskOutcome::Completed { hold: hold.clone() });
                     }
                 }
                 Err(DomainError::OrderAlreadyPaid) => {
                     repo.mark_completed(task_id).await?;
                     sink.on_status_changed(task_id, TaskStatus::Completed);
-                    return Ok(TaskOutcome::Completed {
-                        hold: hold.clone(),
-                    });
+                    return Ok(TaskOutcome::Completed { hold: hold.clone() });
                 }
                 Err(DomainError::PaymentExpired) => {
                     verdict = PaymentReconcile::Expired;
