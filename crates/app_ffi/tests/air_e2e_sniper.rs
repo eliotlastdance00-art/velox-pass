@@ -154,10 +154,14 @@ async fn handle_mock_request(
     // `TurkmenBankGateway` routes paygw calls through its own proxy prefix
     // (`/paygw/altyn/...`) whenever the checkout URL lives on the proxy host, so
     // match on the path that follows the prefix.
-    let path = path
+    let paygw_path = match path
         .strip_prefix("/paygw/altyn")
         .or_else(|| path.strip_prefix("/paygw/senagat"))
-        .unwrap_or(path);
+    {
+        Some(rest) => format!("/payment/rest{rest}"),
+        None => path.to_string(),
+    };
+    let path = paygw_path.as_str();
     match (method, path) {
         ("POST", "/api/v1/auth/login") => {
             write_resp(stream, 200, "application/json", r#"{"token":"api-e2e-1"}"#).await;
