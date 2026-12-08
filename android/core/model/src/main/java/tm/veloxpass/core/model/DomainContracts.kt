@@ -319,6 +319,23 @@ sealed interface PaymentReconcileDomain {
     ) : PaymentReconcileDomain
 }
 
+/**
+ * Result of one payment-recovery sweep: the app asked the bank about orders it
+ * had already started. Money can only move in the user's direction here
+ * (`paid` = bank confirmed, which completes the task).
+ */
+data class PaymentRecoveryReportDomain(
+    val candidates: Int = 0,
+    val checked: Int = 0,
+    val paid: Int = 0,
+    val stillPending: Int = 0,
+    val expired: Int = 0,
+    val rateLimited: Boolean = false,
+) {
+    /** Something happened that the user must be told about. */
+    val isNoteworthy: Boolean get() = paid > 0 || expired > 0
+}
+
 fun formatDirhamAsTmt(dirham: Long): String {
     val manat = dirham / 100L
     val tenge = dirham % 100L

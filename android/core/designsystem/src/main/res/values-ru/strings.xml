@@ -461,4 +461,7 @@
     <string name="err_payment_unconfirmed">Банк ещё не подтвердил оплату — завершите страницу банка и нажмите «Проверить». Не закрывайте приложение.</string>
     <string name="sniper_continue_payment">ПРОДОЛЖИТЬ · ЗАВЕРШИТЬ 3DS</string>
     <string name="sniper_verify_payment">ПРОВЕРИТЬ ОПЛАТУ</string>
+    <string name="sniper_recovery_title">Проверка оплаты</string>
+    <string name="sniper_recovery_paid_fmt">Банк подтвердил оплату: %1$d — билет действителен.</string>
+    <string name="sniper_recovery_expired_fmt">Неоплаченных заказов истекло: %1$d. Деньги не списаны.</string>
 </resources>

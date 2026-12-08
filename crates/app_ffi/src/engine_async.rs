@@ -17,7 +17,7 @@ use crate::dto_common::{
 use crate::dto_offers::FfiTripOffer;
 use crate::dto_payment::{
     FfiAcsHiddenField, FfiBookingHold, FfiCardCredentials, FfiPaymentOutcome, FfiPaymentReconcile,
-    FfiPaymentSessionInfo, FfiTicketPass,
+    FfiPaymentSessionInfo, FfiRecoveryReport, FfiTicketPass,
 };
 use crate::dto_tasks::{FfiSniperTask, FfiSniperTaskConfig, FfiTaskOutcome};
 use crate::engine::{VeloxEngine, KV_AIR_CUSTOMER_TOKEN, KV_RAIL_COOKIES, KV_RAIL_MOBILE_TOKENS};
@@ -419,6 +419,28 @@ impl VeloxEngine {
         .await
         .map_err(|e| FfiError::from_domain(e, loc))?;
         Ok(verdict.into())
+    }
+
+    /// One payment-recovery sweep over tasks stuck in `Paying`.
+    ///
+    /// **Never charges.** It asks the bank for the truth about orders the app
+    /// already created and records it, so a payment the bank accepted while the
+    /// phone was asleep is not silently lost. Safe to call on every service
+    /// start and on a timer; the governor limits the pace.
+    pub async fn sweep_unconfirmed_payments(
+        &self,
+        locale: FfiLocale,
+    ) -> Result<FfiRecoveryReport, FfiError> {
+        let loc: Locale = locale.into();
+        let repo: Arc<dyn TaskRepository> = self.storage.clone();
+        let report = velox_application::payment_recovery::sweep_unconfirmed_payments(
+            &self.registry,
+            &repo,
+            loc,
+        )
+        .await
+        .map_err(|e| FfiError::from_domain(e, loc))?;
+        Ok(report.into())
     }
 
     /// Read-only peek at the bank session without mutating task state.

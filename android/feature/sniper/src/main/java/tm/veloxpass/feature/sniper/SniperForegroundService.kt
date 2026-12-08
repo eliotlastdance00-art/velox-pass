@@ -13,7 +13,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
-import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.RemoteInput
 import androidx.core.app.ServiceCompat
@@ -62,7 +61,7 @@ class SniperForegroundService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var wakeLockRenewalJob: Job? = null
     private val activeTaskStore by lazy { ActiveSniperTaskStore(this) }
-    private val lastReconcileAt = ConcurrentHashMap<Long, Long>()
+    private var paymentRecovery: PaymentRecoveryRunner? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -70,30 +69,15 @@ class SniperForegroundService : Service() {
      * Every time the user returns to the app (often straight from the bank page),
      * reconcile any `Paying` task. Only the bank's `orderStatus` may complete it.
      */
-    private fun reconcileUnconfirmedPayments() {
-        serviceScope.launch {
-            val tasks = repo.listTasks().getOrDefault(emptyList())
-                .filter { it.status == TaskStatusDomain.PAYING }
-            for (task in tasks) {
-                val hold = task.bookingHold ?: continue
-                val mdOrder = hold.mdOrder ?: continue
-                if (mdOrder.isBlank()) continue
-                val now = SystemClock.elapsedRealtime()
-                if (now - (lastReconcileAt[task.id] ?: 0L) < RECONCILE_MIN_GAP_MS) continue
-                lastReconcileAt[task.id] = now
-                repo.reconcileTaskPayment(task.id, hold.bank, mdOrder)
-            }
-        }
-    }
-
     override fun onCreate() {
         super.onCreate()
         ensureChannels()
+        paymentRecovery = PaymentRecoveryRunner(this, repo, serviceScope).also { it.start() }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // Any service wake-up is a good moment to settle unconfirmed payments.
-        reconcileUnconfirmedPayments()
+        paymentRecovery?.tickNow()
         if (intent == null) {
             recoverActiveTasks()
             return START_STICKY
@@ -451,4 +435,3 @@ class SniperForegroundService : Service() {
     }
 }
 
-private const val RECONCILE_MIN_GAP_MS = 20_000L

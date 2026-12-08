@@ -15,6 +15,7 @@ import tm.veloxpass.core.model.CreateSniperTaskRequest
 import tm.veloxpass.core.model.LicenseUiState
 import tm.veloxpass.core.model.PassengerDraft
 import tm.veloxpass.core.model.PaymentOutcomeDomain
+import tm.veloxpass.core.model.PaymentRecoveryReportDomain
 import tm.veloxpass.core.model.PaymentReconcileDomain
 import tm.veloxpass.core.model.PaymentSessionInfoDomain
 import tm.veloxpass.core.model.RailLiveTripAvailabilityDomain
@@ -363,6 +364,20 @@ class VeloxRepository @Inject constructor(
      * This is the only path that may report "ticket bought" for a fallback/3DS
      * flow — a URL redirect alone is not proof of payment.
      */
+    /**
+     * Ask the bank about every task stuck in `Paying`.
+     *
+     * **Never charges.** It settles payments the bank already accepted (for
+     * example while the phone was asleep) and closes orders that quietly died.
+     * Cheap enough to run on service start and on a timer.
+     */
+    suspend fun sweepUnconfirmedPayments(): Result<PaymentRecoveryReportDomain> =
+        runFfiCatching {
+            runtime.requireEngine().sweepUnconfirmedPayments(
+                locale = language.value.toFfi(),
+            ).toDomain()
+        }
+
     suspend fun reconcileTaskPayment(
         taskId: Long,
         bank: VaultBankKind,
