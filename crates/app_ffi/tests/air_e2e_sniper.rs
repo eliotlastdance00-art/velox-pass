@@ -22,7 +22,7 @@ use velox_domain::model::ticket::{BankKind, CardCredentials};
 use velox_domain::model::transport::{Locale, LocationId, TransportMode};
 use velox_domain::ports::{CheckoutHostBridge, Clock, NoopEventSink, TaskRepository};
 use velox_infra_http::HttpSessionPool;
-use velox_infra_sqlite::SqliteTaskRepository;
+use velox_infra_sqlite::{log_level_to_str, SqliteTaskRepository};
 use velox_payment_gateway::gateway::TurkmenBankGateway;
 use velox_provider_aviation::{AviationConfig, AviationProvider};
 
@@ -405,6 +405,13 @@ async fn air_sniper_end_to_end_booking_and_rbs_3ds_payment_succeeds() {
         .await
         .unwrap();
 
+    if !matches!(outcome, TaskOutcome::Completed { .. }) {
+        if let Ok(logs) = repo.get_logs(task.id, 100) {
+            for entry in &logs {
+                eprintln!("LOGDBG [{}] {}", log_level_to_str(entry.level), entry.message);
+            }
+        }
+    }
     assert!(
         matches!(outcome, TaskOutcome::Completed { .. }),
         "expected Completed outcome, got {outcome:?}"
