@@ -54,7 +54,7 @@ jobs:
           {
             echo "### clippy (short)"
             echo '```'
-            grep -E "^(error|warning)" /tmp/clippy.txt 2>/dev/null | head -40 || echo "(clean)"
+            grep -E "(: error|^error)" /tmp/clippy.txt 2>/dev/null | head -40 || echo "(clean)"
             echo '```'
             echo "### cargo test"
             echo '```'
