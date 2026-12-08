@@ -1,6 +1,7 @@
 pub mod auth_coordinator;
 pub mod payment_coordinator;
 pub mod payment_reconcile;
+pub mod payment_recovery;
 pub mod registry;
 pub mod search_coalescer;
 pub mod search_service;

@@ -421,6 +421,28 @@ impl VeloxEngine {
         Ok(verdict.into())
     }
 
+    /// One payment-recovery sweep over tasks stuck in `Paying`.
+    ///
+    /// **Never charges.** It asks the bank for the truth about orders the app
+    /// already created and records it, so a payment the bank accepted while the
+    /// phone was asleep is not silently lost. Safe to call on every service
+    /// start and on a timer; the governor limits the pace.
+    pub async fn sweep_unconfirmed_payments(
+        &self,
+        locale: FfiLocale,
+    ) -> Result<FfiRecoveryReport, FfiError> {
+        let loc: Locale = locale.into();
+        let repo: Arc<dyn TaskRepository> = self.storage.clone();
+        let report = velox_application::payment_recovery::sweep_unconfirmed_payments(
+            &self.registry,
+            &repo,
+            loc,
+        )
+        .await
+        .map_err(|e| FfiError::from_domain(e, loc))?;
+        Ok(report.into())
+    }
+
     /// Read-only peek at the bank session without mutating task state.
     pub async fn get_payment_session_info(
         &self,

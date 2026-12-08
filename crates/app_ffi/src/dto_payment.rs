@@ -181,6 +181,46 @@ impl From<velox_application::payment_reconcile::PaymentReconcile> for FfiPayment
     }
 }
 
+/// One payment-recovery sweep: what was checked and what the bank said.
+///
+/// The sweep never charges; it only asks the bank about orders the app already
+/// started and writes down the answer.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct FfiRecoveryReport {
+    /// `Paying` tasks that carry a bank order id.
+    pub candidates: u32,
+    /// Tasks actually asked about (capped per sweep).
+    pub checked: u32,
+    /// Bank confirmed the money — tasks moved to `Completed`.
+    pub paid: u32,
+    /// Bank still unsure — tasks stay `Paying`.
+    pub still_pending: u32,
+    /// Hold window closed without money — tasks moved to `Failed`.
+    pub expired: u32,
+    /// The governor asked us to slow down; the sweep stopped early.
+    pub rate_limited: bool,
+}
+
+impl FfiRecoveryReport {
+    /// Something the user must know about: money moved or a purchase died.
+    pub fn is_noteworthy(&self) -> bool {
+        self.paid > 0 || self.expired > 0
+    }
+}
+
+impl From<velox_application::payment_recovery::RecoveryReport> for FfiRecoveryReport {
+    fn from(r: velox_application::payment_recovery::RecoveryReport) -> Self {
+        Self {
+            candidates: r.candidates as u32,
+            checked: r.checked as u32,
+            paid: r.paid as u32,
+            still_pending: r.still_pending as u32,
+            expired: r.expired as u32,
+            rate_limited: r.rate_limited,
+        }
+    }
+}
+
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct FfiAcsHiddenField {
     pub name: String,

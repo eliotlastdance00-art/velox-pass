@@ -13,6 +13,7 @@ import tm.veloxpass.core.model.LicenseStatusKind
 import tm.veloxpass.core.model.LicenseUiState
 import tm.veloxpass.core.model.PassengerDraft
 import tm.veloxpass.core.model.PaymentOutcomeDomain
+import tm.veloxpass.core.model.PaymentRecoveryReportDomain
 import tm.veloxpass.core.model.PaymentReconcileDomain
 import tm.veloxpass.core.model.PaymentSessionInfoDomain
 import tm.veloxpass.core.model.SavedCardProfile
@@ -42,6 +43,7 @@ import uniffi.velox_app_ffi.FfiLocale
 import uniffi.velox_app_ffi.FfiPassengerInput
 import uniffi.velox_app_ffi.FfiPaymentOutcome
 import uniffi.velox_app_ffi.FfiPaymentReconcile
+import uniffi.velox_app_ffi.FfiRecoveryReport
 import uniffi.velox_app_ffi.FfiPaymentSessionInfo
 import uniffi.velox_app_ffi.FfiScheduleEntry
 import uniffi.velox_app_ffi.FfiStation
@@ -312,6 +314,15 @@ fun FfiPaymentSessionInfo.toDomain(): PaymentSessionInfoDomain = PaymentSessionI
     remainingSecs = remainingSecs,
     isPaid = isPaid,
     redirectUrl = redirectUrl,
+)
+
+fun FfiRecoveryReport.toDomain(): PaymentRecoveryReportDomain = PaymentRecoveryReportDomain(
+    candidates = candidates.toInt(),
+    checked = checked.toInt(),
+    paid = paid.toInt(),
+    stillPending = stillPending.toInt(),
+    expired = expired.toInt(),
+    rateLimited = rateLimited,
 )
 
 fun FfiPaymentReconcile.toDomain(): PaymentReconcileDomain = when (this) {

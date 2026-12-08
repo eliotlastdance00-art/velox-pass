@@ -461,4 +461,7 @@
     <string name="err_payment_unconfirmed">Bank has not confirmed the payment yet — finish the bank page, then verify. Do not close the app.</string>
     <string name="sniper_continue_payment">CONTINUE · FINISH 3DS</string>
     <string name="sniper_verify_payment">VERIFY PAYMENT</string>
+    <string name="sniper_recovery_title">Payment check</string>
+    <string name="sniper_recovery_paid_fmt">Bank confirmed %1$d pending payment(s) — your ticket is valid.</string>
+    <string name="sniper_recovery_expired_fmt">%1$d unconfirmed order(s) expired. No money was charged.</string>
 </resources>

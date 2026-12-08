@@ -461,4 +461,7 @@
     <string name="err_payment_unconfirmed">Bank entek tölegi tassyklamady — bank sahypasyny gutaryň, soň barlaň. Programmany ýapmaň.</string>
     <string name="sniper_continue_payment">DOWAM ET · 3DS GUTAR</string>
     <string name="sniper_verify_payment">TÖLEGI BARLA</string>
+    <string name="sniper_recovery_title">Töleg barlagy</string>
+    <string name="sniper_recovery_paid_fmt">Bank %1$d sany tölegi tassyklandy — biletiňiz güýje girýär.</string>
+    <string name="sniper_recovery_expired_fmt">%1$d sany tassyklanmadyk sargyt möhleti gutardy. Pul alynmady.</string>
 </resources>
