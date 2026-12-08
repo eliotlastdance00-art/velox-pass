@@ -133,6 +133,23 @@ impl From<LicenseStatusKind> for FfiLicenseStatus {
     }
 }
 
+/// Read-only traffic health for one governor lane.
+///
+/// Nothing in the sniper reads this: it exists so timing changes can be measured
+/// before they are tuned (see `docs/ROADMAP_SMART_LAYERS.md`, D3).
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct FfiLaneHealth {
+    /// "high" (checkout/OTP) or "normal" (background polling).
+    pub lane: String,
+    pub requests: u64,
+    pub successes: u64,
+    pub rate_limited: u64,
+    /// Median round-trip of the last 50 calls.
+    pub median_latency_ms: u64,
+    /// Seconds of active 429 cooldown, 0 when clean.
+    pub cooldown_sec_left: u64,
+}
+
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct FfiLicenseRequest {
     pub url: String,

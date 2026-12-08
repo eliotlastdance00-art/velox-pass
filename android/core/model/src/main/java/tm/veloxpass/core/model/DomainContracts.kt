@@ -344,6 +344,16 @@ data class HoldLeaseReportDomain(
     val rateLimited: Boolean = false,
 )
 
+/** Read-only traffic health for one lane ("rail/high", "air/normal", ...). */
+data class LaneHealthDomain(
+    val lane: String,
+    val requests: Long = 0,
+    val successes: Long = 0,
+    val rateLimited: Long = 0,
+    val medianLatencyMs: Long = 0,
+    val cooldownSecLeft: Long = 0,
+)
+
 fun formatDirhamAsTmt(dirham: Long): String {
     val manat = dirham / 100L
     val tenge = dirham % 100L

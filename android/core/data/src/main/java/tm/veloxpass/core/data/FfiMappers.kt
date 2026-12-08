@@ -14,6 +14,7 @@ import tm.veloxpass.core.model.LicenseUiState
 import tm.veloxpass.core.model.PassengerDraft
 import tm.veloxpass.core.model.PaymentOutcomeDomain
 import tm.veloxpass.core.model.HoldLeaseReportDomain
+import tm.veloxpass.core.model.LaneHealthDomain
 import tm.veloxpass.core.model.PaymentRecoveryReportDomain
 import tm.veloxpass.core.model.PaymentReconcileDomain
 import tm.veloxpass.core.model.PaymentSessionInfoDomain
@@ -38,6 +39,7 @@ import uniffi.velox_app_ffi.FfiCurrency
 import uniffi.velox_app_ffi.FfiGender
 import uniffi.velox_app_ffi.FfiHoldSummary
 import uniffi.velox_app_ffi.FfiIdentityType
+import uniffi.velox_app_ffi.FfiLaneHealth
 import uniffi.velox_app_ffi.FfiLicenseState
 import uniffi.velox_app_ffi.FfiLicenseStatus
 import uniffi.velox_app_ffi.FfiLocale
@@ -316,6 +318,15 @@ fun FfiPaymentSessionInfo.toDomain(): PaymentSessionInfoDomain = PaymentSessionI
     remainingSecs = remainingSecs,
     isPaid = isPaid,
     redirectUrl = redirectUrl,
+)
+
+fun FfiLaneHealth.toDomain(): LaneHealthDomain = LaneHealthDomain(
+    lane = lane,
+    requests = requests.toLong(),
+    successes = successes.toLong(),
+    rateLimited = rateLimited.toLong(),
+    medianLatencyMs = medianLatencyMs.toLong(),
+    cooldownSecLeft = cooldownSecLeft.toLong(),
 )
 
 fun FfiHoldLeaseReport.toDomain(): HoldLeaseReportDomain = HoldLeaseReportDomain(
