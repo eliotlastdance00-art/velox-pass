@@ -412,7 +412,10 @@ impl TaskRepository for SqliteTaskRepository {
 pub const DUPLICATE_WINDOW_SEC: i64 = 10;
 
 /// Return the task that already expresses this exact purchase, if it was created
-/// within [`DUPLICATE_WINDOW_SEC`].
+/// within [`DUPLICATE_WINDOW_SEC`] and has **not started** yet.
+///
+/// Only `pending` rows are reused: once a task is running it is a real purchase
+/// attempt, and a second request deserves its own row.
 fn find_recent_duplicate(
     conn: &rusqlite::Connection,
     content_hash: &str,
@@ -423,7 +426,7 @@ fn find_recent_duplicate(
         .prepare(
             "SELECT id, name, status, config_json, booking_hold_json, last_error, created_at_ts, updated_at_ts
              FROM tasks
-             WHERE content_hash = ?1 AND created_at_ts >= ?2 AND status IN ('pending', 'running')
+             WHERE content_hash = ?1 AND created_at_ts >= ?2 AND status = 'pending'
              ORDER BY id ASC LIMIT 1",
         )
         .map_err(|e| DomainError::Protocol(format!("duplicate probe failed: {e}")))?;
