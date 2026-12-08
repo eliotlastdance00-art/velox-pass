@@ -22,7 +22,7 @@ use velox_domain::model::ticket::{BankKind, CardCredentials};
 use velox_domain::model::transport::{Locale, LocationId, TransportMode};
 use velox_domain::ports::{CheckoutHostBridge, Clock, NoopEventSink, TaskRepository};
 use velox_infra_http::HttpSessionPool;
-use velox_infra_sqlite::{log_level_to_str, SqliteTaskRepository};
+use velox_infra_sqlite::SqliteTaskRepository;
 use velox_payment_gateway::gateway::TurkmenBankGateway;
 use velox_provider_aviation::{AviationConfig, AviationProvider};
 
