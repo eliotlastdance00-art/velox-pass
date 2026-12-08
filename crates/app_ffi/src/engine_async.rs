@@ -11,8 +11,8 @@ use crate::callbacks::{
     CheckoutHostAdapter, FfiCheckoutHost, FfiTaskEventListener, ListenerBridge,
 };
 use crate::dto_common::{
-    FfiAirport, FfiBankKind, FfiCaptchaKind, FfiCaptchaSample, FfiLicenseState, FfiLocale,
-    FfiScheduleEntry, FfiTransportMode,
+    FfiAirport, FfiBankKind, FfiCaptchaKind, FfiCaptchaSample, FfiLaneHealth, FfiLicenseState,
+    FfiLocale, FfiScheduleEntry, FfiTransportMode,
 };
 use crate::dto_offers::FfiTripOffer;
 use crate::dto_payment::{
@@ -464,6 +464,34 @@ impl VeloxEngine {
         .await
         .map_err(|e| FfiError::from_domain(e, loc))?;
         Ok(report.into())
+    }
+
+    /// Read-only traffic health per governor lane (rail + air, high + normal).
+    ///
+    /// Purely diagnostic: no scheduling decision is taken from these numbers.
+    /// They exist so a pacing change can be measured before it is tuned.
+    pub fn provider_health(&self) -> Vec<FfiLaneHealth> {
+        use velox_infra_http::rate_governor::RequestPriority;
+
+        let mut out = Vec::with_capacity(4);
+        for (label, pool) in [("rail", &self.rail_pool), ("air", &self.air_pool)] {
+            let gov = pool.governor();
+            for (lane, priority) in [
+                ("high", RequestPriority::High),
+                ("normal", RequestPriority::Normal),
+            ] {
+                let h = gov.health(priority);
+                out.push(FfiLaneHealth {
+                    lane: format!("{label}/{lane}"),
+                    requests: h.requests,
+                    successes: h.successes,
+                    rate_limited: h.rate_limited,
+                    median_latency_ms: h.median_latency_ms,
+                    cooldown_sec_left: h.cooldown_sec_left,
+                });
+            }
+        }
+        out
     }
 
     /// Read-only peek at the bank session without mutating task state.

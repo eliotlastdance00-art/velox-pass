@@ -17,6 +17,7 @@ import tm.veloxpass.core.data.SniperLiveEvent
 import tm.veloxpass.core.data.VeloxRepository
 import tm.veloxpass.core.data.classifyFfiError
 import tm.veloxpass.core.model.AppLanguage
+import tm.veloxpass.core.model.LaneHealthDomain
 import tm.veloxpass.core.model.SchedulePrefill
 import tm.veloxpass.core.model.SniperTaskDomain
 import tm.veloxpass.core.model.TaskStatusDomain
@@ -32,6 +33,8 @@ data class TasksMonitorUiState(
     val selectedLogs: List<TaskLogDomain> = emptyList(),
     val loading: Boolean = false,
     val errorMessage: String? = null,
+    /** Read-only traffic health; empty until the user opens the debug sheet. */
+    val laneHealth: List<LaneHealthDomain> = emptyList(),
 )
 
 @HiltViewModel
@@ -105,6 +108,11 @@ class TasksMonitorViewModel @Inject constructor(
                     .onSuccess { refresh() }
             }
         }
+    }
+
+    /** Loads the read-only traffic counters for the debug sheet. */
+    fun loadLaneHealth() {
+        _uiState.update { it.copy(laneHealth = repo.providerHealth()) }
     }
 
     fun refresh() {

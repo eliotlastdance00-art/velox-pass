@@ -16,6 +16,7 @@ import tm.veloxpass.core.model.LicenseUiState
 import tm.veloxpass.core.model.PassengerDraft
 import tm.veloxpass.core.model.PaymentOutcomeDomain
 import tm.veloxpass.core.model.HoldLeaseReportDomain
+import tm.veloxpass.core.model.LaneHealthDomain
 import tm.veloxpass.core.model.PaymentRecoveryReportDomain
 import tm.veloxpass.core.model.PaymentReconcileDomain
 import tm.veloxpass.core.model.PaymentSessionInfoDomain
@@ -391,6 +392,14 @@ class VeloxRepository @Inject constructor(
                 locale = language.value.toFfi(),
             ).toDomain()
         }
+
+    /**
+     * Read-only traffic health per lane. Nothing in the sniper acts on it: it is
+     * the measurement that has to exist before pacing is tuned.
+     */
+    fun providerHealth(): List<LaneHealthDomain> =
+        runCatching { runtime.requireEngine().providerHealth().map { it.toDomain() } }
+            .getOrDefault(emptyList())
 
     suspend fun reconcileTaskPayment(
         taskId: Long,

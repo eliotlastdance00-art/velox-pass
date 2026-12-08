@@ -1,4 +1,5 @@
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
+use std::sync::Mutex as StdMutex;
 use std::time::Duration;
 
 use chrono::Utc;
@@ -9,6 +10,10 @@ use velox_domain::error::DomainError;
 
 const NORMAL_MIN_GAP_MS: u64 = 1_400;
 const HIGH_MIN_GAP_MS: u64 = 600;
+
+/// How many recent latencies are kept for the median. Small on purpose: this is
+/// a diagnostic that must never grow the process.
+const LATENCY_WINDOW: usize = 50;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RequestPriority {
@@ -35,6 +40,53 @@ impl LaneState {
     }
 }
 
+/// Read-only health counters for one lane.
+///
+/// Observation only: nothing in the sniper reads these to make a decision. They
+/// exist so timing changes (burst lane, adaptive pacing) can be measured instead
+/// of guessed.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LaneHealth {
+    pub requests: u64,
+    pub successes: u64,
+    pub rate_limited: u64,
+    /// Median of the last [`LATENCY_WINDOW`] round-trips.
+    pub median_latency_ms: u64,
+    /// Seconds of active 429 cooldown, 0 when clean.
+    pub cooldown_sec_left: u64,
+}
+
+#[derive(Debug, Default)]
+struct LaneMetrics {
+    requests: AtomicU64,
+    successes: AtomicU64,
+    rate_limited: AtomicU64,
+    latencies_ms: StdMutex<Vec<u64>>,
+}
+
+impl LaneMetrics {
+    fn observe_latency(&self, ms: u64) {
+        if let Ok(mut window) = self.latencies_ms.lock() {
+            if window.len() == LATENCY_WINDOW {
+                window.remove(0);
+            }
+            window.push(ms);
+        }
+    }
+
+    fn median_latency_ms(&self) -> u64 {
+        let Ok(window) = self.latencies_ms.lock() else {
+            return 0;
+        };
+        if window.is_empty() {
+            return 0;
+        }
+        let mut sorted = window.clone();
+        sorted.sort_unstable();
+        sorted[sorted.len() / 2]
+    }
+}
+
 /// Shared traffic governor across all background tasks and UI calls sharing one IP,
 /// with isolated cooldown and spacing lanes for `Normal` polling vs `High`-priority checkout.
 pub struct RateGovernor {
@@ -42,6 +94,8 @@ pub struct RateGovernor {
     normal: AsyncMutex<LaneState>,
     high_cooldown_until_epoch_ms: AtomicI64,
     normal_cooldown_until_epoch_ms: AtomicI64,
+    high_metrics: LaneMetrics,
+    normal_metrics: LaneMetrics,
 }
 
 impl Default for RateGovernor {
@@ -58,6 +112,33 @@ impl RateGovernor {
             normal: AsyncMutex::new(LaneState::new(now)),
             high_cooldown_until_epoch_ms: AtomicI64::new(0),
             normal_cooldown_until_epoch_ms: AtomicI64::new(0),
+            high_metrics: LaneMetrics::default(),
+            normal_metrics: LaneMetrics::default(),
+        }
+    }
+
+    fn metrics(&self, priority: RequestPriority) -> &LaneMetrics {
+        match priority {
+            RequestPriority::High => &self.high_metrics,
+            RequestPriority::Normal => &self.normal_metrics,
+        }
+    }
+
+    /// Record the round-trip of a successful call (diagnostic only).
+    pub fn note_latency(&self, priority: RequestPriority, latency: Duration) {
+        self.metrics(priority)
+            .observe_latency(latency.as_millis().min(u128::from(u64::MAX)) as u64);
+    }
+
+    /// A snapshot for the debug sheet / logs. Never affects scheduling.
+    pub fn health(&self, priority: RequestPriority) -> LaneHealth {
+        let metrics = self.metrics(priority);
+        LaneHealth {
+            requests: metrics.requests.load(Ordering::Relaxed),
+            successes: metrics.successes.load(Ordering::Relaxed),
+            rate_limited: metrics.rate_limited.load(Ordering::Relaxed),
+            median_latency_ms: metrics.median_latency_ms(),
+            cooldown_sec_left: self.cooldown_remaining_sec_for(priority),
         }
     }
 
@@ -85,6 +166,9 @@ impl RateGovernor {
     }
 
     pub async fn acquire(&self, priority: RequestPriority) -> Result<(), DomainError> {
+        self.metrics(priority)
+            .requests
+            .fetch_add(1, Ordering::Relaxed);
         let (lane_mutex, epoch_atom) = self.lane(priority);
         let wait_until = {
             let mut st = lane_mutex.lock().await;
@@ -134,6 +218,9 @@ impl RateGovernor {
         let (lane_mutex, epoch_atom) = self.lane(priority);
         let mut st = lane_mutex.lock().await;
         st.consecutive_429 = 0;
+        self.metrics(priority)
+            .successes
+            .fetch_add(1, Ordering::Relaxed);
         if st.cooldown_until.take().is_some() {
             // Only clear an active 429 cooldown; never erase normal request spacing in `next_slot`.
             let now = Instant::now();
@@ -157,6 +244,9 @@ impl RateGovernor {
         let (lane_mutex, epoch_atom) = self.lane(priority);
         let mut st = lane_mutex.lock().await;
         st.consecutive_429 = st.consecutive_429.saturating_add(1);
+        self.metrics(priority)
+            .rate_limited
+            .fetch_add(1, Ordering::Relaxed);
         let base_s = match st.consecutive_429 {
             1 => 45,
             2 => 90,
@@ -198,6 +288,39 @@ mod tests {
     use std::sync::Arc;
 
     use super::*;
+
+    #[tokio::test]
+    async fn health_counters_report_what_happened() {
+        let gov = RateGovernor::new();
+        assert_eq!(gov.health(RequestPriority::Normal), LaneHealth::default());
+
+        gov.acquire(RequestPriority::Normal).await.unwrap();
+        gov.record_success_for(RequestPriority::Normal).await;
+        gov.note_latency(RequestPriority::Normal, Duration::from_millis(200));
+        gov.note_latency(RequestPriority::Normal, Duration::from_millis(120));
+        gov.note_latency(RequestPriority::Normal, Duration::from_millis(80));
+
+        let health = gov.health(RequestPriority::Normal);
+        assert_eq!(health.requests, 1);
+        assert_eq!(health.successes, 1);
+        assert_eq!(health.rate_limited, 0);
+        // Sorted [80, 120, 200] -> upper-median of the window.
+        assert_eq!(health.median_latency_ms, 120);
+        assert_eq!(health.cooldown_sec_left, 0);
+    }
+
+    #[tokio::test]
+    async fn health_counts_rate_limits_per_lane() {
+        let gov = RateGovernor::new();
+        gov.record_rate_limited_for(RequestPriority::High, Some(35))
+            .await;
+
+        assert_eq!(gov.health(RequestPriority::High).rate_limited, 1);
+        assert!(gov.health(RequestPriority::High).cooldown_sec_left > 0);
+        // The other lane is untouched.
+        assert_eq!(gov.health(RequestPriority::Normal).rate_limited, 0);
+        assert_eq!(gov.health(RequestPriority::Normal).cooldown_sec_left, 0);
+    }
 
     #[tokio::test]
     async fn governor_enforces_cooldown_and_resets_on_success() {
