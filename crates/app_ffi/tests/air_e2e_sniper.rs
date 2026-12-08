@@ -47,6 +47,16 @@ struct E2eHostBridge {
     otp_requests: AtomicUsize,
 }
 
+impl E2eHostBridge {
+    fn otp_for_attempt(n: usize) -> &'static str {
+        if n == 0 {
+            "000000"
+        } else {
+            "654321"
+        }
+    }
+}
+
 #[async_trait]
 impl CheckoutHostBridge for E2eHostBridge {
     async fn load_card(&self, _card_profile_id: &str) -> Result<CardCredentials, DomainError> {
@@ -67,8 +77,8 @@ impl CheckoutHostBridge for E2eHostBridge {
         _masked_phone: Option<&str>,
         _timeout_sec: u64,
     ) -> Result<String, DomainError> {
-        self.otp_requests.fetch_add(1, Ordering::SeqCst);
-        Ok("654321".into())
+        let n = self.otp_requests.fetch_add(1, Ordering::SeqCst);
+        Ok(Self::otp_for_attempt(n).to_string())
     }
 
     async fn attempt_auto_relogin(
@@ -141,6 +151,8 @@ async fn handle_mock_request(
     otp_submitted: &Mutex<String>,
     bank_paid: &AtomicBool,
 ) {
+    // The bank gateway ignores booking URLs on a foreign host and talks to
+    // `proxy_origin`, so the mocked paygw lives under `base` as well.
     match (method, path) {
         ("POST", "/api/v1/auth/login") => {
             write_resp(stream, 200, "application/json", r#"{"token":"api-e2e-1"}"#).await;
@@ -239,15 +251,23 @@ async fn handle_mock_request(
         }
         ("POST", "/acs/submit") => {
             *otp_submitted.lock().await = body.to_string();
-            // OTP accepted: the bank now reports orderStatus == 2 on the next poll.
-            bank_paid.store(true, Ordering::SeqCst);
-            write_resp(
-                stream,
-                200,
-                "text/html",
-                "<html><body>Üstünlikli töleg tamamlandy</body></html>",
-            )
-            .await;
+            if body.contains("otp=654321") {
+                // OTP accepted: the bank now reports orderStatus == 2 on the next poll.
+                bank_paid.store(true, Ordering::SeqCst);
+                write_resp(
+                    stream,
+                    200,
+                    "text/html",
+                    "<html><body>Üstünlikli töleg tamamlandy</body></html>",
+                )
+                .await;
+            } else {
+                // Wrong OTP: RBS re-renders the OTP form with an error message.
+                let html = format!(
+                    r#"<html><body><p>Неверный код подтверждения. Попробуйте ещё раз.</p><form action="{base}/acs/submit" method="post"><input type="hidden" name="creq" value="abc" /><input type="text" name="otp" /></form></body></html>"#
+                );
+                write_resp(stream, 200, "text/html", &html).await;
+            }
         }
         _ => write_resp(stream, 404, "text/plain", "not found").await,
     }
@@ -385,8 +405,10 @@ async fn air_sniper_end_to_end_booking_and_rbs_3ds_payment_succeeds() {
         "expected Completed outcome, got {outcome:?}"
     );
     assert_eq!(booking_calls.load(Ordering::SeqCst), 1);
-    assert_eq!(host.otp_requests.load(Ordering::SeqCst), 1);
+    // First OTP is rejected by the bank (error form), the retry is accepted.
+    assert_eq!(host.otp_requests.load(Ordering::SeqCst), 2);
     assert!(otp_submitted.lock().await.contains("otp=654321"));
+    assert!(bank_paid.load(Ordering::SeqCst));
     let saved = repo.get_task(task.id).await.unwrap().unwrap();
     assert_eq!(saved.status, TaskStatus::Completed);
     let hold = saved.booking_hold.expect("saved booking hold");

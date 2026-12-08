@@ -13,7 +13,12 @@ use crate::sniper_logs::{log_payment_still_pending, log_payment_unconfirmed};
 
 const MAX_OTP_ATTEMPTS: usize = 2;
 /// Short in-band retries before we hand control back to the customer.
-const REDIRECT_SETTLE_ATTEMPTS: usize = 2;
+///
+/// A real bank needs a moment to flip `orderStatus` to 2 after the ACS page, so
+/// the loop is generous enough (≈4 s) to ride that out — but a *silent* bank is
+/// never turned into a fake success: after the last attempt the task stays
+/// `Paying` and the customer gets the bank page.
+const REDIRECT_SETTLE_ATTEMPTS: usize = 9;
 const REDIRECT_SETTLE_DELAY: std::time::Duration = std::time::Duration::from_millis(500);
 
 /// Orchestrates card charge + 3DS OTP, and — critically — **never reports a sale
