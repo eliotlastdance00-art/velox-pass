@@ -336,6 +336,14 @@ data class PaymentRecoveryReportDomain(
     val isNoteworthy: Boolean get() = paid > 0 || expired > 0
 }
 
+/** Result of one hold-lease sweep (inventory nobody was going to pay for). */
+data class HoldLeaseReportDomain(
+    val expired: Int = 0,
+    val released: Int = 0,
+    val skippedPaying: Int = 0,
+    val rateLimited: Boolean = false,
+)
+
 fun formatDirhamAsTmt(dirham: Long): String {
     val manat = dirham / 100L
     val tenge = dirham % 100L

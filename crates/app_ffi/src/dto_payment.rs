@@ -221,6 +221,30 @@ impl From<velox_application::payment_recovery::RecoveryReport> for FfiRecoveryRe
     }
 }
 
+/// One hold-lease sweep: inventory that nobody was going to pay for.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct FfiHoldLeaseReport {
+    /// Tasks whose hold expired.
+    pub expired: u32,
+    /// Holds actually released at the provider.
+    pub released: u32,
+    /// Tasks left alone because a payment may still land.
+    pub skipped_paying: u32,
+    /// The governor asked us to slow down.
+    pub rate_limited: bool,
+}
+
+impl From<velox_application::hold_lease::HoldLeaseReport> for FfiHoldLeaseReport {
+    fn from(r: velox_application::hold_lease::HoldLeaseReport) -> Self {
+        Self {
+            expired: r.expired as u32,
+            released: r.released as u32,
+            skipped_paying: r.skipped_paying as u32,
+            rate_limited: r.rate_limited,
+        }
+    }
+}
+
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct FfiAcsHiddenField {
     pub name: String,

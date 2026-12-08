@@ -15,6 +15,7 @@ import tm.veloxpass.core.model.CreateSniperTaskRequest
 import tm.veloxpass.core.model.LicenseUiState
 import tm.veloxpass.core.model.PassengerDraft
 import tm.veloxpass.core.model.PaymentOutcomeDomain
+import tm.veloxpass.core.model.HoldLeaseReportDomain
 import tm.veloxpass.core.model.PaymentRecoveryReportDomain
 import tm.veloxpass.core.model.PaymentReconcileDomain
 import tm.veloxpass.core.model.PaymentSessionInfoDomain
@@ -374,6 +375,19 @@ class VeloxRepository @Inject constructor(
     suspend fun sweepUnconfirmedPayments(): Result<PaymentRecoveryReportDomain> =
         runFfiCatching {
             runtime.requireEngine().sweepUnconfirmedPayments(
+                locale = language.value.toFfi(),
+            ).toDomain()
+        }
+
+    /**
+     * Release holds whose lease is over so a cancelled task never blocks a seat.
+     *
+     * Skips `Paying` tasks: a payment may still land there.
+     */
+    suspend fun sweepExpiredHolds(nowUnix: Long = System.currentTimeMillis() / 1000L): Result<HoldLeaseReportDomain> =
+        runFfiCatching {
+            runtime.requireEngine().sweepExpiredHolds(
+                nowUnix = nowUnix,
                 locale = language.value.toFfi(),
             ).toDomain()
         }
