@@ -436,7 +436,7 @@ fn find_recent_duplicate(
     else {
         return Ok(None);
     };
-    let task = Self::decode_task_row(row)
+    let task = SqliteTaskRepository::decode_task_row(row)
         .map_err(|e| DomainError::Protocol(format!("duplicate decode failed: {e}")))?;
     Ok(Some(task))
 }
