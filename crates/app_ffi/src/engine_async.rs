@@ -11,8 +11,8 @@ use crate::callbacks::{
     CheckoutHostAdapter, FfiCheckoutHost, FfiTaskEventListener, ListenerBridge,
 };
 use crate::dto_common::{
-    FfiAirport, FfiBankKind, FfiCaptchaKind, FfiCaptchaSample, FfiLaneHealth, FfiLicenseState,
-    FfiLocale, FfiScheduleEntry, FfiTransportMode,
+    FfiAirport, FfiBankKind, FfiBurstStatus, FfiCaptchaKind, FfiCaptchaSample, FfiLaneHealth,
+    FfiLicenseState, FfiLocale, FfiScheduleEntry, FfiTransportMode,
 };
 use crate::dto_offers::FfiTripOffer;
 use crate::dto_payment::{
@@ -492,6 +492,30 @@ impl VeloxEngine {
             }
         }
         out
+    }
+
+    /// Burst-lane state for the railway polling governor (roadmap B1).
+    ///
+    /// The lane is off by default and nothing arms it yet: this exposes the state
+    /// so the future "arm around a release window" step can be observed safely.
+    pub fn burst_status(&self) -> FfiBurstStatus {
+        let status = self.rail_pool.governor().burst_status();
+        FfiBurstStatus {
+            enabled: status.enabled,
+            armed: status.armed,
+            used: status.used,
+            cap: status.cap,
+            window_sec_left: status.window_sec_left,
+            disarmed_reason: status
+                .disarmed_reason
+                .map(|r| format!("{r:?}").to_lowercase()),
+        }
+    }
+
+    /// Turns the flag on/off. Turning it off disarms an open window; there is no
+    /// path from here that changes checkout (`High`) pacing.
+    pub fn set_burst_lane_enabled(&self, enabled: bool) {
+        self.rail_pool.governor().set_burst_enabled(enabled);
     }
 
     /// Read-only peek at the bank session without mutating task state.

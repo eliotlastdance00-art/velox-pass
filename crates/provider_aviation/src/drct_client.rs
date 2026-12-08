@@ -76,7 +76,7 @@ impl DrctClient {
     async fn get_json_value(&self, path: &str, locale: Locale) -> Result<Value, DrctGetError> {
         self.pool
             .governor()
-            .acquire(RequestPriority::Normal)
+            .acquire_polling()
             .await
             .map_err(DrctGetError::Domain)?;
         let resp = self

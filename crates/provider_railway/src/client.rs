@@ -100,6 +100,9 @@ impl RailwayClient {
         self.pool
             .update_clock_offset_with_rtt(resp.headers(), req_started.elapsed());
         let retry_hdr = parse_retry_after_header(resp.headers());
+        self.pool
+            .governor()
+            .note_latency(priority, req_started.elapsed());
         let status = resp.status();
         let final_url = resp.url().to_string();
         let body = resp
@@ -357,10 +360,7 @@ impl RailwayClient {
             return Err(DomainError::Protocol("refusing untrusted PDF host".into()));
         }
 
-        self.pool
-            .governor()
-            .acquire(RequestPriority::Normal)
-            .await?;
+        self.pool.governor().acquire_polling().await?;
         let req_started = Instant::now();
         let resp = self
             .pool

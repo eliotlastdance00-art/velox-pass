@@ -45,10 +45,7 @@ impl TrClient {
         locale: Locale,
         rates: CurrencyRates,
     ) -> Result<Vec<TripOffer>, DomainError> {
-        self.pool
-            .governor()
-            .acquire(RequestPriority::Normal)
-            .await?;
+        self.pool.governor().acquire_polling().await?;
         let path = format!(
             "tr-TR/Flight/Availability?from={}&to={}&date={}&adult={}",
             from.trim().to_uppercase(),
