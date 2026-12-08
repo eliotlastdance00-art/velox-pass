@@ -2,9 +2,13 @@ use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
+pub mod burst_lane;
+pub mod lane_metrics;
 pub mod native_bridge;
 pub mod rate_governor;
 
+pub use burst_lane::{BurstDisarm, BurstStatus};
+pub use lane_metrics::LaneHealth;
 pub use native_bridge::{
     format_error_chain, headers_to_pairs, pairs_to_header_map, NativeHttpBridge, NativeHttpRequest,
     NativeHttpResponse,

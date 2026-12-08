@@ -13,7 +13,7 @@
 
 ---
 
-## 0. Where we are (status after PR #130)
+## 0. Where we are (status after PR #131)
 
 | Area | State |
 |---|---|
@@ -146,7 +146,9 @@ Truth already provides.
 **Size:** S. **Risk:** none.
 
 ### D3. Provider health board
-Per-provider counters (success %, 429s, last error, median latency) shown in a debug sheet.
+Per-lane counters (requests, successes, 429s, median latency, live cooldown) behind
+`RateGovernor::health()` → FFI `provider_health()` → `VeloxRepository.providerHealth()`.
+**Status:** ✅ merged in PR #131 (#125). Observation only; the sniper takes no decision from it.
 **Size:** S. **Risk:** none — it is the measurement that B1/B2 need to be tuned responsibly.
 
 ---
@@ -185,7 +187,7 @@ Each row is already filed as an issue, in the order below (start from the top).
 | 2 | **C1** sanity gate | #122 ✅ merged | prevents the worst outcome (wrong ticket) | S |
 | 3 | **A2** idempotent submit | #124 ✅ merged | data integrity before new features | S |
 | 3b | **A3** hold-lease sweep | #129 ✅ merged | stranded inventory | M |
-| 4 | **D3** provider health board | #125 | measurement before tuning | S |
+| 4 | **D3** provider health board | #125 ✅ (PR #131) | measurement before tuning | S |
 | 5 | **B1** release burst lane (flag-gated) | #123 | the actual competitive edge | M |
 | 6 | **A4** OTP routing by task | #126 | needed once >1 task runs | S/M |
 | 7 | Reproducible builds (lockfile + wrapper) | #127 | stability of the build itself | S/M |

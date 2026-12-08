@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::Mutex as StdMutex;
 use std::time::Duration;
 
@@ -8,12 +8,14 @@ use tokio::sync::Mutex as AsyncMutex;
 use tokio::time::Instant;
 use velox_domain::error::DomainError;
 
+use crate::burst_lane::{BurstAdmission, BurstConfig, BurstDisarm, BurstState, BurstStatus};
+use crate::lane_metrics::{LaneHealth, LaneMetrics};
+
 const NORMAL_MIN_GAP_MS: u64 = 1_400;
 const HIGH_MIN_GAP_MS: u64 = 600;
 
-/// How many recent latencies are kept for the median. Small on purpose: this is
-/// a diagnostic that must never grow the process.
-const LATENCY_WINDOW: usize = 50;
+#[cfg(test)]
+mod tests;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RequestPriority {
@@ -40,55 +42,12 @@ impl LaneState {
     }
 }
 
-/// Read-only health counters for one lane.
-///
-/// Observation only: nothing in the sniper reads these to make a decision. They
-/// exist so timing changes (burst lane, adaptive pacing) can be measured instead
-/// of guessed.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct LaneHealth {
-    pub requests: u64,
-    pub successes: u64,
-    pub rate_limited: u64,
-    /// Median of the last [`LATENCY_WINDOW`] round-trips.
-    pub median_latency_ms: u64,
-    /// Seconds of active 429 cooldown, 0 when clean.
-    pub cooldown_sec_left: u64,
-}
-
-#[derive(Debug, Default)]
-struct LaneMetrics {
-    requests: AtomicU64,
-    successes: AtomicU64,
-    rate_limited: AtomicU64,
-    latencies_ms: StdMutex<Vec<u64>>,
-}
-
-impl LaneMetrics {
-    fn observe_latency(&self, ms: u64) {
-        if let Ok(mut window) = self.latencies_ms.lock() {
-            if window.len() == LATENCY_WINDOW {
-                window.remove(0);
-            }
-            window.push(ms);
-        }
-    }
-
-    fn median_latency_ms(&self) -> u64 {
-        let Ok(window) = self.latencies_ms.lock() else {
-            return 0;
-        };
-        if window.is_empty() {
-            return 0;
-        }
-        let mut sorted = window.clone();
-        sorted.sort_unstable();
-        sorted[sorted.len() / 2]
-    }
-}
-
 /// Shared traffic governor across all background tasks and UI calls sharing one IP,
 /// with isolated cooldown and spacing lanes for `Normal` polling vs `High`-priority checkout.
+///
+/// It also owns the optional burst lane (roadmap B1). The burst lane is disabled by
+/// default: until `set_burst_enabled(true)` is called, `acquire_polling()` behaves
+/// exactly like `acquire(Normal)`.
 pub struct RateGovernor {
     high: AsyncMutex<LaneState>,
     normal: AsyncMutex<LaneState>,
@@ -96,6 +55,8 @@ pub struct RateGovernor {
     normal_cooldown_until_epoch_ms: AtomicI64,
     high_metrics: LaneMetrics,
     normal_metrics: LaneMetrics,
+    burst: StdMutex<BurstState>,
+    burst_enabled: AtomicBool,
 }
 
 impl Default for RateGovernor {
@@ -106,6 +67,10 @@ impl Default for RateGovernor {
 
 impl RateGovernor {
     pub fn new() -> Self {
+        Self::with_burst_config(BurstConfig::default())
+    }
+
+    pub fn with_burst_config(burst_config: BurstConfig) -> Self {
         let now = Instant::now();
         Self {
             high: AsyncMutex::new(LaneState::new(now)),
@@ -114,6 +79,8 @@ impl RateGovernor {
             normal_cooldown_until_epoch_ms: AtomicI64::new(0),
             high_metrics: LaneMetrics::default(),
             normal_metrics: LaneMetrics::default(),
+            burst: StdMutex::new(BurstState::new(burst_config)),
+            burst_enabled: AtomicBool::new(false),
         }
     }
 
@@ -169,8 +136,8 @@ impl RateGovernor {
         self.metrics(priority)
             .requests
             .fetch_add(1, Ordering::Relaxed);
-        let (lane_mutex, epoch_atom) = self.lane(priority);
         let wait_until = {
+            let (lane_mutex, epoch_atom) = self.lane(priority);
             let mut st = lane_mutex.lock().await;
             let now = Instant::now();
             if let Some(until) = st.cooldown_until {
@@ -210,6 +177,88 @@ impl RateGovernor {
         Ok(())
     }
 
+    /// Acquisition for background polling (roadmap B1).
+    ///
+    /// With the burst lane off — the default — this is *identical* to
+    /// `acquire(Normal)`. With a window armed and the flag on, a capped number of
+    /// requests go out at burst spacing, then pacing falls back to `Normal`.
+    pub async fn acquire_polling(&self) -> Result<(), DomainError> {
+        let Some(wait_until) = self.burst_slot() else {
+            return self.acquire(RequestPriority::Normal).await;
+        };
+        self.metrics(RequestPriority::Normal)
+            .requests
+            .fetch_add(1, Ordering::Relaxed);
+        let now = Instant::now();
+        if wait_until > now {
+            tokio::time::sleep_until(wait_until).await;
+        }
+        let rem = self.cooldown_remaining_sec_for(RequestPriority::Normal);
+        if rem > 0 {
+            self.disarm_burst(BurstDisarm::RateLimited);
+            return Err(DomainError::RateLimited {
+                retry_after_sec: Some(rem),
+            });
+        }
+        Ok(())
+    }
+
+    /// Books a burst slot, or `None` when the caller must use normal pacing.
+    fn burst_slot(&self) -> Option<Instant> {
+        if !self.burst_enabled.load(Ordering::Relaxed) {
+            return None;
+        }
+        let mut burst = self.burst.lock().ok()?;
+        match burst.admit(Instant::now()) {
+            BurstAdmission::Allowed(slot) => Some(slot),
+            BurstAdmission::Refused(_) | BurstAdmission::NotArmed => None,
+        }
+    }
+
+    /// Turns the burst lane on or off. Default is off. Turning it off disarms any
+    /// open window so nothing fast can survive a config change.
+    pub fn set_burst_enabled(&self, enabled: bool) {
+        self.burst_enabled.store(enabled, Ordering::Relaxed);
+        if !enabled {
+            self.disarm_burst(BurstDisarm::Disabled);
+        }
+    }
+
+    pub fn burst_enabled(&self) -> bool {
+        self.burst_enabled.load(Ordering::Relaxed)
+    }
+
+    /// Arms a burst window that closes `span` from now. Refused unless the lane is
+    /// enabled and `span` is positive; a refused call never leaves a window open.
+    pub fn arm_burst_window(&self, span: Duration) -> bool {
+        if !self.burst_enabled() {
+            return false;
+        }
+        match self.burst.lock() {
+            Ok(mut burst) => burst.arm(span, Instant::now()),
+            Err(_) => false,
+        }
+    }
+
+    /// Closes the window early. Idempotent; the first reason wins.
+    pub fn disarm_burst(&self, reason: BurstDisarm) {
+        if let Ok(mut burst) = self.burst.lock() {
+            burst.disarm(reason);
+        }
+    }
+
+    /// Read-only burst state for the health board.
+    pub fn burst_status(&self) -> BurstStatus {
+        let enabled = self.burst_enabled();
+        match self.burst.lock() {
+            Ok(burst) => burst.status(enabled, Instant::now()),
+            Err(_) => BurstStatus {
+                enabled,
+                ..BurstStatus::default()
+            },
+        }
+    }
+
     pub async fn record_success(&self) {
         self.record_success_for(RequestPriority::Normal).await;
     }
@@ -229,6 +278,10 @@ impl RateGovernor {
             }
         }
         epoch_atom.store(0, Ordering::Relaxed);
+        if priority == RequestPriority::High {
+            // Interactive checkout is succeeding, so there is nothing left to burst for.
+            self.disarm_burst(BurstDisarm::Booked);
+        }
     }
 
     pub async fn record_rate_limited(&self, retry_after_header_sec: Option<u64>) -> u64 {
@@ -241,6 +294,10 @@ impl RateGovernor {
         priority: RequestPriority,
         retry_after_header_sec: Option<u64>,
     ) -> u64 {
+        if priority == RequestPriority::Normal {
+            // A 429 on the polling lane ends the burst immediately.
+            self.disarm_burst(BurstDisarm::RateLimited);
+        }
         let (lane_mutex, epoch_atom) = self.lane(priority);
         let mut st = lane_mutex.lock().await;
         st.consecutive_429 = st.consecutive_429.saturating_add(1);
@@ -280,159 +337,4 @@ pub fn parse_retry_after_header(headers: &HeaderMap) -> Option<u64> {
         .and_then(|v| v.to_str().ok())
         .and_then(|s| s.trim().parse::<u64>().ok())
         .filter(|&s| s > 0)
-}
-
-#[cfg(test)]
-#[allow(clippy::unwrap_used)]
-mod tests {
-    use std::sync::Arc;
-
-    use super::*;
-
-    #[tokio::test]
-    async fn health_counters_report_what_happened() {
-        let gov = RateGovernor::new();
-        assert_eq!(gov.health(RequestPriority::Normal), LaneHealth::default());
-
-        gov.acquire(RequestPriority::Normal).await.unwrap();
-        gov.record_success_for(RequestPriority::Normal).await;
-        gov.note_latency(RequestPriority::Normal, Duration::from_millis(200));
-        gov.note_latency(RequestPriority::Normal, Duration::from_millis(120));
-        gov.note_latency(RequestPriority::Normal, Duration::from_millis(80));
-
-        let health = gov.health(RequestPriority::Normal);
-        assert_eq!(health.requests, 1);
-        assert_eq!(health.successes, 1);
-        assert_eq!(health.rate_limited, 0);
-        // Sorted [80, 120, 200] -> upper-median of the window.
-        assert_eq!(health.median_latency_ms, 120);
-        assert_eq!(health.cooldown_sec_left, 0);
-    }
-
-    #[tokio::test]
-    async fn health_counts_rate_limits_per_lane() {
-        let gov = RateGovernor::new();
-        gov.record_rate_limited_for(RequestPriority::High, Some(35))
-            .await;
-
-        assert_eq!(gov.health(RequestPriority::High).rate_limited, 1);
-        assert!(gov.health(RequestPriority::High).cooldown_sec_left > 0);
-        // The other lane is untouched.
-        assert_eq!(gov.health(RequestPriority::Normal).rate_limited, 0);
-        assert_eq!(gov.health(RequestPriority::Normal).cooldown_sec_left, 0);
-    }
-
-    #[tokio::test]
-    async fn governor_enforces_cooldown_and_resets_on_success() {
-        let gov = RateGovernor::new();
-        gov.acquire(RequestPriority::High).await.unwrap();
-        let wait_s = gov
-            .record_rate_limited_for(RequestPriority::High, Some(35))
-            .await;
-        assert!(wait_s >= 35);
-        let err = gov.acquire(RequestPriority::High).await.unwrap_err();
-        assert!(matches!(err, DomainError::RateLimited { .. }));
-
-        gov.record_success_for(RequestPriority::High).await;
-        assert_eq!(gov.cooldown_remaining_sec_for(RequestPriority::High), 0);
-        assert_eq!(gov.cooldown_remaining_sec(), 0);
-        gov.acquire(RequestPriority::High).await.unwrap();
-    }
-
-    #[tokio::test]
-    async fn record_success_preserves_normal_request_spacing() {
-        let gov = RateGovernor::new();
-        gov.acquire(RequestPriority::Normal).await.unwrap();
-        gov.record_success_for(RequestPriority::Normal).await;
-        let t0 = Instant::now();
-        gov.acquire(RequestPriority::Normal).await.unwrap();
-        assert!(t0.elapsed() >= Duration::from_millis(NORMAL_MIN_GAP_MS - 50));
-    }
-
-    #[tokio::test]
-    async fn normal_429_cooldown_does_not_block_high_priority_checkout() {
-        let gov = RateGovernor::new();
-        let wait_s = gov
-            .record_rate_limited_for(RequestPriority::Normal, Some(40))
-            .await;
-        assert!(wait_s >= 40);
-        assert!(gov.cooldown_remaining_sec_for(RequestPriority::Normal) > 0);
-        assert_eq!(gov.cooldown_remaining_sec_for(RequestPriority::High), 0);
-        assert!(gov.cooldown_remaining_sec() > 0);
-
-        let normal_err = gov.acquire(RequestPriority::Normal).await.unwrap_err();
-        assert!(matches!(normal_err, DomainError::RateLimited { .. }));
-
-        // Interactive High-priority checkout/booking/OTP must still succeed immediately.
-        gov.acquire(RequestPriority::High).await.unwrap();
-    }
-
-    #[tokio::test]
-    async fn high_429_cooldown_protects_high_lane_without_blocking_normal_lane() {
-        let gov = RateGovernor::new();
-        let wait_s = gov
-            .record_rate_limited_for(RequestPriority::High, Some(40))
-            .await;
-        assert!(wait_s >= 40);
-        assert!(gov.cooldown_remaining_sec_for(RequestPriority::High) > 0);
-        assert_eq!(gov.cooldown_remaining_sec_for(RequestPriority::Normal), 0);
-
-        let high_err = gov.acquire(RequestPriority::High).await.unwrap_err();
-        assert!(matches!(high_err, DomainError::RateLimited { .. }));
-
-        // Normal lane remains unaffected by High lane's 429 cooldown.
-        gov.acquire(RequestPriority::Normal).await.unwrap();
-    }
-
-    #[tokio::test]
-    async fn high_success_does_not_clear_active_normal_cooldown() {
-        let gov = RateGovernor::new();
-        gov.record_rate_limited_for(RequestPriority::Normal, Some(40))
-            .await;
-
-        gov.acquire(RequestPriority::High).await.unwrap();
-        gov.record_success_for(RequestPriority::High).await;
-
-        assert!(gov.cooldown_remaining_sec_for(RequestPriority::Normal) > 0);
-        let normal_err = gov.acquire(RequestPriority::Normal).await.unwrap_err();
-        assert!(matches!(normal_err, DomainError::RateLimited { .. }));
-    }
-
-    #[tokio::test]
-    async fn normal_spacing_does_not_delay_high_priority_acquisition() {
-        let gov = RateGovernor::new();
-        gov.acquire(RequestPriority::Normal).await.unwrap();
-
-        let t0 = Instant::now();
-        gov.acquire(RequestPriority::High).await.unwrap();
-        assert!(
-            t0.elapsed() < Duration::from_millis(250),
-            "High lane waited on Normal lane spacing: {:?}",
-            t0.elapsed()
-        );
-    }
-
-    #[tokio::test]
-    async fn high_priority_preserves_its_own_min_gap() {
-        let gov = RateGovernor::new();
-        gov.acquire(RequestPriority::High).await.unwrap();
-        let t0 = Instant::now();
-        gov.acquire(RequestPriority::High).await.unwrap();
-        assert!(t0.elapsed() >= Duration::from_millis(HIGH_MIN_GAP_MS - 50));
-    }
-
-    #[tokio::test]
-    async fn concurrent_normal_429_does_not_abort_sleeping_high_acquire() {
-        let gov = Arc::new(RateGovernor::new());
-        gov.acquire(RequestPriority::High).await.unwrap();
-
-        let gov_bg = Arc::clone(&gov);
-        let high_task = tokio::spawn(async move { gov_bg.acquire(RequestPriority::High).await });
-
-        tokio::time::sleep(Duration::from_millis(50)).await;
-        gov.record_rate_limited_for(RequestPriority::Normal, Some(45))
-            .await;
-
-        high_task.await.unwrap().unwrap();
-    }
 }

@@ -150,6 +150,20 @@ pub struct FfiLaneHealth {
     pub cooldown_sec_left: u64,
 }
 
+/// Read-only burst-lane state (roadmap B1). Off by default.
+///
+/// `disarmed_reason` is one of `cap`, `windowclosed`, `ratelimited`, `booked`,
+/// `disabled` — the `Debug` spelling of `BurstDisarm`, lowercased.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct FfiBurstStatus {
+    pub enabled: bool,
+    pub armed: bool,
+    pub used: u32,
+    pub cap: u32,
+    pub window_sec_left: u64,
+    pub disarmed_reason: Option<String>,
+}
+
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct FfiLicenseRequest {
     pub url: String,
