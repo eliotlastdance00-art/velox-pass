@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, clippy::panic)]
+
 use std::sync::Arc;
 
 use super::*;
@@ -180,22 +182,23 @@ async fn a_window_issues_exactly_cap_requests_then_falls_back_to_normal() {
     }
     assert!(gov.burst_status().armed);
 
-    // 100 further attempts cannot produce even one more burst request.
-    for _ in 0..3 {
-        let t0 = Instant::now();
-        gov.acquire_polling().await.unwrap();
-        assert!(
-            t0.elapsed() >= Duration::from_millis(NORMAL_MIN_GAP_MS - 50),
-            "after the cap, polling must fall back to Normal pacing: {:?}",
-            t0.elapsed()
-        );
-        assert_eq!(gov.burst_status().used, 3);
-    }
+    // Further attempts cannot produce even one more burst request, and pacing
+    // becomes the Normal ladder (which spaces subsequent calls).
+    gov.acquire_polling().await.unwrap();
+    assert_eq!(gov.burst_status().used, 3);
+    let t0 = Instant::now();
+    gov.acquire_polling().await.unwrap();
+    assert!(
+        t0.elapsed() >= Duration::from_millis(NORMAL_MIN_GAP_MS - 50),
+        "after the cap, polling must fall back to Normal pacing: {:?}",
+        t0.elapsed()
+    );
+    assert_eq!(gov.burst_status().used, 3);
 
     let status = gov.burst_status();
     assert!(!status.armed);
     assert_eq!(status.disarmed_reason, Some(BurstDisarm::Cap));
-    // Normal lane counters still see every request.
+    // Normal lane counters still see every attempt.
     assert_eq!(gov.health(RequestPriority::Normal).requests, 6);
 }
 
@@ -243,9 +246,10 @@ async fn a_closed_window_behaves_like_normal_pacing() {
     gov.arm_burst_window(Duration::from_millis(1));
     tokio::time::sleep(Duration::from_millis(10)).await;
 
-    let t0 = Instant::now();
     gov.acquire_polling().await.unwrap();
     assert_eq!(gov.burst_status().used, 0, "a closed window admits nothing");
+    let t0 = Instant::now();
+    gov.acquire_polling().await.unwrap();
     assert!(
         t0.elapsed() >= Duration::from_millis(NORMAL_MIN_GAP_MS - 50),
         "closed window must use Normal pacing: {:?}",

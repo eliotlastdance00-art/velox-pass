@@ -55,6 +55,7 @@ impl LaneMetrics {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 
@@ -64,8 +65,8 @@ mod tests {
         for ms in 0..(LATENCY_WINDOW as u64 + 20) {
             metrics.observe_latency(ms);
         }
-        // Oldest samples are dropped: [20..70) remains, median 44.
-        assert_eq!(metrics.median_latency_ms(), 44);
+        // Oldest samples are dropped: [20..70) remains, upper median 45.
+        assert_eq!(metrics.median_latency_ms(), 45);
     }
 
     #[test]

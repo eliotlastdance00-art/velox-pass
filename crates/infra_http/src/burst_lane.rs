@@ -107,12 +107,6 @@ impl BurstState {
         }
     }
 
-    #[cfg(test)]
-    pub(crate) fn with_gap_picker(mut self, picker: fn(&BurstConfig) -> u64) -> Self {
-        self.gap_picker = picker;
-        self
-    }
-
     /// Arms a window that closes after `span`. Returns `false` when `span` is zero.
     pub(crate) fn arm(&mut self, span: Duration, now: Instant) -> bool {
         if span.is_zero() {
@@ -166,6 +160,7 @@ impl BurstState {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
     use super::*;
 
