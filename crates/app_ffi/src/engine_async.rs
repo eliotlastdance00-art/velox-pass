@@ -17,7 +17,7 @@ use crate::dto_common::{
 use crate::dto_offers::FfiTripOffer;
 use crate::dto_payment::{
     FfiAcsHiddenField, FfiBookingHold, FfiCardCredentials, FfiPaymentOutcome, FfiPaymentReconcile,
-    FfiPaymentSessionInfo, FfiTicketPass,
+    FfiPaymentSessionInfo, FfiRecoveryReport, FfiTicketPass,
 };
 use crate::dto_tasks::{FfiSniperTask, FfiSniperTaskConfig, FfiTaskOutcome};
 use crate::engine::{VeloxEngine, KV_AIR_CUSTOMER_TOKEN, KV_RAIL_COOKIES, KV_RAIL_MOBILE_TOKENS};
