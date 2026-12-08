@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -139,6 +139,7 @@ async fn handle_mock_request(
     base: &str,
     booking_calls: &AtomicUsize,
     otp_submitted: &Mutex<String>,
+    bank_paid: &AtomicBool,
 ) {
     match (method, path) {
         ("POST", "/api/v1/auth/login") => {
@@ -213,13 +214,16 @@ async fn handle_mock_request(
             write_resp(stream, 200, "application/json", &resp).await;
         }
         ("POST", "/payment/rest/getSessionStatus.do") => {
-            write_resp(
-                stream,
-                200,
-                "application/json",
-                r#"{"orderStatus":0,"remainingSecs":900,"amount":"256.00"}"#,
-            )
-            .await;
+            // Mirrors a real RBS: orderStatus is 2 only after the bank accepted the OTP.
+            let order_status = if bank_paid.load(Ordering::SeqCst) {
+                2
+            } else {
+                0
+            };
+            let resp = format!(
+                r#"{{"orderStatus":{order_status},"remainingSecs":900,"amount":"256.00"}}"#
+            );
+            write_resp(stream, 200, "application/json", &resp).await;
         }
         ("POST", "/payment/rest/processform.do") => {
             let resp = format!(
@@ -235,6 +239,8 @@ async fn handle_mock_request(
         }
         ("POST", "/acs/submit") => {
             *otp_submitted.lock().await = body.to_string();
+            // OTP accepted: the bank now reports orderStatus == 2 on the next poll.
+            bank_paid.store(true, Ordering::SeqCst);
             write_resp(
                 stream,
                 200,
@@ -255,8 +261,10 @@ async fn air_sniper_end_to_end_booking_and_rbs_3ds_payment_succeeds() {
 
     let booking_calls = Arc::new(AtomicUsize::new(0));
     let otp_submitted = Arc::new(Mutex::new(String::new()));
+    let bank_paid = Arc::new(AtomicBool::new(false));
     let booking_calls_srv = Arc::clone(&booking_calls);
     let otp_submitted_srv = Arc::clone(&otp_submitted);
+    let bank_paid_srv = Arc::clone(&bank_paid);
     let base_url_srv = base_url.clone();
 
     tokio::spawn(async move {
@@ -266,6 +274,7 @@ async fn air_sniper_end_to_end_booking_and_rbs_3ds_payment_succeeds() {
             };
             let booking_calls = Arc::clone(&booking_calls_srv);
             let otp_submitted = Arc::clone(&otp_submitted_srv);
+            let bank_paid = Arc::clone(&bank_paid_srv);
             let base = base_url_srv.clone();
             tokio::spawn(async move {
                 if let Some((method, path, body)) = read_req(&mut stream).await {
@@ -277,6 +286,7 @@ async fn air_sniper_end_to_end_booking_and_rbs_3ds_payment_succeeds() {
                         &base,
                         &booking_calls,
                         &otp_submitted,
+                        &bank_paid,
                     )
                     .await;
                 }
