@@ -12,7 +12,9 @@
 //!   control back to the existing `Normal` ladder;
 //! - `High` (checkout / OTP / paygw) is never delayed by the burst lane.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use tokio::time::Instant;
 
 /// A burst window never issues more than this many requests.
 pub const DEFAULT_BURST_CAP: u32 = 20;

@@ -4,7 +4,7 @@
 //! exist so timing changes (burst lane, adaptive pacing) can be measured instead
 //! of guessed — see `docs/ROADMAP_SMART_LAYERS.md`, D3.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::AtomicU64;
 use std::sync::Mutex as StdMutex;
 
 /// How many recent latencies are kept for the median. Small on purpose: this is
