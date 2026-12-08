@@ -33,7 +33,16 @@ jobs:
           cargo clippy --workspace --all-targets --message-format short -- -D warnings \
             > /tmp/clippy.txt 2>&1
           echo "clippy exit=$?"
-          tail -c 60000 /tmp/clippy.txt > /tmp/clippy_trim.txt
+
+      - name: Tests (capture)
+        run: |
+          set +e
+          cargo test --workspace --no-fail-fast \
+            > /tmp/test.txt 2>&1
+          echo "test exit=$?"
+          grep -nE "^(test .*\.\.\. (FAILED|ok)|failures:|---- .* stdout ----|thread .* panicked|assertion|left:|right:|test result:)" /tmp/test.txt \
+            | head -400 > /tmp/test_trim.txt 2>/dev/null || true
+          tail -c 20000 /tmp/test.txt >> /tmp/test_trim.txt
 
       - name: Publish result
         if: always()
@@ -43,9 +52,13 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           {
-            echo "### clippy diagnostics"
+            echo "### clippy (short)"
             echo '```'
-            cat /tmp/clippy_trim.txt 2>/dev/null || echo "(no output)"
+            grep -E "^(error|warning)" /tmp/clippy.txt 2>/dev/null | head -40 || echo "(clean)"
+            echo '```'
+            echo "### cargo test"
+            echo '```'
+            cat /tmp/test_trim.txt 2>/dev/null || echo "(no output)"
             echo '```'
           } > /tmp/body.md
           gh api "repos/${REPO}/commits/${SHA}/comments" \
