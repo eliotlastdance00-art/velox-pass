@@ -141,16 +141,28 @@ async fn write_resp(
     let _ = stream.write_all(resp.as_bytes()).await;
 }
 
+/// Everything the mock RBS/airline server needs to answer a request, so the
+/// handler keeps a small signature.
+struct MockState {
+    base: String,
+    booking_calls: Arc<AtomicUsize>,
+    otp_submitted: Arc<Mutex<String>>,
+    bank_paid: Arc<AtomicBool>,
+}
+
 async fn handle_mock_request(
     stream: &mut tokio::net::TcpStream,
     method: &str,
     path: &str,
     body: &str,
-    base: &str,
-    booking_calls: &AtomicUsize,
-    otp_submitted: &Mutex<String>,
-    bank_paid: &AtomicBool,
+    state: &MockState,
 ) {
+    let MockState {
+        base,
+        booking_calls,
+        otp_submitted,
+        bank_paid,
+    } = state;
     // `TurkmenBankGateway` routes paygw calls through its own proxy prefix
     // (`/paygw/altyn/...`) whenever the checkout URL lives on the proxy host, so
     // match on the path that follows the prefix.
@@ -282,6 +294,16 @@ async fn handle_mock_request(
     }
 }
 
+/// On failure, surface the stored audit log — it names the exact step that
+/// refused to claim a sale, which is the whole point of the payment-truth layer.
+fn dump_task_log(repo: &SqliteTaskRepository, task_id: i64) {
+    if let Ok(logs) = repo.get_logs(task_id, 100) {
+        for entry in &logs {
+            eprintln!("task log [{:?}] {}", entry.level, entry.message);
+        }
+    }
+}
+
 #[tokio::test]
 async fn air_sniper_end_to_end_booking_and_rbs_3ds_payment_succeeds() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -291,33 +313,27 @@ async fn air_sniper_end_to_end_booking_and_rbs_3ds_payment_succeeds() {
     let booking_calls = Arc::new(AtomicUsize::new(0));
     let otp_submitted = Arc::new(Mutex::new(String::new()));
     let bank_paid = Arc::new(AtomicBool::new(false));
-    let booking_calls_srv = Arc::clone(&booking_calls);
-    let otp_submitted_srv = Arc::clone(&otp_submitted);
-    let bank_paid_srv = Arc::clone(&bank_paid);
-    let base_url_srv = base_url.clone();
+    let state = MockState {
+        base: base_url.clone(),
+        booking_calls: Arc::clone(&booking_calls),
+        otp_submitted: Arc::clone(&otp_submitted),
+        bank_paid: Arc::clone(&bank_paid),
+    };
 
     tokio::spawn(async move {
         loop {
             let Ok((mut stream, _)) = listener.accept().await else {
                 break;
             };
-            let booking_calls = Arc::clone(&booking_calls_srv);
-            let otp_submitted = Arc::clone(&otp_submitted_srv);
-            let bank_paid = Arc::clone(&bank_paid_srv);
-            let base = base_url_srv.clone();
+            let state = MockState {
+                base: state.base.clone(),
+                booking_calls: Arc::clone(&state.booking_calls),
+                otp_submitted: Arc::clone(&state.otp_submitted),
+                bank_paid: Arc::clone(&state.bank_paid),
+            };
             tokio::spawn(async move {
                 if let Some((method, path, body)) = read_req(&mut stream).await {
-                    handle_mock_request(
-                        &mut stream,
-                        &method,
-                        &path,
-                        &body,
-                        &base,
-                        &booking_calls,
-                        &otp_submitted,
-                        &bank_paid,
-                    )
-                    .await;
+                    handle_mock_request(&mut stream, &method, &path, &body, &state).await;
                 }
             });
         }
@@ -410,11 +426,7 @@ async fn air_sniper_end_to_end_booking_and_rbs_3ds_payment_succeeds() {
         .unwrap();
 
     if !matches!(outcome, TaskOutcome::Completed { .. }) {
-        if let Ok(logs) = repo.get_logs(task.id, 100) {
-            for entry in &logs {
-                eprintln!("LOGDBG [{:?}] {}", entry.level, entry.message);
-            }
-        }
+        dump_task_log(&repo, task.id);
     }
     assert!(
         matches!(outcome, TaskOutcome::Completed { .. }),
