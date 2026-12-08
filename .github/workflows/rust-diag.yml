@@ -1,0 +1,31 @@
+name: Rust Diagnose (temporary)
+on:
+  push:
+    branches: ["arena/b8eb7d06-velox-pass"]
+permissions:
+  contents: write
+env:
+  CARGO_TERM_COLOR: never
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Clippy (capture)
+        run: |
+          set +e
+          cargo clippy --workspace --all-targets --message-format short -- -D warnings > /tmp/clippy.txt 2>&1
+          echo "clippy exit=$?"
+      - name: Publish result
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          { echo '### clippy'; echo '```'; grep -E "(: error|^error)" /tmp/clippy.txt | head -30 || echo "(clean)"; echo '```'; } > /tmp/body.md
+          gh api "repos/${REPO}/commits/${SHA}/comments" -F body=@/tmp/body.md >/dev/null && echo posted
