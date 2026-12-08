@@ -13,6 +13,7 @@ import tm.veloxpass.core.model.LicenseStatusKind
 import tm.veloxpass.core.model.LicenseUiState
 import tm.veloxpass.core.model.PassengerDraft
 import tm.veloxpass.core.model.PaymentOutcomeDomain
+import tm.veloxpass.core.model.PaymentReconcileDomain
 import tm.veloxpass.core.model.PaymentSessionInfoDomain
 import tm.veloxpass.core.model.SavedCardProfile
 import tm.veloxpass.core.model.ScheduleEntryDomain
@@ -40,6 +41,7 @@ import uniffi.velox_app_ffi.FfiLicenseStatus
 import uniffi.velox_app_ffi.FfiLocale
 import uniffi.velox_app_ffi.FfiPassengerInput
 import uniffi.velox_app_ffi.FfiPaymentOutcome
+import uniffi.velox_app_ffi.FfiPaymentReconcile
 import uniffi.velox_app_ffi.FfiPaymentSessionInfo
 import uniffi.velox_app_ffi.FfiScheduleEntry
 import uniffi.velox_app_ffi.FfiStation
@@ -237,6 +239,7 @@ fun FfiBookingHold.toDomain(): BookingHoldDomain = BookingHoldDomain(
     displayAmountMinor = displayAmountMinor?.toLong(),
     expiresAtUnix = expiresAtUnix,
     summary = summary.toDomain(),
+    taskId = 0L,
 )
 
 fun BookingHoldDomain.toFfi(): FfiBookingHold = FfiBookingHold(
@@ -308,4 +311,15 @@ fun FfiPaymentOutcome.toDomain(): PaymentOutcomeDomain = when (this) {
 fun FfiPaymentSessionInfo.toDomain(): PaymentSessionInfoDomain = PaymentSessionInfoDomain(
     remainingSecs = remainingSecs,
     isPaid = isPaid,
+    redirectUrl = redirectUrl,
 )
+
+fun FfiPaymentReconcile.toDomain(): PaymentReconcileDomain = when (this) {
+    is FfiPaymentReconcile.NotPayable -> PaymentReconcileDomain.NotPayable
+    is FfiPaymentReconcile.Paid -> PaymentReconcileDomain.Paid
+    is FfiPaymentReconcile.Expired -> PaymentReconcileDomain.Expired
+    is FfiPaymentReconcile.Pending -> PaymentReconcileDomain.Pending(
+        remainingSecs = remainingSecs,
+        resumeUrl = resumeUrl,
+    )
+}

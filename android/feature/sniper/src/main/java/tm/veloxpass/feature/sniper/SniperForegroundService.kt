@@ -7,13 +7,16 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.RemoteInput
+import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -59,8 +62,29 @@ class SniperForegroundService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var wakeLockRenewalJob: Job? = null
     private val activeTaskStore by lazy { ActiveSniperTaskStore(this) }
+    private val lastReconcileAt = ConcurrentHashMap<Long, Long>()
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    /**
+     * Every time the user returns to the app (often straight from the bank page),
+     * reconcile any `Paying` task. Only the bank's `orderStatus` may complete it.
+     */
+    private fun reconcileUnconfirmedPayments() {
+        serviceScope.launch {
+            val tasks = repo.listTasks().getOrDefault(emptyList())
+                .filter { it.status == TaskStatusDomain.PAYING }
+            for (task in tasks) {
+                val hold = task.bookingHold ?: continue
+                val mdOrder = hold.mdOrder ?: continue
+                if (mdOrder.isBlank()) continue
+                val now = SystemClock.elapsedRealtime()
+                if (now - (lastReconcileAt[task.id] ?: 0L) < RECONCILE_MIN_GAP_MS) continue
+                lastReconcileAt[task.id] = now
+                repo.reconcileTaskPayment(task.id, hold.bank, mdOrder)
+            }
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -68,6 +92,8 @@ class SniperForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Any service wake-up is a good moment to settle unconfirmed payments.
+        reconcileUnconfirmedPayments()
         if (intent == null) {
             recoverActiveTasks()
             return START_STICKY
@@ -97,7 +123,7 @@ class SniperForegroundService : Service() {
     private fun startTask(taskId: Long, resumeLocked: Boolean) {
         if (activeJobs[taskId]?.isActive == true) return
         activeTaskStore.markActive(taskId, resumeLocked)
-        startForeground(NOTIF_ID_SERVICE, buildOngoingNotification(activeJobs.size + 1))
+        startForegroundCompat(activeJobs.size + 1)
         ensureWakeLockAndRenewal()
         SniperEventBus.setRunning(taskId, true)
 
@@ -145,7 +171,7 @@ class SniperForegroundService : Service() {
             }
             return
         }
-        startForeground(NOTIF_ID_SERVICE, buildOngoingNotification(persisted.size))
+        startForegroundCompat(persisted.size)
         ensureWakeLockAndRenewal()
 
         serviceScope.launch {
@@ -241,6 +267,25 @@ class SniperForegroundService : Service() {
                 NotificationManager.IMPORTANCE_HIGH,
             ),
         )
+    }
+
+    /**
+     * API 34+ requires the foreground-service *type* at start time, otherwise the
+     * system throws `MissingForegroundServiceTypeException` and the sniper dies
+     * silently before `00:00`. The manifest declares `dataSync`.
+     */
+    private fun startForegroundCompat(count: Int) {
+        val notification = buildOngoingNotification(count)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            ServiceCompat.startForeground(
+                this,
+                NOTIF_ID_SERVICE,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
+            )
+        } else {
+            startForeground(NOTIF_ID_SERVICE, notification)
+        }
     }
 
     private fun buildOngoingNotification(count: Int): Notification =
@@ -405,3 +450,5 @@ class SniperForegroundService : Service() {
         }
     }
 }
+
+private const val RECONCILE_MIN_GAP_MS = 20_000L

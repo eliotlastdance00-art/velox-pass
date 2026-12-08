@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -47,6 +47,16 @@ struct E2eHostBridge {
     otp_requests: AtomicUsize,
 }
 
+impl E2eHostBridge {
+    fn otp_for_attempt(n: usize) -> &'static str {
+        if n == 0 {
+            "000000"
+        } else {
+            "654321"
+        }
+    }
+}
+
 #[async_trait]
 impl CheckoutHostBridge for E2eHostBridge {
     async fn load_card(&self, _card_profile_id: &str) -> Result<CardCredentials, DomainError> {
@@ -67,8 +77,8 @@ impl CheckoutHostBridge for E2eHostBridge {
         _masked_phone: Option<&str>,
         _timeout_sec: u64,
     ) -> Result<String, DomainError> {
-        self.otp_requests.fetch_add(1, Ordering::SeqCst);
-        Ok("654321".into())
+        let n = self.otp_requests.fetch_add(1, Ordering::SeqCst);
+        Ok(Self::otp_for_attempt(n).to_string())
     }
 
     async fn attempt_auto_relogin(
@@ -131,15 +141,39 @@ async fn write_resp(
     let _ = stream.write_all(resp.as_bytes()).await;
 }
 
+/// Everything the mock RBS/airline server needs to answer a request, so the
+/// handler keeps a small signature.
+struct MockState {
+    base: String,
+    booking_calls: Arc<AtomicUsize>,
+    otp_submitted: Arc<Mutex<String>>,
+    bank_paid: Arc<AtomicBool>,
+}
+
 async fn handle_mock_request(
     stream: &mut tokio::net::TcpStream,
     method: &str,
     path: &str,
     body: &str,
-    base: &str,
-    booking_calls: &AtomicUsize,
-    otp_submitted: &Mutex<String>,
+    state: &MockState,
 ) {
+    let MockState {
+        base,
+        booking_calls,
+        otp_submitted,
+        bank_paid,
+    } = state;
+    // `TurkmenBankGateway` routes paygw calls through its own proxy prefix
+    // (`/paygw/altyn/...`) whenever the checkout URL lives on the proxy host, so
+    // match on the path that follows the prefix.
+    let paygw_path = match path
+        .strip_prefix("/paygw/altyn")
+        .or_else(|| path.strip_prefix("/paygw/senagat"))
+    {
+        Some(rest) => format!("/payment/rest{rest}"),
+        None => path.to_string(),
+    };
+    let path = paygw_path.as_str();
     match (method, path) {
         ("POST", "/api/v1/auth/login") => {
             write_resp(stream, 200, "application/json", r#"{"token":"api-e2e-1"}"#).await;
@@ -213,13 +247,16 @@ async fn handle_mock_request(
             write_resp(stream, 200, "application/json", &resp).await;
         }
         ("POST", "/payment/rest/getSessionStatus.do") => {
-            write_resp(
-                stream,
-                200,
-                "application/json",
-                r#"{"orderStatus":0,"remainingSecs":900,"amount":"256.00"}"#,
-            )
-            .await;
+            // Mirrors a real RBS: orderStatus is 2 only after the bank accepted the OTP.
+            let order_status = if bank_paid.load(Ordering::SeqCst) {
+                2
+            } else {
+                0
+            };
+            let resp = format!(
+                r#"{{"orderStatus":{order_status},"remainingSecs":900,"amount":"256.00"}}"#
+            );
+            write_resp(stream, 200, "application/json", &resp).await;
         }
         ("POST", "/payment/rest/processform.do") => {
             let resp = format!(
@@ -235,15 +272,35 @@ async fn handle_mock_request(
         }
         ("POST", "/acs/submit") => {
             *otp_submitted.lock().await = body.to_string();
-            write_resp(
-                stream,
-                200,
-                "text/html",
-                "<html><body>Üstünlikli töleg tamamlandy</body></html>",
-            )
-            .await;
+            if body.contains("otp=654321") {
+                // OTP accepted: the bank now reports orderStatus == 2 on the next poll.
+                bank_paid.store(true, Ordering::SeqCst);
+                write_resp(
+                    stream,
+                    200,
+                    "text/html",
+                    "<html><body>Üstünlikli töleg tamamlandy</body></html>",
+                )
+                .await;
+            } else {
+                // Wrong OTP: RBS re-renders the OTP form with an error message.
+                let html = format!(
+                    r#"<html><body><p>Неверный код подтверждения. Попробуйте ещё раз.</p><form action="{base}/acs/submit" method="post"><input type="hidden" name="creq" value="abc" /><input type="text" name="otp" /></form></body></html>"#
+                );
+                write_resp(stream, 200, "text/html", &html).await;
+            }
         }
         _ => write_resp(stream, 404, "text/plain", "not found").await,
+    }
+}
+
+/// On failure, surface the stored audit log — it names the exact step that
+/// refused to claim a sale, which is the whole point of the payment-truth layer.
+fn dump_task_log(repo: &SqliteTaskRepository, task_id: i64) {
+    if let Ok(logs) = repo.get_logs(task_id, 100) {
+        for entry in &logs {
+            eprintln!("task log [{:?}] {}", entry.level, entry.message);
+        }
     }
 }
 
@@ -255,30 +312,28 @@ async fn air_sniper_end_to_end_booking_and_rbs_3ds_payment_succeeds() {
 
     let booking_calls = Arc::new(AtomicUsize::new(0));
     let otp_submitted = Arc::new(Mutex::new(String::new()));
-    let booking_calls_srv = Arc::clone(&booking_calls);
-    let otp_submitted_srv = Arc::clone(&otp_submitted);
-    let base_url_srv = base_url.clone();
+    let bank_paid = Arc::new(AtomicBool::new(false));
+    let state = MockState {
+        base: base_url.clone(),
+        booking_calls: Arc::clone(&booking_calls),
+        otp_submitted: Arc::clone(&otp_submitted),
+        bank_paid: Arc::clone(&bank_paid),
+    };
 
     tokio::spawn(async move {
         loop {
             let Ok((mut stream, _)) = listener.accept().await else {
                 break;
             };
-            let booking_calls = Arc::clone(&booking_calls_srv);
-            let otp_submitted = Arc::clone(&otp_submitted_srv);
-            let base = base_url_srv.clone();
+            let state = MockState {
+                base: state.base.clone(),
+                booking_calls: Arc::clone(&state.booking_calls),
+                otp_submitted: Arc::clone(&state.otp_submitted),
+                bank_paid: Arc::clone(&state.bank_paid),
+            };
             tokio::spawn(async move {
                 if let Some((method, path, body)) = read_req(&mut stream).await {
-                    handle_mock_request(
-                        &mut stream,
-                        &method,
-                        &path,
-                        &body,
-                        &base,
-                        &booking_calls,
-                        &otp_submitted,
-                    )
-                    .await;
+                    handle_mock_request(&mut stream, &method, &path, &body, &state).await;
                 }
             });
         }
@@ -370,13 +425,18 @@ async fn air_sniper_end_to_end_booking_and_rbs_3ds_payment_succeeds() {
         .await
         .unwrap();
 
+    if !matches!(outcome, TaskOutcome::Completed { .. }) {
+        dump_task_log(&repo, task.id);
+    }
     assert!(
         matches!(outcome, TaskOutcome::Completed { .. }),
         "expected Completed outcome, got {outcome:?}"
     );
     assert_eq!(booking_calls.load(Ordering::SeqCst), 1);
-    assert_eq!(host.otp_requests.load(Ordering::SeqCst), 1);
+    // First OTP is rejected by the bank (error form), the retry is accepted.
+    assert_eq!(host.otp_requests.load(Ordering::SeqCst), 2);
     assert!(otp_submitted.lock().await.contains("otp=654321"));
+    assert!(bank_paid.load(Ordering::SeqCst));
     let saved = repo.get_task(task.id).await.unwrap().unwrap();
     assert_eq!(saved.status, TaskStatus::Completed);
     let hold = saved.booking_hold.expect("saved booking hold");

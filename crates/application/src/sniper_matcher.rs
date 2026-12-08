@@ -215,6 +215,7 @@ impl SniperRunner {
         now_ms: i64,
         host: &Arc<dyn CheckoutHostBridge>,
         sink: &Arc<dyn TaskEventSink>,
+        cancel: &CancellationToken,
     ) -> Result<Option<TaskOutcome>, DomainError> {
         let is_midnight = matches!(cfg.trigger, TriggerMode::MidnightRelease { .. });
         let mut active: Vec<(String, TripOffer)> = candidates
@@ -335,6 +336,16 @@ impl SniperRunner {
                 self.repo.mark_booking_locked(task_id, &hold).await?;
                 sink.on_status_changed(task_id, TaskStatus::BookingLocked);
                 sink.on_booking_locked(task_id, &hold);
+
+                // Never take money after an explicit user cancel (Stop can land
+                // exactly while the hold/3DS prompt is showing). Release the
+                // inventory first so the seat is not blocked.
+                if cancel.is_cancelled() {
+                    let _ = provider.cancel_booking(&hold, cfg.locale).await;
+                    let msg = crate::sniper_logs::log_cancelled_before_charge(cfg.locale);
+                    self.emit_log(task_id, LogLevel::Warn, msg, sink).await;
+                    return Err(DomainError::Cancelled);
+                }
 
                 let outcome = finalize_hold_payment(
                     &self.registry,

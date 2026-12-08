@@ -195,6 +195,7 @@ impl SniperRunner {
                     now_ms,
                     host,
                     sink,
+                    cancel,
                 )
                 .await
             {

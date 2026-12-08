@@ -15,6 +15,7 @@ import tm.veloxpass.core.model.CreateSniperTaskRequest
 import tm.veloxpass.core.model.LicenseUiState
 import tm.veloxpass.core.model.PassengerDraft
 import tm.veloxpass.core.model.PaymentOutcomeDomain
+import tm.veloxpass.core.model.PaymentReconcileDomain
 import tm.veloxpass.core.model.PaymentSessionInfoDomain
 import tm.veloxpass.core.model.RailLiveTripAvailabilityDomain
 import tm.veloxpass.core.model.SavedCardProfile
@@ -354,6 +355,24 @@ class VeloxRepository @Inject constructor(
             bank.toFfi(),
             mdOrder,
             language.value.toFfi(),
+        ).toDomain()
+    }
+
+    /**
+     * Ask the bank whether a task was really paid and persist the verdict.
+     * This is the only path that may report "ticket bought" for a fallback/3DS
+     * flow — a URL redirect alone is not proof of payment.
+     */
+    suspend fun reconcileTaskPayment(
+        taskId: Long,
+        bank: VaultBankKind,
+        mdOrder: String,
+    ): Result<PaymentReconcileDomain> = runFfiCatching {
+        runtime.requireEngine().reconcileTaskPayment(
+            taskId = taskId,
+            bank = bank.toFfi(),
+            mdOrder = mdOrder,
+            locale = language.value.toFfi(),
         ).toDomain()
     }
 }

@@ -2,6 +2,14 @@ package tm.veloxpass.feature.checkout
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import tm.veloxpass.core.designsystem.CyberPalette
+import tm.veloxpass.core.designsystem.TacticalPrimaryButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -49,9 +58,12 @@ fun CheckoutScreen(
         viewModel.refreshPaymentStatus()
     }
 
+    // Attach synchronously in composition so any effect below (and the WebView
+    // callback) always sees a hold — otherwise the first reconcile is a no-op.
+    remember(hold.holdId) { viewModel.attachHold(hold) }
+
     LaunchedEffect(hold.holdId) {
         TicketAlarmPlayer.stopAlarm(ctx)
-        viewModel.attachHold(hold)
     }
 
     LaunchedEffect(state.completed) {
@@ -136,6 +148,17 @@ private fun CheckoutBodyContent(
             onSwitchBackupCard = onSwitchBackupCard,
         )
 
+        // Never claim success we cannot prove: the bank has not confirmed yet.
+        if (state.awaitingBankConfirmation && !state.completed) {
+            PaymentUnconfirmedBanner(
+                onOpenBankPage = {
+                    val url = state.fallbackUrl
+                    if (url.isNullOrBlank()) onOpenBankPage() else onOpenFullScreen()
+                },
+                onVerify = onVerify,
+            )
+        }
+
         CheckoutPaymentStepContent(
             hold = hold,
             state = state,
@@ -206,5 +229,41 @@ private fun CheckoutPaymentStepContent(
             onPayClick = onPayClick,
             onOpenBankPage = onOpenBankPage,
         )
+    }
+}
+
+@Composable
+private fun PaymentUnconfirmedBanner(
+    onOpenBankPage: () -> Unit,
+    onVerify: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = CyberPalette.CardSurface,
+        border = BorderStroke(1.dp, CyberPalette.Amber.copy(alpha = 0.45f)),
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.err_payment_unconfirmed),
+                color = CyberPalette.TextPrimary,
+                fontSize = 12.sp,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TacticalSecondaryButton(
+                    text = stringResource(R.string.sniper_continue_payment),
+                    onClick = onOpenBankPage,
+                    modifier = Modifier.weight(1f),
+                )
+                TacticalPrimaryButton(
+                    text = stringResource(R.string.sniper_verify_payment),
+                    onClick = onVerify,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
     }
 }

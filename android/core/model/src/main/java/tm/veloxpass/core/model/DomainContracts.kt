@@ -111,6 +111,8 @@ data class HoldSummaryDomain(
 )
 
 data class BookingHoldDomain(
+    /** Owning sniper task, when the hold came from a task (0 = ad-hoc hold). */
+    val taskId: Long = 0L,
     val holdId: String,
     val checkoutUrl: String,
     val bank: VaultBankKind,
@@ -299,7 +301,23 @@ sealed interface PaymentOutcomeDomain {
 data class PaymentSessionInfoDomain(
     val remainingSecs: Long? = null,
     val isPaid: Boolean = false,
+    /** Intermediate bank page the customer may still have to finish. */
+    val redirectUrl: String? = null,
 )
+
+/**
+ * Verdict of a payment reconciliation round-trip. Mirrors the Rust
+ * `PaymentReconcile` enum: only [Paid] may be shown as "ticket bought".
+ */
+sealed interface PaymentReconcileDomain {
+    data object NotPayable : PaymentReconcileDomain
+    data object Paid : PaymentReconcileDomain
+    data object Expired : PaymentReconcileDomain
+    data class Pending(
+        val remainingSecs: Long? = null,
+        val resumeUrl: String? = null,
+    ) : PaymentReconcileDomain
+}
 
 fun formatDirhamAsTmt(dirham: Long): String {
     val manat = dirham / 100L

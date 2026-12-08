@@ -61,3 +61,44 @@ pub(crate) fn log_price_skipped(
         Locale::En => format!("Skipped {service} ({date}): {est} > max {max}"),
     }
 }
+
+pub(crate) fn log_payment_unconfirmed(locale: Locale, service: &str) -> String {
+    match locale {
+        Locale::Tk => format!(
+            "{service}: bank tassyklamady — sahypa açylmaly. \
+             Töleg barlanýar (bilet \"alynan\" hasap edilmeýär)"
+        ),
+        Locale::Ru => format!(
+            "{service}: банк не подтвердил оплату — нужна страница банка. \
+             Статус проверяется (билет НЕ считается купленным)"
+        ),
+        Locale::En => format!(
+            "{service}: bank did not confirm payment — customer page required. \
+             Reconciling (ticket NOT marked as bought)"
+        ),
+    }
+}
+
+pub(crate) fn log_payment_confirmed(locale: Locale, service: &str) -> String {
+    match locale {
+        Locale::Tk => format!("{service}: töleg bank tarapyndan tassyklandy"),
+        Locale::Ru => format!("{service}: оплата подтверждена банком"),
+        Locale::En => format!("{service}: payment confirmed by bank"),
+    }
+}
+
+pub(crate) fn log_payment_still_pending(locale: Locale) -> &'static str {
+    match locale {
+        Locale::Tk => "Bank entek tassyklamady; birazdan ýene barlarys",
+        Locale::Ru => "Банк ещё не подтвердил; повторим проверку позже",
+        Locale::En => "Bank has not confirmed yet; we will re-check shortly",
+    }
+}
+
+pub(crate) fn log_cancelled_before_charge(locale: Locale) -> &'static str {
+    match locale {
+        Locale::Tk => "Tölegden öň saklandy: ýer goýberildi, töleg alynmady",
+        Locale::Ru => "Отменено до списания: место освобождено, оплата не проводилась",
+        Locale::En => "Cancelled before charge: hold released, no money taken",
+    }
+}

@@ -240,11 +240,12 @@ impl PaymentGateway for TurkmenBankGateway {
         let session = self
             .fetch_session_status_at(&rest_base, md_order, locale)
             .await?;
+        // Already paid (e.g. crash-recovered task): idempotent, no second charge.
         if session.order_status == Some(2) {
-            return Ok(PaymentOutcome::Redirected {
-                target_url: session.redirect.unwrap_or_default(),
-            });
+            return Ok(PaymentOutcome::Completed);
         }
+        // An intermediate redirect before any charge request means the customer
+        // still has to finish on the bank page; it is not a payment.
         if let Some(redirect) = session.redirect {
             return Ok(PaymentOutcome::Redirected {
                 target_url: redirect,
@@ -388,9 +389,18 @@ impl PaymentGateway for TurkmenBankGateway {
             .as_deref()
             .and_then(|s| s.replace(' ', "").parse::<f64>().ok())
             .map(|v| (v * 100.0).round() as u64);
+        // `orderStatus == 2` is the bank's own confirmation. A `redirect` field
+        // only means "open this next" (ACS/receipt) and must NEVER be treated as
+        // proof of payment — that would mark an abandoned 3DS as a sold ticket.
+        let is_paid = status.order_status == Some(2);
         Ok(PaymentSessionInfo {
             remaining_secs: status.remaining_secs,
-            is_paid: status.order_status == Some(2) || status.redirect.is_some(),
+            is_paid,
+            redirect_url: if is_paid {
+                None
+            } else {
+                status.redirect.filter(|u| !u.trim().is_empty())
+            },
             amount_dirham,
         })
     }

@@ -16,7 +16,7 @@ use crate::dto_common::{
 };
 use crate::dto_offers::FfiTripOffer;
 use crate::dto_payment::{
-    FfiAcsHiddenField, FfiBookingHold, FfiCardCredentials, FfiPaymentOutcome,
+    FfiAcsHiddenField, FfiBookingHold, FfiCardCredentials, FfiPaymentOutcome, FfiPaymentReconcile,
     FfiPaymentSessionInfo, FfiTicketPass,
 };
 use crate::dto_tasks::{FfiSniperTask, FfiSniperTaskConfig, FfiTaskOutcome};
@@ -395,6 +395,33 @@ impl VeloxEngine {
         Ok(out.into())
     }
 
+    /// Reconcile a possibly-paid order against the bank and update task state.
+    ///
+    /// This is the only entry point that may move a task to `Completed` from the
+    /// UI side; `is_paid` is true solely when the bank reports `orderStatus == 2`.
+    pub async fn reconcile_task_payment(
+        &self,
+        task_id: i64,
+        bank: FfiBankKind,
+        md_order: String,
+        locale: FfiLocale,
+    ) -> Result<FfiPaymentReconcile, FfiError> {
+        let loc: Locale = locale.into();
+        let repo: Arc<dyn TaskRepository> = self.storage.clone();
+        let verdict = velox_application::payment_reconcile::reconcile_task_payment(
+            &self.registry,
+            &repo,
+            task_id,
+            bank.into(),
+            &md_order,
+            loc,
+        )
+        .await
+        .map_err(|e| FfiError::from_domain(e, loc))?;
+        Ok(verdict.into())
+    }
+
+    /// Read-only peek at the bank session without mutating task state.
     pub async fn get_payment_session_info(
         &self,
         bank: FfiBankKind,

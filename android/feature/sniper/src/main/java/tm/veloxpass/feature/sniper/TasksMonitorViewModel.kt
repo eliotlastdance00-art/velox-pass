@@ -1,6 +1,7 @@
 package tm.veloxpass.feature.sniper
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -18,6 +19,7 @@ import tm.veloxpass.core.data.classifyFfiError
 import tm.veloxpass.core.model.AppLanguage
 import tm.veloxpass.core.model.SchedulePrefill
 import tm.veloxpass.core.model.SniperTaskDomain
+import tm.veloxpass.core.model.TaskStatusDomain
 import tm.veloxpass.core.model.TaskLogDomain
 import tm.veloxpass.core.model.TransportVertical
 import tm.veloxpass.core.security.OtpCaptureBus
@@ -42,6 +44,9 @@ class TasksMonitorViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(TasksMonitorUiState())
     val uiState: StateFlow<TasksMonitorUiState> = _uiState.asStateFlow()
 
+    /** `taskId -> last reconcile attempt (elapsedRealtime ms)` — anti-storm guard. */
+    private val lastReconcileAt = java.util.concurrent.ConcurrentHashMap<Long, Long>()
+
     val runningTaskIds: StateFlow<Set<Long>> = SniperEventBus.runningTaskIds
     val awaitingOtpTaskId: StateFlow<Long?> = SniperEventBus.awaitingOtpTaskId
     val language: StateFlow<AppLanguage> = repo.language
@@ -63,6 +68,7 @@ class TasksMonitorViewModel @Inject constructor(
 
     init {
         refresh()
+        reconcilePendingPayments()
         viewModelScope.launch {
             SniperEventBus.events.collect { event ->
                 when (event) {
@@ -75,6 +81,28 @@ class TasksMonitorViewModel @Inject constructor(
                         }
                     }
                 }
+            }
+        }
+    }
+
+    /**
+     * A `Paying` task means the bank never confirmed. Ask the bank now instead of
+     * leaving a dead-end row: it either completes the sale or expires the hold.
+     */
+    fun reconcilePendingPayments() {
+        viewModelScope.launch {
+            val pending = repo.listTasks().getOrDefault(emptyList())
+                .filter { it.status == TaskStatusDomain.PAYING }
+            for (task in pending) {
+                val hold = task.bookingHold ?: continue
+                val mdOrder = hold.mdOrder ?: continue
+                if (mdOrder.isBlank()) continue
+                val now = SystemClock.elapsedRealtime()
+                val last = lastReconcileAt[task.id] ?: 0L
+                if (now - last < RECONCILE_MIN_GAP_MS) continue
+                lastReconcileAt[task.id] = now
+                repo.reconcileTaskPayment(task.id, hold.bank, mdOrder)
+                    .onSuccess { refresh() }
             }
         }
     }
@@ -242,3 +270,5 @@ class TasksMonitorViewModel @Inject constructor(
         )
     }
 }
+
+private const val RECONCILE_MIN_GAP_MS = 20_000L

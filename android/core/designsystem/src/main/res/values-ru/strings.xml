@@ -458,4 +458,7 @@
     <string name="schedule_try_air_corridor">Проверить авиарейсы по этому маршруту</string>
     <string name="checkout_urgent_rescue_fmt">Бронь сгорит через %1$s — завершите оплату, иначе места автоматически освободятся.</string>
     <string name="checkout_switch_backup_card_fmt">Резервная карта (•••• %1$s)</string>
+    <string name="err_payment_unconfirmed">Банк ещё не подтвердил оплату — завершите страницу банка и нажмите «Проверить». Не закрывайте приложение.</string>
+    <string name="sniper_continue_payment">ПРОДОЛЖИТЬ · ЗАВЕРШИТЬ 3DS</string>
+    <string name="sniper_verify_payment">ПРОВЕРИТЬ ОПЛАТУ</string>
 </resources>

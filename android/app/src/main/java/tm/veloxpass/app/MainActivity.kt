@@ -28,6 +28,12 @@ class MainActivity : AppCompatActivity() {
         super.attachBaseContext(LocaleManager.localizedContext(newBase, saved))
     }
 
+    override fun onResume() {
+        super.onResume()
+        // Returning from the bank/3DS page: ask the bank whether we were paid.
+        viewModel.onAppForegrounded()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),

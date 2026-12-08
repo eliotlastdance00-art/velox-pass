@@ -35,16 +35,27 @@ This roadmap guides the incremental, defect-free rebuild from `auto-bilet` into 
 - [x] Build `Airports` registry (`ASB`, `KRW`, `MYP`, `TAZ`, `CRZ`, `LBZ`, `BKN` + `GetInternalPorts` merge).
 - [x] Implement `AviationProvider` (`TransportProvider` + `AuthProvider`), `CaptchaPrompt` port, and `AirCriteria` (flight numbers, cabin class, direct-only, baggage/refund flags, fare cap).
 - [x] Add offline JSON parser tests and fake-backend integration tests (`Air` domestic search, captcha prompt, booking hold, customer ticket history).
-- [ ] Add International Aviation support (`.tm` external + `.com` DRCT + `.tr` fallback) in follow-up issue.
+- [x] Add International Aviation support (`.tm` external + `.com` DRCT + `.tr` fallback) in follow-up issue.
 
 ## Phase 5 — Android Multi-Module UI (`:core:*` + `:feature:*`)
-- [ ] Build `:core:designsystem` (V-Pass dark cyber theme, Rail + Air icons, reusable badges/cards).
-- [ ] Build `:core:security` (`SecureVault`, Biometrics, SMS/Notification OTP capture).
-- [ ] Build `:core:data` (Repositories + `CancellationException`-safe suspend wrappers over `app_ffi`).
-- [ ] Build `:feature:schedule` (Rail / Air switcher + 5-day radar + Air fare search).
-- [ ] Build `:feature:sniper` (Modular 4-step Task Builder adapting step 2/3 cleanly to `Rail` or `Air` + TasksMonitor).
-- [ ] Build `:feature:tickets` (Unified `Next Trip` hero supporting Rail QR codes and Air PNR / Boarding Passes).
-- [ ] Build `:feature:checkout`, `:feature:auth`, `:feature:vault`.
+- [x] Build `:core:designsystem` (V-Pass dark cyber theme, Rail + Air icons, reusable badges/cards).
+- [x] Build `:core:security` (`SecureVault`, Biometrics, SMS/Notification OTP capture).
+- [x] Build `:core:data` (Repositories + `CancellationException`-safe suspend wrappers over `app_ffi`).
+- [x] Build `:feature:schedule` (Rail / Air switcher + 5-day radar + Air fare search).
+- [x] Build `:feature:sniper` (Modular 4-step Task Builder adapting step 2/3 cleanly to `Rail` or `Air` + TasksMonitor).
+- [x] Build `:feature:tickets` (Unified `Next Trip` hero supporting Rail QR codes and Air PNR / Boarding Passes).
+- [x] Build `:feature:checkout`, `:feature:auth`, `:feature:vault`.
+
+## Phase 5.5 — Payment Truth Layer (2026-12-08)
+- [x] Split `PaymentOutcome::Redirected` (customer action) from verified success; only the bank's
+      `orderStatus == 2` may mark a task `Completed`.
+- [x] `application::payment_reconcile` — single reconcile entry point + `reconcile_task_payment` FFI.
+- [x] `get_session_info().is_paid` no longer inferred from a redirect URL.
+- [x] ACS pages that cannot be driven are `NoActionablePage` → customer fallback (never "paid").
+- [x] Cancel-token check before charging; hold released on user cancel.
+- [x] Android: `Paying` tasks are reconciled on app resume / service wake / monitor open, and get a
+      "continue 3DS" action instead of a dead end.
+- [x] Android 14+: `ServiceCompat.startForeground(..., FOREGROUND_SERVICE_TYPE_DATA_SYNC)`.
 
 ## Phase 6 — Cutover & Verification
 - [ ] End-to-end verification on real device (Rail dry-run + Air dry-run, `00:00` alarm wake-up, background service, SMS auto-OTP, 1-step checkout).

@@ -5,14 +5,26 @@ use velox_domain::model::task::{
     LogLevel, PaymentPolicy, SniperTaskConfig, TaskOutcome, TaskStatus,
 };
 use velox_domain::model::ticket::{BookingHold, PaymentOutcome};
-use velox_domain::ports::{CheckoutHostBridge, TaskEventSink, TaskRepository};
+use velox_domain::ports::{CheckoutHostBridge, PaymentGateway, TaskEventSink, TaskRepository};
 
+use crate::payment_reconcile::{classify_session, PaymentReconcile};
 use crate::registry::ProviderRegistry;
+use crate::sniper_logs::{log_payment_still_pending, log_payment_unconfirmed};
 
 const MAX_OTP_ATTEMPTS: usize = 2;
+/// Short in-band retries before we hand control back to the customer.
+///
+/// A real bank needs a moment to flip `orderStatus` to 2 after the ACS page, so
+/// the loop is generous enough (≈4 s) to ride that out — but a *silent* bank is
+/// never turned into a fake success: after the last attempt the task stays
+/// `Paying` and the customer gets the bank page.
+const REDIRECT_SETTLE_ATTEMPTS: usize = 9;
+const REDIRECT_SETTLE_DELAY: std::time::Duration = std::time::Duration::from_millis(500);
 
-/// Reconciles payment session status (`get_session_info`) before charging and
-/// executes bank checkout + 3DS OTP challenges cleanly.
+/// Orchestrates card charge + 3DS OTP, and — critically — **never reports a sale
+/// the bank has not confirmed**. Any `Redirected` outcome is settled by asking
+/// the bank for `orderStatus`; if the bank stays silent the task remains
+/// `Paying` and the customer gets the bank page (`AcsFallbackPending`).
 pub async fn finalize_hold_payment(
     registry: &Arc<ProviderRegistry>,
     repo: &Arc<dyn TaskRepository>,
@@ -32,10 +44,11 @@ pub async fn finalize_hold_payment(
     };
 
     let gateway = registry.gateway(hold.bank)?;
+    let md_order = hold.md_order.clone();
 
     // Idempotent pre-check: reconcile with bank RBS before transitioning to Paying / charging.
-    if let Some(ref md_order) = hold.md_order {
-        match gateway.get_session_info(md_order, cfg.locale).await {
+    if let Some(ref order) = md_order {
+        match gateway.get_session_info(order, cfg.locale).await {
             Ok(session) => {
                 if session.is_paid {
                     repo.mark_completed(task_id).await?;
@@ -76,17 +89,36 @@ pub async fn finalize_hold_payment(
 
     for attempt in 0..=MAX_OTP_ATTEMPTS {
         match outcome {
-            PaymentOutcome::Completed | PaymentOutcome::Redirected { .. } => {
+            PaymentOutcome::Completed => {
                 repo.mark_completed(task_id).await?;
                 sink.on_status_changed(task_id, TaskStatus::Completed);
                 return Ok(TaskOutcome::Completed { hold });
             }
+            PaymentOutcome::Redirected { target_url } => {
+                return settle_redirect(
+                    &gateway,
+                    repo,
+                    task_id,
+                    cfg,
+                    &hold,
+                    md_order.as_deref(),
+                    &target_url,
+                    sink,
+                )
+                .await;
+            }
             PaymentOutcome::AcsFallbackRequired { action_url } => {
-                sink.on_acs_fallback(task_id, hold.bank, &action_url);
-                return Ok(TaskOutcome::AcsFallbackPending {
-                    bank: hold.bank,
-                    action_url,
-                });
+                return settle_redirect(
+                    &gateway,
+                    repo,
+                    task_id,
+                    cfg,
+                    &hold,
+                    md_order.as_deref(),
+                    &action_url,
+                    sink,
+                )
+                .await;
             }
             PaymentOutcome::AcsOtpRequired { challenge } => {
                 if attempt == MAX_OTP_ATTEMPTS {
@@ -122,4 +154,72 @@ pub async fn finalize_hold_payment(
     }
 
     Err(DomainError::WrongOtp)
+}
+
+/// The bank sent us somewhere and did not confirm the sale. Ask the bank
+/// (`orderStatus`) a couple of times; only a real confirmation completes.
+#[allow(clippy::too_many_arguments)]
+async fn settle_redirect(
+    gateway: &Arc<dyn PaymentGateway>,
+    repo: &Arc<dyn TaskRepository>,
+    task_id: i64,
+    cfg: &SniperTaskConfig,
+    hold: &BookingHold,
+    md_order: Option<&str>,
+    target_url: &str,
+    sink: &Arc<dyn TaskEventSink>,
+) -> Result<TaskOutcome, DomainError> {
+    let mut verdict = PaymentReconcile::Pending {
+        remaining_secs: None,
+        resume_url: None,
+    };
+    if let Some(order) = md_order.filter(|o| !o.trim().is_empty()) {
+        for attempt in 0..REDIRECT_SETTLE_ATTEMPTS {
+            if attempt > 0 {
+                tokio::time::sleep(REDIRECT_SETTLE_DELAY).await;
+            }
+            match gateway.get_session_info(order, cfg.locale).await {
+                Ok(info) => {
+                    verdict = classify_session(&info);
+                    if verdict.is_paid() {
+                        repo.mark_completed(task_id).await?;
+                        sink.on_status_changed(task_id, TaskStatus::Completed);
+                        return Ok(TaskOutcome::Completed { hold: hold.clone() });
+                    }
+                }
+                Err(DomainError::OrderAlreadyPaid) => {
+                    repo.mark_completed(task_id).await?;
+                    sink.on_status_changed(task_id, TaskStatus::Completed);
+                    return Ok(TaskOutcome::Completed { hold: hold.clone() });
+                }
+                Err(DomainError::PaymentExpired) => {
+                    verdict = PaymentReconcile::Expired;
+                    break;
+                }
+                // Network hiccup: do not turn it into a fake success or a fake failure.
+                Err(_) => continue,
+            }
+        }
+    }
+
+    if verdict.is_dead() {
+        return Err(DomainError::PaymentExpired);
+    }
+
+    let msg = log_payment_unconfirmed(cfg.locale, &hold.summary.service_number);
+    let _ = repo.append_log(task_id, LogLevel::Warn, &msg).await;
+    sink.on_log(task_id, LogLevel::Warn, &msg);
+    let still = log_payment_still_pending(cfg.locale);
+    let _ = repo.append_log(task_id, LogLevel::Warn, still).await;
+
+    let url = match verdict.resume_url() {
+        Some(u) => u.to_string(),
+        None if !target_url.trim().is_empty() => target_url.trim().to_string(),
+        None => hold.checkout_url.clone(),
+    };
+    sink.on_acs_fallback(task_id, hold.bank, &url);
+    Ok(TaskOutcome::AcsFallbackPending {
+        bank: hold.bank,
+        action_url: url,
+    })
 }
