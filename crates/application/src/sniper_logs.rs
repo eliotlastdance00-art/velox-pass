@@ -65,19 +65,16 @@ pub(crate) fn log_price_skipped(
 pub(crate) fn log_payment_unconfirmed(locale: Locale, service: &str) -> String {
     match locale {
         Locale::Tk => format!(
-            concat!(
-                "{service}: bank tassyklamady — sahypa açylmaly. ",
-                "Töleg barlanýar (bilet \"alynan\" hasap edilmeýär)"
-            )
+            "{service}: bank tassyklamady — sahypa açylmaly. \
+             Töleg barlanýar (bilet \"alynan\" hasap edilmeýär)"
         ),
         Locale::Ru => format!(
-            "{service}: банк не подтвердил оплату — нужна страница банка. Статус проверяется (билет НЕ считается купленным)"
+            "{service}: банк не подтвердил оплату — нужна страница банка. \
+             Статус проверяется (билет НЕ считается купленным)"
         ),
         Locale::En => format!(
-            concat!(
-                "{service}: bank did not confirm payment — customer page required. ",
-                "Reconciling (ticket NOT marked as bought)"
-            )
+            "{service}: bank did not confirm payment — customer page required. \
+             Reconciling (ticket NOT marked as bought)"
         ),
     }
 }
