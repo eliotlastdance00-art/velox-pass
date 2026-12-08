@@ -151,8 +151,13 @@ async fn handle_mock_request(
     otp_submitted: &Mutex<String>,
     bank_paid: &AtomicBool,
 ) {
-    // The bank gateway ignores booking URLs on a foreign host and talks to
-    // `proxy_origin`, so the mocked paygw lives under `base` as well.
+    // `TurkmenBankGateway` routes paygw calls through its own proxy prefix
+    // (`/paygw/altyn/...`) whenever the checkout URL lives on the proxy host, so
+    // match on the path that follows the prefix.
+    let path = path
+        .strip_prefix("/paygw/altyn")
+        .or_else(|| path.strip_prefix("/paygw/senagat"))
+        .unwrap_or(path);
     match (method, path) {
         ("POST", "/api/v1/auth/login") => {
             write_resp(stream, 200, "application/json", r#"{"token":"api-e2e-1"}"#).await;
