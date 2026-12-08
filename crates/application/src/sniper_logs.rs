@@ -102,3 +102,63 @@ pub(crate) fn log_cancelled_before_charge(locale: Locale) -> &'static str {
         Locale::En => "Cancelled before charge: hold released, no money taken",
     }
 }
+
+/// Explains a refusal from the sanity gate. The user must always know *why* the
+/// app did not buy, with both values, in their own language.
+pub(crate) fn log_sanity_violation(
+    locale: Locale,
+    service: &str,
+    violation: &crate::sanity_gate::SanityViolation,
+) -> String {
+    use crate::sanity_gate::SanityViolation;
+    match (locale, violation) {
+        (
+            Locale::Tk,
+            SanityViolation::PriceAboveBudget {
+                actual_dirham,
+                max_dirham,
+            },
+        ) => format!("{service}: töleg saklandy — {actual_dirham} TMT, çäk {max_dirham} TMT"),
+        (
+            Locale::Ru,
+            SanityViolation::PriceAboveBudget {
+                actual_dirham,
+                max_dirham,
+            },
+        ) => format!("{service}: оплата отменена — {actual_dirham} TMT, лимит {max_dirham} TMT"),
+        (
+            Locale::En,
+            SanityViolation::PriceAboveBudget {
+                actual_dirham,
+                max_dirham,
+            },
+        ) => format!("{service}: charge blocked — {actual_dirham} TMT, limit {max_dirham} TMT"),
+        (Locale::Tk, SanityViolation::DateNotRequested { got }) => {
+            format!("{service}: {got} senesi saýlanmady — ýer goýberildi")
+        }
+        (Locale::Ru, SanityViolation::DateNotRequested { got }) => {
+            format!("{service}: дата {got} не выбиралась — место освобождено")
+        }
+        (Locale::En, SanityViolation::DateNotRequested { got }) => {
+            format!("{service}: {got} was not a requested date — hold released")
+        }
+        (Locale::Tk, SanityViolation::TimeOutsideWindow { got, min, max }) => {
+            format!("{service}: {got} wagt aralykdan daşarda ({min:?}–{max:?}) — ýer goýberildi")
+        }
+        (Locale::Ru, SanityViolation::TimeOutsideWindow { got, min, max }) => {
+            format!("{service}: время {got} вне окна ({min:?}–{max:?}) — место освобождено")
+        }
+        (Locale::En, SanityViolation::TimeOutsideWindow { got, min, max }) => format!(
+            "{service}: departure {got} outside the window ({min:?}–{max:?}) — hold released"
+        ),
+        (Locale::Tk, SanityViolation::PassengerCountMismatch { expected, got }) => {
+            format!("{service}: {expected} ýolagçy soraldy, {got} ýer bar — ýer goýberildi")
+        }
+        (Locale::Ru, SanityViolation::PassengerCountMismatch { expected, got }) => {
+            format!("{service}: нужно мест: {expected}, доступно: {got} — место освобождено")
+        }
+        (Locale::En, SanityViolation::PassengerCountMismatch { expected, got }) => {
+            format!("{service}: {expected} passengers requested, {got} seats held — hold released")
+        }
+    }
+}

@@ -13,7 +13,7 @@ use velox_domain::model::transport::AvailabilityQuery;
 use velox_domain::ports::{CheckoutHostBridge, TaskEventSink, TransportProvider};
 
 use crate::payment_coordinator::finalize_hold_payment;
-use crate::sniper_filters::{compute_query_counts, departure_within_window, offer_matches_filters};
+use crate::sniper_filters::{compute_query_counts, offer_matches_filters};
 use crate::sniper_logs::{log_price_skipped, log_rate_limited};
 use crate::sniper_runner::{SniperRunner, EVAL_BATCH_CONCURRENCY, NON_MATCHING_COOLDOWN_MS};
 
@@ -317,20 +317,30 @@ impl SniperRunner {
                     Err(e) => return Err(e),
                 };
 
-                if !departure_within_window(cfg, &hold.summary.departure_at) {
+                // Final gate before spending money: price, date, window and seat
+                // count are re-checked against the *hold* (not the offer guess).
+                // A refusal always releases the inventory and is explained to the
+                // user, so "smart" never means "silently did nothing".
+                if let Err(violation) = crate::sanity_gate::check_hold(&hold, cfg) {
                     let _ = provider.cancel_booking(&hold, cfg.locale).await;
-                    non_matching_cache.insert(cache_key, now_ms + NON_MATCHING_COOLDOWN_MS);
-                    continue;
-                }
-
-                if let Some(max_dirham) = cfg.max_total_dirham {
-                    if hold.total_dirham > max_dirham {
-                        let _ = provider.cancel_booking(&hold, cfg.locale).await;
+                    let msg = crate::sniper_logs::log_sanity_violation(
+                        cfg.locale,
+                        &hold.summary.service_number,
+                        &violation,
+                    );
+                    self.emit_log(task_id, LogLevel::Warn, &msg, sink).await;
+                    if let crate::sanity_gate::SanityViolation::PriceAboveBudget {
+                        actual_dirham,
+                        max_dirham,
+                    } = violation
+                    {
                         return Err(DomainError::PriceLimitExceeded {
-                            actual_dirham: hold.total_dirham,
+                            actual_dirham,
                             max_dirham,
                         });
                     }
+                    non_matching_cache.insert(cache_key, now_ms + NON_MATCHING_COOLDOWN_MS);
+                    continue;
                 }
 
                 self.repo.mark_booking_locked(task_id, &hold).await?;
