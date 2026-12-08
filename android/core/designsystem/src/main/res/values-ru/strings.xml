@@ -321,6 +321,7 @@
     <string name="notif_otp_title_fmt">3DS OTP · %1$s</string>
     <string name="notif_otp_sent_fmt">SMS отправлен на %1$s</string>
     <string name="notif_otp_enter_prompt">Введите OTP-код банка</string>
+    <string name="notif_otp_task_fmt">Задача T-%1$d</string>
     <string name="notif_midnight_health_title">Предупреждение 00:00 TMT</string>
     <string name="notif_midnight_health_rail_body">ЖД-сессия неактивна — откройте VeloxPass и войдите до старта продаж в 00:00.</string>
     <string name="notif_midnight_health_air_body">Авиа-сессия неактивна — откройте VeloxPass и войдите до старта продаж в 00:00.</string>

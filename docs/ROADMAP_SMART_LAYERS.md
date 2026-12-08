@@ -13,7 +13,7 @@
 
 ---
 
-## 0. Where we are (status after PR #131)
+## 0. Where we are (status after PR #133)
 
 | Area | State |
 |---|---|
@@ -74,6 +74,8 @@ expired holds through `cancel_booking`.
 `OtpCaptureBus` waits on a global channel with a placeholder id `999_999L`.
 **Smart addition:** keyed waiters (`taskId → waiter`), plus "this OTP belongs to task 7" in the
 notification text.
+**Status:** ✅ shipped in PR #133 — `routeBankOtp` (named task → only waiter → oldest waiter),
+`T-<id>` reference in the quick-reply notification, and a no-fallback `deliverForTest` guard.
 **Size:** S/M. **Risk:** medium (touches the OTP path → must keep the current single-task behaviour as a
 fallback).
 
@@ -95,6 +97,8 @@ as the safety net.
 **Size:** M (governor + tests). **Risk:** medium — must be flag-gated and off by default until measured.
 **Acceptance:** a simulation test proves `Burst` never issues more than *N* calls and always yields to a
 `429` cooldown.
+**Status:** ✅ shipped in PR #132 as `acquire_polling()` + `infra_http::burst_lane`, **flag off by default**;
+nothing arms a window yet. Remaining step: arm/disarm from the task's release time. See `docs/ROADMAP_SMART_LAYERS.md`.
 
 ### B2. Adaptive poll pacing
 Instead of a constant 1.4 s, poll faster right after "sold out" flips and slower after repeated identical
@@ -188,8 +192,8 @@ Each row is already filed as an issue, in the order below (start from the top).
 | 3 | **A2** idempotent submit | #124 ✅ merged | data integrity before new features | S |
 | 3b | **A3** hold-lease sweep | #129 ✅ merged | stranded inventory | M |
 | 4 | **D3** provider health board | #125 ✅ (PR #131) | measurement before tuning | S |
-| 5 | **B1** release burst lane (flag-gated) | #123 | the actual competitive edge | M |
-| 6 | **A4** OTP routing by task | #126 | needed once >1 task runs | S/M |
+| 5 | **B1** release burst lane (flag-gated) | #123 ✅ (PR #132) | the actual competitive edge | M |
+| 6 | **A4** OTP routing by task | #126 ✅ (PR #133) | needed once >1 task runs | S/M |
 | 7 | Reproducible builds (lockfile + wrapper) | #127 | stability of the build itself | S/M |
 | 8 | **B2** adaptive pacing (uses D3 data) | — | efficiency | M |
 | 9 | **D1/D2** site-drift hardening | — | stability | M/S |
