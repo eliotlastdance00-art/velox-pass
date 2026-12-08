@@ -43,6 +43,30 @@ class MainViewModel @Inject constructor(
 
     val licenseGateEnabled: Boolean get() = featureConfig.licenseGateEnabled
 
+    private val lastReconcileAt = java.util.concurrent.ConcurrentHashMap<Long, Long>()
+
+    init {
+        // On every cold start, settle any order that the bank never confirmed
+        // (e.g. the customer closed the 3DS page). Only the bank can complete it.
+        reconcileUnconfirmedPayments()
+    }
+
+    fun reconcileUnconfirmedPayments() {
+        viewModelScope.launch {
+            val pending = repo.listTasks().getOrDefault(emptyList())
+                .filter { it.status == TaskStatusDomain.PAYING }
+            for (task in pending) {
+                val hold = task.bookingHold ?: continue
+                val mdOrder = hold.mdOrder ?: continue
+                if (mdOrder.isBlank()) continue
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (now - (lastReconcileAt[task.id] ?: 0L) < RECONCILE_MIN_GAP_MS) continue
+                lastReconcileAt[task.id] = now
+                repo.reconcileTaskPayment(task.id, hold.bank, mdOrder)
+            }
+        }
+    }
+
     val language: StateFlow<AppLanguage> = repo.language
     val ghostCloak: StateFlow<Boolean> = repo.ghostCloak
     val railAlive: StateFlow<Boolean> = repo.railAlive
@@ -63,6 +87,11 @@ class MainViewModel @Inject constructor(
 
     private val _panicBusy = MutableStateFlow(false)
     val panicBusy: StateFlow<Boolean> = _panicBusy.asStateFlow()
+
+    /** Called from `MainActivity.onResume` — returning from the bank page. */
+    fun onAppForegrounded() {
+        reconcileUnconfirmedPayments()
+    }
 
     private val _pendingPrefill = MutableStateFlow<SchedulePrefill?>(null)
     val pendingPrefill: StateFlow<SchedulePrefill?> = _pendingPrefill.asStateFlow()
@@ -226,3 +255,5 @@ class MainViewModel @Inject constructor(
 
     fun dismissCaptcha() = repo.captchaBridge.dismiss()
 }
+
+private const val RECONCILE_MIN_GAP_MS = 20_000L

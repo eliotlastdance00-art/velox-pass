@@ -339,6 +339,7 @@ impl PaymentGateway for FakeGateway {
         Ok(PaymentSessionInfo {
             remaining_secs: Some(150),
             is_paid: false,
+            redirect_url: None,
             amount_dirham: Some(4500),
         })
     }
@@ -914,6 +915,7 @@ async fn resume_locked_payment_skips_charge_if_get_session_info_reports_paid() {
             Ok(PaymentSessionInfo {
                 remaining_secs: Some(100),
                 is_paid: true,
+                redirect_url: None,
                 amount_dirham: Some(4500),
             })
         }

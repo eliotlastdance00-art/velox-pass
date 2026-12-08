@@ -20,6 +20,7 @@ import tm.veloxpass.core.model.AcsChallengeDomain
 import tm.veloxpass.core.model.AppErrorCode
 import tm.veloxpass.core.model.BookingHoldDomain
 import tm.veloxpass.core.model.PaymentOutcomeDomain
+import tm.veloxpass.core.model.PaymentReconcileDomain
 import tm.veloxpass.core.model.SavedCardProfile
 import tm.veloxpass.core.security.OtpCaptureBus
 import tm.veloxpass.core.security.SecureVault
@@ -36,7 +37,12 @@ data class CheckoutUiState(
     val otpCode: String = "",
     val remainingSecs: Long? = null,
     val fallbackUrl: String? = null,
+    /** Bank confirmed the sale (`orderStatus == 2`). */
     val completed: Boolean = false,
+    /** Customer still has a bank page to finish; money NOT confirmed yet. */
+    val awaitingBankConfirmation: Boolean = false,
+    /** Short, redaction-safe payment state line for the UI. */
+    val paymentHint: String? = null,
     val busy: Boolean = false,
     val errorMessage: String? = null,
 )
@@ -105,22 +111,58 @@ class CheckoutViewModel @Inject constructor(
         _uiState.update { it.copy(fallbackUrl = null, errorMessage = null) }
     }
 
+    /**
+     * Reconcile with the bank. Only `Paid` from the bank may set [completed] —
+     * a redirect URL or "Done" tap is never treated as a sold ticket.
+     */
     fun refreshPaymentStatus() {
         val hold = _uiState.value.hold ?: return
         val mdOrder = hold.mdOrder ?: return
         if (mdOrder.isBlank()) return
         viewModelScope.launch {
-            repo.getPaymentSessionInfo(hold.bank, mdOrder).onSuccess { info ->
-                if (info.isPaid) {
-                    countdownJob?.cancel()
-                    _uiState.update { it.copy(completed = true, fallbackUrl = null) }
-                } else {
-                    info.remainingSecs?.let { secs ->
-                        deadlineElapsedMs = SystemClock.elapsedRealtime() + secs * 1_000L
-                    }
-                    _uiState.update {
-                        it.copy(remainingSecs = info.remainingSecs ?: it.remainingSecs)
-                    }
+            repo.reconcileTaskPayment(hold.taskId, hold.bank, mdOrder)
+                .onSuccess { verdict -> handleReconcileVerdict(verdict) }
+                .onFailure { err ->
+                    _uiState.update { it.copy(errorMessage = classifyFfiError(err).message) }
+                }
+        }
+    }
+
+    private fun handleReconcileVerdict(verdict: PaymentReconcileDomain) {
+        when (verdict) {
+            is PaymentReconcileDomain.Paid -> {
+                countdownJob?.cancel()
+                _uiState.update {
+                    it.copy(completed = true, awaitingBankConfirmation = false, fallbackUrl = null)
+                }
+            }
+            is PaymentReconcileDomain.Pending -> {
+                verdict.remainingSecs?.let { secs ->
+                    deadlineElapsedMs = SystemClock.elapsedRealtime() + secs * 1_000L
+                }
+                _uiState.update {
+                    it.copy(
+                        remainingSecs = verdict.remainingSecs ?: it.remainingSecs,
+                        fallbackUrl = verdict.resumeUrl ?: it.fallbackUrl,
+                        awaitingBankConfirmation = true,
+                        busy = false,
+                    )
+                }
+            }
+            is PaymentReconcileDomain.Expired -> {
+                countdownJob?.cancel()
+                _uiState.update {
+                    it.copy(
+                        awaitingBankConfirmation = false,
+                        fallbackUrl = null,
+                        busy = false,
+                        paymentHint = errorToken(AppErrorCode.PAYMENT_EXPIRED),
+                    )
+                }
+            }
+            is PaymentReconcileDomain.NotPayable -> {
+                _uiState.update {
+                    it.copy(awaitingBankConfirmation = false, busy = false)
                 }
             }
         }
@@ -231,13 +273,37 @@ class CheckoutViewModel @Inject constructor(
             is PaymentOutcomeDomain.Completed -> {
                 smsJob?.cancel()
                 countdownJob?.cancel()
-                _uiState.update { it.copy(busy = false, completed = true, acsChallenge = null, fallbackUrl = null) }
+                _uiState.update {
+                    it.copy(
+                        busy = false,
+                        completed = true,
+                        acsChallenge = null,
+                        fallbackUrl = null,
+                        awaitingBankConfirmation = false,
+                        paymentHint = null,
+                    )
+                }
             }
             is PaymentOutcomeDomain.Redirected -> {
-                _uiState.update { it.copy(busy = false, fallbackUrl = outcome.targetUrl) }
+                _uiState.update {
+                    it.copy(
+                        busy = false,
+                        fallbackUrl = outcome.targetUrl.ifBlank { it.fallbackUrl },
+                        awaitingBankConfirmation = true,
+                        paymentHint = errorToken(AppErrorCode.PAYMENT_UNCONFIRMED),
+                    )
+                }
+                refreshPaymentStatus()
             }
             is PaymentOutcomeDomain.AcsFallbackRequired -> {
-                _uiState.update { it.copy(busy = false, fallbackUrl = outcome.actionUrl) }
+                _uiState.update {
+                    it.copy(
+                        busy = false,
+                        fallbackUrl = outcome.actionUrl,
+                        awaitingBankConfirmation = true,
+                        paymentHint = errorToken(AppErrorCode.PAYMENT_UNCONFIRMED),
+                    )
+                }
             }
             is PaymentOutcomeDomain.AcsOtpRequired -> {
                 _uiState.update {

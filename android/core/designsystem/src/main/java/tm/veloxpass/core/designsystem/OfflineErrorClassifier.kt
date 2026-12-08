@@ -53,6 +53,7 @@ private val staticErrorResMap: Map<AppErrorCode, Int> = mapOf(
     AppErrorCode.INVALID_CARD to R.string.err_invalid_card,
     AppErrorCode.CARD_DECLINED to R.string.err_card_declined,
     AppErrorCode.PAYMENT_EXPIRED to R.string.err_payment_expired,
+    AppErrorCode.PAYMENT_UNCONFIRMED to R.string.err_payment_unconfirmed,
     AppErrorCode.ORDER_ALREADY_PAID to R.string.err_order_already_paid,
     AppErrorCode.OTP_ATTEMPTS_EXCEEDED to R.string.err_otp_attempts_exceeded,
     AppErrorCode.PAYMENT_FAILED to R.string.err_payment_failed,

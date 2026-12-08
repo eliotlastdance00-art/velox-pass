@@ -38,6 +38,7 @@ impl PaymentGateway for MockGateway {
         Ok(PaymentSessionInfo {
             is_paid: false,
             remaining_secs: Some(120),
+            redirect_url: None,
             amount_dirham: Some(4395),
         })
     }
@@ -492,4 +493,268 @@ async fn transient_session_precheck_error_logs_warning_and_continues_to_payment(
             .any(|(lvl, msg)| *lvl == LogLevel::Warn && msg.contains("temporary bank timeout")),
         "expected warning log, got {logs:?}"
     );
+}
+
+// ---------------------------------------------------------------------------
+// Payment truth layer: a bank redirect must never be reported as a sold ticket.
+// See docs/CODE_REVIEW_2026-12-08.md §3.1 and application/payment_reconcile.rs.
+// ---------------------------------------------------------------------------
+
+struct RedirectOnlyGateway {
+    session_paid: bool,
+}
+
+#[async_trait]
+impl PaymentGateway for RedirectOnlyGateway {
+    fn bank(&self) -> BankKind {
+        BankKind::AltynAsyr
+    }
+
+    async fn get_session_info(
+        &self,
+        _md_order: &str,
+        _locale: Locale,
+    ) -> Result<PaymentSessionInfo, DomainError> {
+        Ok(PaymentSessionInfo {
+            remaining_secs: Some(90),
+            is_paid: self.session_paid,
+            redirect_url: None,
+            amount_dirham: Some(4395),
+        })
+    }
+
+    async fn submit_card_payment(
+        &self,
+        _hold: &BookingHold,
+        _card: &CardCredentials,
+        _locale: Locale,
+    ) -> Result<PaymentOutcome, DomainError> {
+        Ok(PaymentOutcome::AcsFallbackRequired {
+            action_url: "https://acs.example/3ds".into(),
+        })
+    }
+
+    async fn submit_acs_otp(
+        &self,
+        _action_url: &str,
+        _hidden_fields: &[(String, String)],
+        _otp_field_name: &str,
+        _otp: &str,
+    ) -> Result<PaymentOutcome, DomainError> {
+        unreachable!()
+    }
+}
+
+fn autopay_cfg() -> SniperTaskConfig {
+    SniperTaskConfig {
+        mode: TransportMode::Rail,
+        origin: LocationId::new("17"),
+        destination: LocationId::new("4"),
+        travel_dates: vec!["2026-12-01".into()],
+        return_date: None,
+        passengers: vec![],
+        contact: ContactInfo {
+            phone_digits: "63123456".into(),
+            email: "a@b.tm".into(),
+        },
+        criteria: BookingCriteria::Rail(RailCriteria::default()),
+        departure_time_min: None,
+        departure_time_max: None,
+        max_total_dirham: None,
+        trigger: TriggerMode::Immediate {
+            poll_interval_sec: 10,
+        },
+        payment_policy: PaymentPolicy::AutoPay {
+            card_profile_id: "card-1".into(),
+            bank: BankKind::AltynAsyr,
+        },
+        locale: Locale::Tk,
+        dry_run: false,
+    }
+}
+
+fn sample_hold() -> BookingHold {
+    BookingHold {
+        hold_id: "h-truth".into(),
+        checkout_url: "https://mpi.gov.tm/pay?mdOrder=truth-1".into(),
+        bank: BankKind::AltynAsyr,
+        md_order: Some("truth-1".into()),
+        total_dirham: 4395,
+        currency: Default::default(),
+        display_amount_minor: None,
+        expires_at_unix: None,
+        summary: HoldSummary {
+            mode: TransportMode::Rail,
+            service_number: "606".into(),
+            origin: "Aşgabat".into(),
+            destination: "Türkmenbaşy".into(),
+            departure_at: "2026-12-01T17:50:00+05:00".into(),
+            arrival_at: "2026-12-02T08:02:00+05:00".into(),
+            unit_label: "Wagon 4".into(),
+            total_dirham: 4395,
+            currency: Default::default(),
+            display_amount_minor: None,
+            pnr_or_booking_code: None,
+        },
+    }
+}
+
+#[tokio::test]
+async fn acs_fallback_never_marks_task_completed() {
+    let registry = Arc::new(
+        ProviderRegistry::new().register_gateway(Arc::new(RedirectOnlyGateway {
+            session_paid: false,
+        })),
+    );
+    let repo_impl = Arc::new(MockRepo {
+        status: Mutex::new(TaskStatus::BookingLocked),
+    });
+    let repo: Arc<dyn TaskRepository> = repo_impl.clone();
+    let host: Arc<dyn CheckoutHostBridge> = Arc::new(MockHost {
+        otp_idx: AtomicUsize::new(0),
+    });
+    let sink: Arc<dyn TaskEventSink> = Arc::new(NoopSink);
+
+    let outcome = finalize_hold_payment(
+        &registry,
+        &repo,
+        1,
+        &autopay_cfg(),
+        sample_hold(),
+        &host,
+        &sink,
+    )
+    .await
+    .unwrap();
+    assert!(
+        matches!(outcome, TaskOutcome::AcsFallbackPending { .. }),
+        "customer action must not be a Completed outcome"
+    );
+
+    assert_eq!(*repo_impl.status.lock().await, TaskStatus::Paying);
+}
+
+#[tokio::test]
+async fn redirect_outcome_is_pending_and_keeps_action_url() {
+    struct RedirectGateway;
+    #[async_trait]
+    impl PaymentGateway for RedirectGateway {
+        fn bank(&self) -> BankKind {
+            BankKind::AltynAsyr
+        }
+        async fn get_session_info(
+            &self,
+            _md_order: &str,
+            _locale: Locale,
+        ) -> Result<PaymentSessionInfo, DomainError> {
+            Ok(PaymentSessionInfo {
+                remaining_secs: Some(90),
+                is_paid: false,
+                redirect_url: None,
+                amount_dirham: Some(4395),
+            })
+        }
+        async fn submit_card_payment(
+            &self,
+            _hold: &BookingHold,
+            _card: &CardCredentials,
+            _locale: Locale,
+        ) -> Result<PaymentOutcome, DomainError> {
+            Ok(PaymentOutcome::Redirected {
+                target_url: "https://mpi.gov.tm/merchants/pay?mdOrder=truth-1".into(),
+            })
+        }
+        async fn submit_acs_otp(
+            &self,
+            _action_url: &str,
+            _hidden_fields: &[(String, String)],
+            _otp_field_name: &str,
+            _otp: &str,
+        ) -> Result<PaymentOutcome, DomainError> {
+            unreachable!()
+        }
+    }
+
+    let registry = Arc::new(ProviderRegistry::new().register_gateway(Arc::new(RedirectGateway)));
+    let repo: Arc<dyn TaskRepository> = Arc::new(MockRepo {
+        status: Mutex::new(TaskStatus::BookingLocked),
+    });
+    let host: Arc<dyn CheckoutHostBridge> = Arc::new(MockHost {
+        otp_idx: AtomicUsize::new(0),
+    });
+    let sink: Arc<dyn TaskEventSink> = Arc::new(NoopSink);
+
+    let outcome = finalize_hold_payment(
+        &registry,
+        &repo,
+        1,
+        &autopay_cfg(),
+        sample_hold(),
+        &host,
+        &sink,
+    )
+    .await
+    .unwrap();
+    match outcome {
+        TaskOutcome::AcsFallbackPending { action_url, .. } => {
+            assert!(action_url.contains("mpi.gov.tm"), "got {action_url}");
+        }
+        other => panic!("expected AcsFallbackPending, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn reconcile_marks_completed_only_when_bank_confirms() {
+    use velox_application::payment_reconcile::reconcile_task_payment;
+
+    let registry = Arc::new(
+        ProviderRegistry::new().register_gateway(Arc::new(RedirectOnlyGateway {
+            session_paid: true,
+        })),
+    );
+    let repo_impl = Arc::new(MockRepo {
+        status: Mutex::new(TaskStatus::Paying),
+    });
+    let repo: Arc<dyn TaskRepository> = repo_impl.clone();
+
+    let verdict = reconcile_task_payment(
+        &registry,
+        &repo,
+        1,
+        BankKind::AltynAsyr,
+        "truth-1",
+        Locale::Tk,
+    )
+    .await
+    .unwrap();
+    assert!(verdict.is_paid());
+    assert_eq!(*repo_impl.status.lock().await, TaskStatus::Completed);
+}
+
+#[tokio::test]
+async fn reconcile_leaves_task_paying_when_bank_is_silent() {
+    use velox_application::payment_reconcile::reconcile_task_payment;
+
+    let registry = Arc::new(
+        ProviderRegistry::new().register_gateway(Arc::new(RedirectOnlyGateway {
+            session_paid: false,
+        })),
+    );
+    let repo_impl = Arc::new(MockRepo {
+        status: Mutex::new(TaskStatus::Paying),
+    });
+    let repo: Arc<dyn TaskRepository> = repo_impl.clone();
+
+    let verdict = reconcile_task_payment(
+        &registry,
+        &repo,
+        1,
+        BankKind::AltynAsyr,
+        "truth-1",
+        Locale::Tk,
+    )
+    .await
+    .unwrap();
+    assert!(!verdict.is_paid());
+    assert_eq!(*repo_impl.status.lock().await, TaskStatus::Paying);
 }

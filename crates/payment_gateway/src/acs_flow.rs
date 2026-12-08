@@ -103,8 +103,10 @@ pub(crate) async fn run_acs_challenge(
                 }),
             }
         }
-        AcsParsedPage::Completed { html_or_redirect } => Ok(PaymentOutcome::Redirected {
-            target_url: html_or_redirect,
+        // No form to drive: hand the customer the real bank page instead of
+        // inventing a successful payment.
+        AcsParsedPage::NoActionablePage { .. } => Ok(PaymentOutcome::AcsFallbackRequired {
+            action_url: acs_url.to_string(),
         }),
     }
 }
@@ -151,7 +153,12 @@ pub(crate) async fn post_acs_otp(
         && !final_url.to_lowercase().contains("acs")
         && !final_url.to_lowercase().contains("3ds");
     if left_acs_gateway && !html.to_lowercase().contains("<form") {
-        return Ok(PaymentOutcome::Completed);
+        // We left the ACS gateway and got a plain page. That page may be a
+        // receipt, a decline notice, or an expired session — HTML alone cannot
+        // tell. Return the URL and let `get_session_info` decide the truth.
+        return Ok(PaymentOutcome::Redirected {
+            target_url: final_url,
+        });
     }
 
     let is_proxied = !action_url.starts_with("http");
@@ -198,25 +205,26 @@ pub(crate) async fn post_acs_otp(
             let callback_url = resp2.url().to_string();
             let callback_body = resp2.text().await.unwrap_or_default();
             let cb_proxied = !next_url.starts_with("http");
-            if matches!(
-                parse_acs_html_with_mode(
-                    bank,
-                    &auto_form.action,
-                    acs_origin.as_deref(),
-                    &callback_body,
-                    cb_proxied,
-                ),
-                AcsParsedPage::Completed { .. }
+            // Bank callback pages have many shapes and none of them prove that
+            // `orderStatus == 2`. Stay honest: ask the customer only when the
+            // bank did not give us an OTP screen, and let the caller reconcile.
+            match parse_acs_html_with_mode(
+                bank,
+                &auto_form.action,
+                acs_origin.as_deref(),
+                &callback_body,
+                cb_proxied,
             ) {
-                Ok(PaymentOutcome::Completed)
-            } else {
-                Ok(PaymentOutcome::AcsFallbackRequired {
+                AcsParsedPage::OtpChallenge { challenge } => {
+                    Ok(PaymentOutcome::AcsOtpRequired { challenge })
+                }
+                _ => Ok(PaymentOutcome::AcsFallbackRequired {
                     action_url: callback_url,
-                })
+                }),
             }
         }
-        AcsParsedPage::Completed { html_or_redirect } => Ok(PaymentOutcome::Redirected {
-            target_url: html_or_redirect,
+        AcsParsedPage::NoActionablePage { .. } => Ok(PaymentOutcome::AcsFallbackRequired {
+            action_url: action_url.to_string(),
         }),
     }
 }

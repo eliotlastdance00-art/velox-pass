@@ -458,4 +458,7 @@
     <string name="schedule_try_air_corridor">Şol ugur boýunça uçarlary barla</string>
     <string name="checkout_urgent_rescue_fmt">Bron %1$s soň ýatyr — häzir töläň, ýogsam orunlar awtomatiki boşar.</string>
     <string name="checkout_switch_backup_card_fmt">Ätiýaçlyk kart bilen töle (•••• %1$s)</string>
+    <string name="err_payment_unconfirmed">Bank entek tölegi tassyklamady — bank sahypasyny gutaryň, soň barlaň. Programmany ýapmaň.</string>
+    <string name="sniper_continue_payment">DOWAM ET · 3DS GUTAR</string>
+    <string name="sniper_verify_payment">TÖLEGI BARLA</string>
 </resources>

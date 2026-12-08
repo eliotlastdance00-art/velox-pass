@@ -39,7 +39,12 @@ pub struct AcsAutoSubmitForm {
 pub enum AcsParsedPage {
     OtpChallenge { challenge: AcsChallenge },
     AutoSubmit(AcsAutoSubmitForm),
-    Completed { html_or_redirect: String },
+    /// The challenge HTML contains **no** form (`authForm`) and no ACS submit
+    /// action, so there is no way to drive it programmatically. This is NOT a
+    /// completed payment: the customer still has to finish on the bank page.
+    /// Renamed from `Completed` because the old name caused the application
+    /// layer to mark such tasks as bought tickets (see docs/CODE_REVIEW §3.1).
+    NoActionablePage { html: String },
 }
 
 /// Rewrite bank `acsUrl` (or form `action`) through the payment proxy (`/paygw/{bank}-acs`).
@@ -111,8 +116,8 @@ pub fn parse_acs_html_with_mode(
 ) -> AcsParsedPage {
     let doc = Html::parse_document(html_str);
     let (Ok(form_sel), Ok(input_sel)) = (Selector::parse("form"), Selector::parse("input")) else {
-        return AcsParsedPage::Completed {
-            html_or_redirect: html_str.to_string(),
+        return AcsParsedPage::NoActionablePage {
+            html: html_str.to_string(),
         };
     };
 
@@ -127,8 +132,8 @@ pub fn parse_acs_html_with_mode(
         });
 
     let Some(form) = auth_form else {
-        return AcsParsedPage::Completed {
-            html_or_redirect: html_str.to_string(),
+        return AcsParsedPage::NoActionablePage {
+            html: html_str.to_string(),
         };
     };
 

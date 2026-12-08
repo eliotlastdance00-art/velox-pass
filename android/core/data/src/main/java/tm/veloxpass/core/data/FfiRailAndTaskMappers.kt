@@ -158,7 +158,8 @@ fun FfiSniperTask.toDomain(): SniperTaskDomain {
         maxTotalDirham = config.maxTotalDirham?.toLong(),
         dryRun = config.dryRun,
         status = status.toDomain(),
-        bookingHold = bookingHold?.toDomain(),
+        // Attach the owning task id so payment reconcile can persist the verdict.
+        bookingHold = bookingHold?.toDomain()?.copy(taskId = id),
         lastError = lastError,
     )
 }

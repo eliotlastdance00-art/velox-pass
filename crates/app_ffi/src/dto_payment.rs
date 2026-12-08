@@ -127,7 +127,10 @@ impl From<FfiBookingHold> for BookingHold {
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct FfiPaymentSessionInfo {
     pub remaining_secs: Option<i64>,
+    /// Strictly the bank's `orderStatus == 2`.
     pub is_paid: bool,
+    /// Intermediate bank page the customer may still have to finish.
+    pub redirect_url: Option<String>,
     pub amount_dirham: Option<u64>,
 }
 
@@ -136,7 +139,44 @@ impl From<PaymentSessionInfo> for FfiPaymentSessionInfo {
         Self {
             remaining_secs: s.remaining_secs,
             is_paid: s.is_paid,
+            redirect_url: s.redirect_url,
             amount_dirham: s.amount_dirham,
+        }
+    }
+}
+
+/// Transport-agnostic verdict of a payment reconciliation round-trip.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum FfiPaymentReconcile {
+    NotPayable,
+    Pending {
+        remaining_secs: Option<i64>,
+        resume_url: Option<String>,
+    },
+    Paid,
+    Expired,
+}
+
+impl FfiPaymentReconcile {
+    pub fn is_paid(&self) -> bool {
+        matches!(self, Self::Paid)
+    }
+}
+
+impl From<velox_application::payment_reconcile::PaymentReconcile> for FfiPaymentReconcile {
+    fn from(v: velox_application::payment_reconcile::PaymentReconcile) -> Self {
+        use velox_application::payment_reconcile::PaymentReconcile;
+        match v {
+            PaymentReconcile::NotPayable => Self::NotPayable,
+            PaymentReconcile::Paid => Self::Paid,
+            PaymentReconcile::Expired => Self::Expired,
+            PaymentReconcile::Pending {
+                remaining_secs,
+                resume_url,
+            } => Self::Pending {
+                remaining_secs,
+                resume_url,
+            },
         }
     }
 }
@@ -176,7 +216,10 @@ impl From<AcsChallenge> for FfiAcsChallenge {
 
 #[derive(Debug, Clone, uniffi::Enum)]
 pub enum FfiPaymentOutcome {
+    /// Bank confirmed payment.
     Completed,
+    /// Customer still has a bank page to finish. **Not** a sale: the caller must
+    /// reconcile with `reconcileTaskPayment` before showing "ticket bought".
     Redirected { target_url: String },
     AcsOtpRequired { challenge: FfiAcsChallenge },
     AcsFallbackRequired { action_url: String },

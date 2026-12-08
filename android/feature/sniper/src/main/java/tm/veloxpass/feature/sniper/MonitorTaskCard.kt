@@ -268,6 +268,14 @@ private fun MonitorTaskActionBar(
                 containerColor = CyberPalette.Emerald,
                 modifier = Modifier.weight(1f).height(40.dp),
             )
+            // Hold created but the bank never confirmed: give the customer a way
+            // back into the 3DS/bank page instead of a dead-end `Paying` task.
+            hold != null && task.status == TaskStatusDomain.PAYING -> TacticalSecondaryButton(
+                text = stringResource(R.string.sniper_continue_payment),
+                onClick = { onOpenCheckout(hold) },
+                icon = Icons.Outlined.Payment,
+                modifier = Modifier.weight(1f).height(40.dp),
+            )
             isRunning -> TacticalDangerButton(
                 text = stringResource(R.string.sniper_stop),
                 onClick = onStop,

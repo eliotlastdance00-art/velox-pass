@@ -68,7 +68,13 @@ pub struct BookingHold {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PaymentSessionInfo {
     pub remaining_secs: Option<i64>,
+    /// Strictly `orderStatus == 2` from the bank RBS. A mere redirect URL is
+    /// **not** proof of payment, so it never sets this flag.
     pub is_paid: bool,
+    /// Set when the bank returned an intermediate redirect we still cannot
+    /// treat as paid. Kept so the UI can offer "continue in bank page".
+    #[serde(default)]
+    pub redirect_url: Option<String>,
     pub amount_dirham: Option<u64>,
 }
 
@@ -85,10 +91,32 @@ pub struct AcsChallenge {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PaymentOutcome {
+    /// Bank RBS itself confirmed the order is paid (`orderStatus == 2`).
+    /// This is the ONLY variant that may transition a task to `Completed`.
     Completed,
+    /// The bank handed back a URL that the customer must still finish
+    /// (ACS/3DS page, receipt page, or an intermediate hop). The money is
+    /// **not** confirmed yet — the caller must reconcile via
+    /// `get_session_info(md_order)` before reporting success.
     Redirected { target_url: String },
     AcsOtpRequired { challenge: AcsChallenge },
     AcsFallbackRequired { action_url: String },
+}
+
+impl PaymentOutcome {
+    /// `true` only when the bank confirmed payment (safe to mark `Completed`).
+    pub fn is_verified_paid(&self) -> bool {
+        matches!(self, Self::Completed)
+    }
+
+    /// URL the customer still has to open, if any.
+    pub fn customer_action_url(&self) -> Option<&str> {
+        match self {
+            Self::Redirected { target_url } if !target_url.trim().is_empty() => Some(target_url),
+            Self::AcsFallbackRequired { action_url } => Some(action_url),
+            _ => None,
+        }
+    }
 }
 
 /// Confirmed digital ticket or boarding pass across Rail and Air.
