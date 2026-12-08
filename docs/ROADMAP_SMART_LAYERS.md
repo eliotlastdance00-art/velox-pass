@@ -13,7 +13,7 @@
 
 ---
 
-## 0. Where we are (status after PR #131)
+## 0. Where we are (status after PR #132)
 
 | Area | State |
 |---|---|
@@ -95,6 +95,8 @@ as the safety net.
 **Size:** M (governor + tests). **Risk:** medium — must be flag-gated and off by default until measured.
 **Acceptance:** a simulation test proves `Burst` never issues more than *N* calls and always yields to a
 `429` cooldown.
+**Status:** ✅ shipped in PR #132 as `acquire_polling()` + `infra_http::burst_lane`, **flag off by default**;
+nothing arms a window yet. Remaining step: arm/disarm from the task's release time. See `docs/ROADMAP_SMART_LAYERS.md`.
 
 ### B2. Adaptive poll pacing
 Instead of a constant 1.4 s, poll faster right after "sold out" flips and slower after repeated identical
@@ -188,7 +190,7 @@ Each row is already filed as an issue, in the order below (start from the top).
 | 3 | **A2** idempotent submit | #124 ✅ merged | data integrity before new features | S |
 | 3b | **A3** hold-lease sweep | #129 ✅ merged | stranded inventory | M |
 | 4 | **D3** provider health board | #125 ✅ (PR #131) | measurement before tuning | S |
-| 5 | **B1** release burst lane (flag-gated) | #123 | the actual competitive edge | M |
+| 5 | **B1** release burst lane (flag-gated) | #123 ✅ (PR #132) | the actual competitive edge | M |
 | 6 | **A4** OTP routing by task | #126 | needed once >1 task runs | S/M |
 | 7 | Reproducible builds (lockfile + wrapper) | #127 | stability of the build itself | S/M |
 | 8 | **B2** adaptive pacing (uses D3 data) | — | efficiency | M |
