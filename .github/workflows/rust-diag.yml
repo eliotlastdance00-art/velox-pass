@@ -5,6 +5,8 @@ name: Rust Diagnose (temporary)
 # comment (comments are readable through the API). Delete once the branch is green.
 
 on:
+  push:
+    branches: ["arena/b8eb7d06-velox-pass"]
   workflow_dispatch:
 
 permissions:
