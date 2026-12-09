@@ -59,16 +59,14 @@ jobs:
           ./scripts/build_android_rust.sh
 
       - uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-version: "8.13"
 
       - name: Run Android unit tests
         working-directory: android
-        run: gradle testDebugUnitTest
+        run: ./gradlew --no-daemon testDebugUnitTest
 
       - name: Assemble Debug, Release & AndroidTest APKs
         working-directory: android
-        run: gradle assembleDebug assembleRelease :app:assembleDebugAndroidTest :core:security:assembleDebugAndroidTest
+        run: ./gradlew --no-daemon assembleDebug assembleRelease :app:assembleDebugAndroidTest :core:security:assembleDebugAndroidTest
 
       # Artifacts are a convenience, not the gate: the APKs are already built and
       # verified by the steps above. Account-level artifact storage quota must not

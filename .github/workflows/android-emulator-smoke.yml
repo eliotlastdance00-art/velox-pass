@@ -71,12 +71,10 @@ jobs:
           ./scripts/build_android_rust.sh
 
       - uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-version: "8.13"
 
       - name: Assemble Debug APK & instrumentation APKs
         working-directory: android
-        run: gradle :app:assembleDebug :app:assembleDebugAndroidTest :core:security:assembleDebugAndroidTest -PveloxIncludeX86_64=true
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest :core:security:assembleDebugAndroidTest -PveloxIncludeX86_64=true
 
       - name: Ensure KVM permissions
         run: |
