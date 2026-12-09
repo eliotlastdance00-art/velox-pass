@@ -17,7 +17,7 @@ on:
           - "ubuntu-latest"
 
 permissions:
-  contents: read
+  contents: write
 
 env:
   CARGO_TERM_COLOR: always
@@ -88,3 +88,26 @@ jobs:
           path: android/app/build/outputs/apk/release/*.apk
           retention-days: 3
           if-no-files-found: warn
+
+      # A private repository has no artifact quota in this account, so testers get
+      # a plain download link from a rolling pre-release instead of a zip they
+      # cannot fetch. Best effort: a release problem must not fail a green build.
+      - name: Publish test APK to the rolling prerelease
+        if: github.event_name != 'pull_request'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="apk-test"
+          SHORT="${GITHUB_SHA:0:7}"
+          DEBUG_APK=$(ls android/app/build/outputs/apk/debug/*.apk | head -1)
+          RELEASE_APK=$(ls android/app/build/outputs/apk/release/*.apk 2>/dev/null | head -1 || true)
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" \
+            --prerelease --title "Test APK (rolling)" \
+            --notes "Rolling build for manual testing. Rebuilt on every push."
+          gh release upload "$TAG" "$DEBUG_APK" --clobber
+          if [ -n "${RELEASE_APK:-}" ]; then gh release upload "$TAG" "$RELEASE_APK" --clobber; fi
+          gh release edit "$TAG" --notes "Rolling test build · commit ${SHORT} · $(date -u +%Y-%m-%dT%H:%MZ)
+
+Download the .apk below. Debug build = installable everywhere; release build falls back to debug signing when no keystore is configured."
