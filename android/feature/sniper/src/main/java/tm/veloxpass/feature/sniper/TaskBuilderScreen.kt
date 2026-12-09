@@ -36,6 +36,7 @@ import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.designsystem.StepProgressHeader
 import tm.veloxpass.core.designsystem.TacticalPrimaryButton
 import tm.veloxpass.core.designsystem.TacticalSecondaryButton
+import tm.veloxpass.core.designsystem.SecureScreenEffect
 import tm.veloxpass.core.model.SchedulePrefill
 
 @Composable
@@ -52,6 +53,9 @@ fun TaskBuilderScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val language by viewModel.language.collectAsStateWithLifecycle()
+
+    // Passenger identity, passport and saved card are typed on this screen.
+    SecureScreenEffect(alwaysSecure = true)
 
     BackHandler(enabled = state.step > 0) {
         viewModel.setStep(state.step - 1)

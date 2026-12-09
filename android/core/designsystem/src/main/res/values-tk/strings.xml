@@ -142,6 +142,7 @@
     <string name="vault_test_siren">Sesi barla</string>
     <string name="vault_alarm_on_lock">Bron/satyn alnanda ses çykart</string>
     <string name="vault_alarm_vibrate">Duýduryşda titreme</string>
+    <string name="vault_alarm_on_hold">Bron edilende jaň (tölegden öň)</string>
     <string name="vault_readiness_title">Rugsatlar</string>
     <string name="vault_readiness_armed">TAÝÝAR</string>
     <string name="vault_readiness_check">BARLA</string>

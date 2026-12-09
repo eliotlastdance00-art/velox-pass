@@ -142,6 +142,7 @@
     <string name="vault_test_siren">Test Alert</string>
     <string name="vault_alarm_on_lock">Play alarm on lock/purchase</string>
     <string name="vault_alarm_vibrate">Vibrate on alert</string>
+    <string name="vault_alarm_on_hold">Ring on a hold (before payment)</string>
     <string name="vault_readiness_title">Permissions</string>
     <string name="vault_readiness_armed">ARMED</string>
     <string name="vault_readiness_check">CHECK</string>
