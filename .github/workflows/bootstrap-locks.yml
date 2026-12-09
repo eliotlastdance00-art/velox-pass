@@ -16,25 +16,35 @@ jobs:
       - name: Generate Cargo.lock
         run: |
           cargo generate-lockfile
-          ls -l Cargo.lock
           grep -c '^name = ' Cargo.lock
       - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "8.13"
-      - name: Generate Gradle wrapper
+      - name: Generate Gradle wrapper (no project configuration)
         run: |
-          cd android
-          gradle wrapper --gradle-version 8.13 --distribution-type bin
+          set -x
+          rm -rf /tmp/wrapgen && mkdir -p /tmp/wrapgen && cd /tmp/wrapgen
+          echo "rootProject.name = \"wrapgen\"" > settings.gradle
+          gradle wrapper --gradle-version 8.13 --distribution-type bin 2>&1 | tail -20
+          ls -l gradlew gradlew.bat gradle/wrapper
+          cp -v gradlew gradlew.bat "$GITHUB_WORKSPACE/android/"
+          mkdir -p "$GITHUB_WORKSPACE/android/gradle/wrapper"
+          cp -v gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.properties \
+            "$GITHUB_WORKSPACE/android/gradle/wrapper/"
+          chmod +x "$GITHUB_WORKSPACE/android/gradlew"
+      - name: Pin distribution checksum
+        run: |
+          cd "$GITHUB_WORKSPACE/android"
           SHA=$(curl -fsSL https://services.gradle.org/distributions/gradle-8.13-bin.zip | sha256sum | cut -d' ' -f1)
           echo "sha=$SHA"
-          sed -i "/distributionUrl/a distributionSha256Sum=$SHA" gradle/wrapper/gradle-wrapper.properties
-          chmod +x gradlew
+          grep -q '^distributionSha256Sum=' gradle/wrapper/gradle-wrapper.properties \
+            || sed -i "/^distributionUrl=/a distributionSha256Sum=$SHA" gradle/wrapper/gradle-wrapper.properties
           cat gradle/wrapper/gradle-wrapper.properties
-          ls -l gradlew gradlew.bat gradle/wrapper/
       - name: Commit generated files
         run: |
+          cd "$GITHUB_WORKSPACE"
           git config user.name "Arena Agent"
           git config user.email "agent@arena.ai"
           git add Cargo.lock android/gradlew android/gradlew.bat android/gradle/wrapper
-          git commit -m "chore(build): commit Cargo.lock and the Gradle wrapper (#127)"
+          git commit -m "chore(build): commit Cargo.lock and the Gradle wrapper (#127)" || echo "nothing to commit"
           git push origin HEAD:arena/b8eb7d06-velox-pass
