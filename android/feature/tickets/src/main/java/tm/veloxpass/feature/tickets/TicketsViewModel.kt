@@ -117,6 +117,10 @@ class TicketsViewModel @Inject constructor(
                 }
                 .onFailure { err ->
                     val cached = _uiState.value.tickets.ifEmpty { settings.getCachedTickets(mode) }
+                    // Offline is exactly when the PDF must already be on disk.
+                    if (mode == TransportVertical.RAIL && cached.isNotEmpty()) {
+                        preCacheRailPdfs(cached)
+                    }
                     _uiState.update {
                         it.copy(
                             loading = false,
@@ -129,9 +133,15 @@ class TicketsViewModel @Inject constructor(
         }
     }
 
+    private companion object {
+        /** Upper bound on offline ticket PDFs kept on the device. */
+        const val MAX_OFFLINE_PDFS = 12
+    }
+
     private fun preCacheRailPdfs(list: List<TicketPassDomain>) {
         viewModelScope.launch(Dispatchers.IO) {
-            list.take(6).forEach { pass ->
+            // A gate needs the file, not the network: keep every upcoming ticket.
+            list.take(MAX_OFFLINE_PDFS).forEach { pass ->
                 val url = pass.pdfUrl ?: return@forEach
                 val file = TicketsPdfHelper.pdfCacheFile(context, pass.ticketId)
                 if (!file.exists() || file.length() == 0L) {
