@@ -113,6 +113,30 @@ class SecurityUnitTest {
     }
 
     @Test
+    fun redactionRemovesABareOtpFromADebugSentence() {
+        val raw = "Altyn Asyr: 3DS kod: 849201 · toleg 120 TMT"
+        val masked = RedactionHelper.redact(raw)
+        assertFalse("OTP digits leaked: $masked", masked.contains("849201"))
+        // The rest of the sentence survives, so the log stays useful.
+        assertTrue("code word lost: $masked", masked.contains("kod"))
+        assertTrue("amount lost: $masked", masked.contains("120"))
+    }
+
+    @Test
+    fun redactionHandlesOtherLanguagesAndWords() {
+        assertFalse(RedactionHelper.redact("Ваш код: 4815").contains("4815"))
+        assertFalse(RedactionHelper.redact("code 556677 for payment").contains("556677"))
+        assertFalse(RedactionHelper.redact("tassyk kody 998812").contains("998812"))
+    }
+
+    @Test
+    fun redactionKeepsOrdinaryNumbers() {
+        // A train number and a price must not be mangled.
+        val kept = RedactionHelper.redact("Train 16 · 120 TMT · seat 7")
+        assertEquals("Train 16 · 120 TMT · seat 7", kept)
+    }
+
+    @Test
     fun otpExtractionIgnoresMaskedCardSuffix() {
         val msg = "Altyn Asyr: *4321 kartynyzdan 120 TMT toleg ucin 3DS kod: 849201"
         assertEquals("849201", OtpCaptureBus.extractBankOtp(VaultBankKind.ALTYN_ASYR, "Halkbank", msg))
