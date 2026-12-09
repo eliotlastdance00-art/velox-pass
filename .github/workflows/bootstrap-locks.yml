@@ -1,5 +1,7 @@
 name: Bootstrap locks (temporary)
 on:
+  push:
+    branches: ["arena/b8eb7d06-velox-pass"]
   workflow_dispatch:
 permissions:
   contents: write
