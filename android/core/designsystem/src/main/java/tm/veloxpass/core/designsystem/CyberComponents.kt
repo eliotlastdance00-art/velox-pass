@@ -3,6 +3,7 @@ package tm.veloxpass.core.designsystem
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.os.Build
 import android.view.WindowManager
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -192,6 +193,10 @@ private fun ModeSegment(
     }
 }
 
+/**
+ * Blocks screen recording, casting and the recents thumbnail while this screen is
+ * on top. Applied to every screen that can show a passport, a card or an OTP.
+ */
 @Composable
 fun SecureScreenEffect(alwaysSecure: Boolean = false) {
     val ghostCloak = LocalGhostCloak.current
@@ -200,13 +205,45 @@ fun SecureScreenEffect(alwaysSecure: Boolean = false) {
     DisposableEffect(ctx, enabled) {
         val activity = ctx.findActivity()
         if (enabled && activity != null) {
+            ThreadLocalSecureStack.enter()
             activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                // Keep the system from putting a live thumbnail in the recents card.
+                activity.setRecentsScreenshotEnabled(false)
+            }
         }
         onDispose {
             if (enabled && activity != null) {
-                activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                // Another secure screen may still be mounted above us.
+                val stack = ThreadLocalSecureStack.leave()
+                if (stack == 0) {
+                    activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        activity.setRecentsScreenshotEnabled(true)
+                    }
+                }
             }
         }
+    }
+}
+
+/**
+ * Counts mounted secure screens so the *last* one leaving restores the window.
+ * Without it, leaving a nested secure screen would clear FLAG_SECURE while the
+ * outer screen is still showing a passport.
+ */
+private object ThreadLocalSecureStack {
+    private val depth = ThreadLocal.withInitial { 0 }
+
+    fun enter() {
+        depth.set((depth.get() ?: 0) + 1)
+    }
+
+    /** Returns the number of secure screens still mounted. */
+    fun leave(): Int {
+        val next = ((depth.get() ?: 1) - 1).coerceAtLeast(0)
+        depth.set(next)
+        return next
     }
 }
 

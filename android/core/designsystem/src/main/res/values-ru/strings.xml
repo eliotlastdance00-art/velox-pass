@@ -142,6 +142,7 @@
     <string name="vault_test_siren">Тест звука</string>
     <string name="vault_alarm_on_lock">Сигнал при броне/покупке</string>
     <string name="vault_alarm_vibrate">Вибрация при сигнале</string>
+    <string name="vault_alarm_on_hold">Сигнал при брони (до оплаты)</string>
     <string name="vault_readiness_title">Разрешения</string>
     <string name="vault_readiness_armed">ГОТОВО</string>
     <string name="vault_readiness_check">ПРОВЕРИТЬ</string>

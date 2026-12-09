@@ -59,6 +59,7 @@ import tm.veloxpass.core.designsystem.classifyUiMessage
 import tm.veloxpass.core.model.BookingHoldDomain
 import tm.veloxpass.core.model.SniperTaskDomain
 import tm.veloxpass.core.model.TaskStatusDomain
+import tm.veloxpass.core.designsystem.SecureScreenEffect
 
 @Composable
 fun TasksMonitorScreen(
@@ -71,6 +72,9 @@ fun TasksMonitorScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val runningIds by viewModel.runningTaskIds.collectAsStateWithLifecycle()
     val awaitingOtpId by viewModel.awaitingOtpTaskId.collectAsStateWithLifecycle()
+
+    // Task cards show passenger names and the OTP entry lives here.
+    SecureScreenEffect(alwaysSecure = true)
 
     var otpInput by remember { mutableStateOf("") }
     var deleteCandidate by remember { mutableStateOf<SniperTaskDomain?>(null) }

@@ -43,11 +43,33 @@ object TicketAlarmPlayer {
     @Synchronized
     fun startAlarm(context: Context, settings: SettingsStore, isPurchase: Boolean) {
         if (!settings.isAlarmSoundEnabled()) return
+        // A hold is not a ticket yet: never make it sound like a purchase.
+        if (!isPurchase && !settings.isAlarmOnHoldEnabled()) {
+            if (settings.isAlarmVibrateEnabled()) vibrateOnly(context)
+            return
+        }
         val preset = settings.getAlarmPreset()
         val customUri = settings.getCustomAlarmUri()
         val durationMs = if (isPurchase) 15_000L else 8_000L
         val vibrate = settings.isAlarmVibrateEnabled()
         playInternal(context.applicationContext, preset, customUri, durationMs, 800L, vibrate)
+    }
+
+    /** Short, gentle buzz used when a hold arrives but the siren is muted. */
+    @Synchronized
+    fun vibrateOnly(context: Context) {
+        runCatching {
+            val vibrator = resolveVibrator(context.applicationContext) ?: return
+            if (!vibrator.hasVibrator()) return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vibrator.vibrate(
+                    VibrationEffect.createWaveform(longArrayOf(0L, 120L, 140L, 120L), -1),
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator.vibrate(longArrayOf(0L, 120L, 140L, 120L), -1)
+            }
+        }
     }
 
     @Synchronized

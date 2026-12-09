@@ -53,6 +53,7 @@ data class VaultUiState(
     val customAlarmLabel: String = "",
     val alarmSoundEnabled: Boolean = true,
     val alarmVibrateEnabled: Boolean = true,
+    val alarmOnHoldEnabled: Boolean = true,
     val readiness: ReadinessStatus = ReadinessStatus(
         notificationsGranted = true,
         exactAlarmsAllowed = true,
@@ -85,6 +86,7 @@ class VaultViewModel @Inject constructor(
             customAlarmLabel = settings.getCustomAlarmLabel(),
             alarmSoundEnabled = settings.isAlarmSoundEnabled(),
             alarmVibrateEnabled = settings.isAlarmVibrateEnabled(),
+            alarmOnHoldEnabled = settings.isAlarmOnHoldEnabled(),
             readiness = PermissionStatusHelper.evaluate(context),
         ),
     )
@@ -174,6 +176,11 @@ class VaultViewModel @Inject constructor(
     fun setAlarmVibrateEnabled(enabled: Boolean) {
         settings.setAlarmVibrateEnabled(enabled)
         _uiState.update { it.copy(alarmVibrateEnabled = enabled) }
+    }
+
+    fun setAlarmOnHoldEnabled(enabled: Boolean) {
+        settings.setAlarmOnHoldEnabled(enabled)
+        _uiState.update { it.copy(alarmOnHoldEnabled = enabled) }
     }
 
     fun testAlarm() {

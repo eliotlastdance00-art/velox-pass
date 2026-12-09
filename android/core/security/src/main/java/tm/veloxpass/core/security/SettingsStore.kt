@@ -118,6 +118,16 @@ class SettingsStore internal constructor(
     fun setAlarmSoundEnabled(enabled: Boolean) =
         prefs.edit().putBoolean(KEY_ALARM_SOUND, enabled).apply()
 
+    /**
+     * Ring when a seat is *held* (booking locked) but not yet paid for.
+     *
+     * Off means: a 03:00 hold only vibrates. A real purchase always rings.
+     */
+    fun isAlarmOnHoldEnabled(): Boolean = prefs.getBoolean(KEY_ALARM_ON_HOLD, true)
+
+    fun setAlarmOnHoldEnabled(enabled: Boolean) =
+        prefs.edit().putBoolean(KEY_ALARM_ON_HOLD, enabled).apply()
+
     fun isAlarmVibrateEnabled(): Boolean = prefs.getBoolean(KEY_ALARM_VIBRATE, true)
     fun setAlarmVibrateEnabled(enabled: Boolean) =
         prefs.edit().putBoolean(KEY_ALARM_VIBRATE, enabled).apply()
@@ -179,6 +189,7 @@ class SettingsStore internal constructor(
         internal const val KEY_CUSTOM_ALARM_LABEL = "custom_alarm_label"
         internal const val KEY_ALARM_SOUND = "alarm_sound_enabled"
         internal const val KEY_ALARM_VIBRATE = "alarm_vibrate_enabled"
+        internal const val KEY_ALARM_ON_HOLD = "alarm_on_hold_enabled"
         internal const val KEY_PERMISSIONS_ACKED = "permissions_onboarding_acked"
         internal const val KEY_RECENT_ROUTES = "recent_routes_json"
         internal const val KEY_CACHED_TICKETS_PREFIX = "cached_tickets_"
@@ -201,6 +212,7 @@ class SettingsStore internal constructor(
             KEY_CUSTOM_ALARM_LABEL,
             KEY_ALARM_SOUND,
             KEY_ALARM_VIBRATE,
+            KEY_ALARM_ON_HOLD,
             KEY_PERMISSIONS_ACKED,
             KEY_RECENT_ROUTES,
         )

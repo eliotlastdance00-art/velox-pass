@@ -154,6 +154,11 @@ private fun SecurityAlertsExpandedBody(
             checked = state.alarmVibrateEnabled,
             onCheckedChange = vm::setAlarmVibrateEnabled,
         )
+        SecurityToggleRow(
+            label = stringResource(R.string.vault_alarm_on_hold),
+            checked = state.alarmOnHoldEnabled,
+            onCheckedChange = vm::setAlarmOnHoldEnabled,
+        )
         TacticalPrimaryButton(
             text = stringResource(R.string.vault_test_siren),
             onClick = vm::testAlarm,
