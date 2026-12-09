@@ -17,3 +17,5 @@ android/keystore.properties
 *.aab
 *.keystore
 *.jks
+
+# The committed Cargo.lock is the source of truth for an application build.

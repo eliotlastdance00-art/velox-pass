@@ -63,10 +63,8 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-audit
-      - name: Generate lockfile and run cargo audit
-        run: |
-          cargo generate-lockfile
-          cargo audit
+      - name: Audit the committed lockfile
+        run: cargo audit --file Cargo.lock
 
   codeql-sast:
     name: CodeQL SAST (Rust & Actions)
