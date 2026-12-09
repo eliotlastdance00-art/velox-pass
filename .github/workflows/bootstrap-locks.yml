@@ -25,7 +25,8 @@ jobs:
           set -x
           rm -rf /tmp/wrapgen && mkdir -p /tmp/wrapgen && cd /tmp/wrapgen
           echo "rootProject.name = \"wrapgen\"" > settings.gradle
-          gradle wrapper --gradle-version 8.13 --distribution-type bin 2>&1 | tail -20
+          gradle wrapper --gradle-version 8.13 --distribution-type bin > /tmp/wrap.txt 2>&1 || true
+          tail -30 /tmp/wrap.txt
           ls -l gradlew gradlew.bat gradle/wrapper
           cp -v gradlew gradlew.bat "$GITHUB_WORKSPACE/android/"
           mkdir -p "$GITHUB_WORKSPACE/android/gradle/wrapper"
@@ -40,6 +41,15 @@ jobs:
           grep -q '^distributionSha256Sum=' gradle/wrapper/gradle-wrapper.properties \
             || sed -i "/^distributionUrl=/a distributionSha256Sum=$SHA" gradle/wrapper/gradle-wrapper.properties
           cat gradle/wrapper/gradle-wrapper.properties
+      - name: Publish log
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          { echo '### wrap log'; echo '```'; tail -40 /tmp/wrap.txt 2>/dev/null; echo '```'; } > /tmp/body.md
+          gh api "repos/${REPO}/commits/${SHA}/comments" -F body=@/tmp/body.md >/dev/null && echo posted
       - name: Commit generated files
         run: |
           cd "$GITHUB_WORKSPACE"
