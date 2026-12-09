@@ -194,7 +194,7 @@ Each row is already filed as an issue, in the order below (start from the top).
 | 4 | **D3** provider health board | #125 ✅ (PR #131) | measurement before tuning | S |
 | 5 | **B1** release burst lane (flag-gated) | #123 ✅ (PR #132) | the actual competitive edge | M |
 | 6 | **A4** OTP routing by task | #126 ✅ (PR #133) | needed once >1 task runs | S/M |
-| 7 | Reproducible builds (lockfile + wrapper) | #127 | stability of the build itself | S/M |
+| 7 | Reproducible builds (lockfile + wrapper) | #127 ✅ (PR #134) | stability of the build itself | S/M |
 | 8 | **B2** adaptive pacing (uses D3 data) | — | efficiency | M |
 | 9 | **D1/D2** site-drift hardening | — | stability | M/S |
 | 10 | **B3, C2, C3, E1–E5** | — | polish | S–M |
