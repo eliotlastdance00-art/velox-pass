@@ -108,6 +108,4 @@ jobs:
             --notes "Rolling build for manual testing. Rebuilt on every push."
           gh release upload "$TAG" "$DEBUG_APK" --clobber
           if [ -n "${RELEASE_APK:-}" ]; then gh release upload "$TAG" "$RELEASE_APK" --clobber; fi
-          gh release edit "$TAG" --notes "Rolling test build · commit ${SHORT} · $(date -u +%Y-%m-%dT%H:%MZ)
-
-Download the .apk below. Debug build = installable everywhere; release build falls back to debug signing when no keystore is configured."
+          gh release edit "$TAG" --notes "Rolling test build, commit ${SHORT}, built $(date -u +%Y-%m-%dT%H:%MZ). Download the .apk below; the debug build installs everywhere."
