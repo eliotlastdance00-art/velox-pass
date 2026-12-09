@@ -40,8 +40,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.qrcode.QRCodeWriter
 import tm.veloxpass.core.designsystem.CyberPalette
 import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.model.TicketPassDomain
@@ -119,8 +117,10 @@ internal fun TicketQrDialog(
 ) {
     val context = LocalContext.current
     GateBrightnessEffect()
-    val qrBitmap = remember(ticket.qrPayload) {
-        generateQrBitmap(ticket.qrPayload.ifBlank { ticket.bookingReference })
+    val qrBitmap = remember(ticket.qrPayload, ticket.bookingReference) {
+        TicketQrRenderer.render(
+            TicketQrRenderer.payloadFor(ticket.qrPayload, ticket.bookingReference),
+        )
     }
     val hasCalendarIcs = remember(ticket) { TravelDayCompanion.buildTicketIcs(ticket) != null }
 
@@ -220,22 +220,35 @@ private fun TicketQrBody(
     }
 }
 
+/**
+ * Gate mode: a bright screen that does not sleep while the QR is shown.
+ *
+ * At a counter the phone is held out for a few seconds — a screen that dims or
+ * locks in that moment is the difference between boarding and re-queueing.
+ */
 @Composable
 private fun GateBrightnessEffect() {
     val context = LocalContext.current
     DisposableEffect(Unit) {
-        val window = (context as? Activity)?.window
+        val activity = context as? Activity
+        val window = activity?.window
         val prevBrightness = window?.attributes?.screenBrightness
         if (window != null) {
             val attrs = window.attributes
             attrs.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_FULL
             window.attributes = attrs
         }
+        if (activity != null && window != null) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
         onDispose {
-            if (window != null && prevBrightness != null) {
-                val attrs = window.attributes
-                attrs.screenBrightness = prevBrightness
-                window.attributes = attrs
+            if (window != null) {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                if (prevBrightness != null) {
+                    val attrs = window.attributes
+                    attrs.screenBrightness = prevBrightness
+                    window.attributes = attrs
+                }
             }
         }
     }
@@ -323,16 +336,3 @@ private fun shareTicketSummary(context: Context, ticket: TicketPassDomain, cloak
     context.startActivity(Intent.createChooser(intent, ticket.serviceNumber))
 }
 
-private fun generateQrBitmap(payload: String, sizePx: Int = 512): Bitmap? {
-    return runCatching {
-        val matrix = QRCodeWriter().encode(payload, BarcodeFormat.QR_CODE, sizePx, sizePx)
-        val pixels = IntArray(sizePx * sizePx)
-        for (y in 0 until sizePx) {
-            val offset = y * sizePx
-            for (x in 0 until sizePx) {
-                pixels[offset + x] = if (matrix.get(x, y)) Color.BLACK else Color.WHITE
-            }
-        }
-        Bitmap.createBitmap(pixels, sizePx, sizePx, Bitmap.Config.ARGB_8888)
-    }.getOrNull()
-}

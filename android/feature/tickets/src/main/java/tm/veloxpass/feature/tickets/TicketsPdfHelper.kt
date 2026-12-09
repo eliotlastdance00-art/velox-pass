@@ -14,10 +14,28 @@ import androidx.core.content.FileProvider
 import java.io.File
 
 internal object TicketsPdfHelper {
+    /**
+     * A downloaded ticket must survive a low-storage cleanup: a gate needs it
+     * offline hours later. `cacheDir` can be evicted by the system at any moment,
+     * so the file lives in `filesDir`. Older builds wrote to `cacheDir`, and the
+     * first lookup moves a still-valid file across instead of re-downloading it.
+     */
     fun pdfCacheFile(context: Context, ticketId: String): File {
-        val dir = File(context.cacheDir, "pdfs").apply { mkdirs() }
         val safeId = ticketId.replace(Regex("[^A-Za-z0-9_-]"), "_")
-        return File(dir, "ticket_$safeId.pdf")
+        val durable = File(File(context.filesDir, "tickets").apply { mkdirs() }, "ticket_$safeId.pdf")
+        if (!durable.exists()) {
+            val legacy = File(File(context.cacheDir, "pdfs"), "ticket_$safeId.pdf")
+            if (legacy.exists() && legacy.length() > 0L) {
+                runCatching { legacy.copyTo(durable, overwrite = true) }
+            }
+        }
+        return durable
+    }
+
+    /** Removes every stored ticket file (used by "clear my data"). */
+    fun clearAll(context: Context) {
+        runCatching { File(context.filesDir, "tickets").deleteRecursively() }
+        runCatching { File(context.cacheDir, "pdfs").deleteRecursively() }
     }
 
     fun renderPdfPages(file: File): List<Bitmap> {
