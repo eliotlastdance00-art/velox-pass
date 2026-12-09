@@ -18,6 +18,8 @@ on:
 
 permissions:
   contents: write
+  # Needed so the release upload can read the repository metadata. (#141)
+  actions: read
 
 env:
   CARGO_TERM_COLOR: always
