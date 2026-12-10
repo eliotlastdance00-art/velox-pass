@@ -64,6 +64,25 @@ val hasReleaseSigning = releaseStoreFile != null &&
     releaseKeyAlias != null &&
     releaseKeyPassword != null
 
+/**
+ * Hard guard (#142): a debug-signed release APK can never update an installed
+ * release build, so requesting one without a keystore must fail — but only when
+ * such an artifact is really being built, never for tests or debug builds.
+ */
+gradle.taskGraph.whenReady {
+    val buildsReleaseArtifact = allTasks.any { task ->
+        val n = task.name
+        (n.startsWith("package") || n.startsWith("assemble") || n.startsWith("bundle")) &&
+            n.contains("Release") && !n.contains("AndroidTest")
+    }
+    if (!buildsReleaseArtifact || hasReleaseSigning || allowDebugSigning) return@whenReady
+    throw GradleException(
+        "Refusing to build a debug-signed release APK. Configure release signing " +
+            "(android/keystore.properties or VELOX_KEYSTORE_*), or pass " +
+            "-PveloxAllowDebugSigning=true for a throwaway test build.",
+    )
+}
+
 android {
     namespace = "tm.veloxpass.app"
     compileSdk = 35
@@ -111,21 +130,17 @@ android {
                     "Strict release build requires release signing config " +
                         "(android/keystore.properties or VELOX_KEYSTORE_* env vars).",
                 )
-                // A debug-signed "release" cannot be updated in place and looks like
-                // a different app to the system, so it is an explicit opt-in used only
-                // by the rolling test build. A distributed release must be signed.
-                allowDebugSigning -> {
+                // Configuration must not fail here: unit tests and debug builds also
+                // configure this block. The hard guard runs in the task graph check
+                // below, and only when a release artifact is actually requested.
+                else -> {
                     logger.warn(
-                        "VeloxPass: release keystore not configured; signing the release APK " +
-                            "with the DEBUG key for a throwaway test build. Do not distribute.",
+                        "VeloxPass: no release keystore configured; the release APK would be " +
+                            "signed with the DEBUG key, which is refused unless " +
+                            "-PveloxAllowDebugSigning=true is passed.",
                     )
                     signingConfigs.getByName("debug")
                 }
-                else -> throw GradleException(
-                    "Refusing to build a debug-signed release APK. Configure release signing " +
-                        "(android/keystore.properties or VELOX_KEYSTORE_*), or pass " +
-                        "-PveloxAllowDebugSigning=true for a throwaway test build.",
-                )
             }
         }
         debug {
