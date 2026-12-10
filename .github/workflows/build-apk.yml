@@ -66,7 +66,9 @@ jobs:
 
       - name: Assemble Debug, Release & AndroidTest APKs
         working-directory: android
-        run: ./gradlew --no-daemon assembleDebug assembleRelease :app:assembleDebugAndroidTest :core:security:assembleDebugAndroidTest
+        # The rolling test release is deliberately debug-signed, so the guard has to
+        # be acknowledged here; a real release build never passes this flag.
+        run: ./gradlew --no-daemon assembleDebug assembleRelease :app:assembleDebugAndroidTest :core:security:assembleDebugAndroidTest -PveloxAllowDebugSigning=true
 
       # Artifacts are a convenience, not the gate: the APKs are already built and
       # verified by the steps above. Account-level artifact storage quota must not
