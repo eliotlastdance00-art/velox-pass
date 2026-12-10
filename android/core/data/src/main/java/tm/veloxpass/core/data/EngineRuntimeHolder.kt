@@ -55,6 +55,7 @@ class EngineRuntimeHolder @Inject constructor(
             val dbFile = File(context.filesDir, "velox_engine.db")
             val created = VeloxEngine(
                 dbPath = dbFile.absolutePath,
+                fieldKey = vault.getOrCreateDbFieldKey(),
                 railwayBaseUrl = null,
                 aviationBaseUrl = null,
             ).also { eng ->

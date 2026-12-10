@@ -10,6 +10,7 @@ import kotlinx.serialization.json.Json
 import tm.veloxpass.core.model.PassengerDraft
 import tm.veloxpass.core.model.PassengerGroupRecord
 import tm.veloxpass.core.model.SavedCardProfile
+import java.security.SecureRandom
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -172,6 +173,29 @@ class SecureVault internal constructor(
         return true
     }
 
+    /**
+     * 32-byte key that seals the passenger/passport columns of `velox_engine.db`.
+     *
+     * Generated once on first launch and kept inside the hardware-encrypted
+     * preferences. Returns `null` when the encrypted vault is unavailable — the
+     * engine then keeps writing plaintext rather than risking a lost key over
+     * readable data.
+     */
+    fun getOrCreateDbFieldKey(): ByteArray? {
+        if (!isEncryptedStorageActive) return null
+        prefs.getString(KEY_DB_FIELD_KEY, null)?.let { stored ->
+            runCatching { java.util.Base64.getDecoder().decode(stored) }
+                .getOrNull()
+                ?.takeIf { it.size == DB_FIELD_KEY_BYTES }
+                ?.let { return it }
+        }
+        val fresh = ByteArray(DB_FIELD_KEY_BYTES)
+        SecureRandom().nextBytes(fresh)
+        val stored = java.util.Base64.getEncoder().encodeToString(fresh)
+        val ok = prefs.edit().putString(KEY_DB_FIELD_KEY, stored).commit()
+        return if (ok) fresh else null
+    }
+
     fun getCards(): List<SavedCardProfile> {
         if (!isEncryptedStorageActive) return emptyList()
         val raw = prefs.getString(KEY_CARDS, null) ?: return emptyList()
@@ -238,6 +262,7 @@ class SecureVault internal constructor(
 
     internal companion object {
         const val PREFS_NAME = "velox_secure_vault"
+        const val DB_FIELD_KEY_BYTES = 32
         const val FALLBACK_PREFS_NAME = "velox_vault_fallback"
         const val KEY_RAIL_PHONE = "rail_phone"
         const val KEY_AIR_PHONE = "air_phone"
@@ -249,6 +274,7 @@ class SecureVault internal constructor(
         const val KEY_CARDS = "cards_json"
         const val KEY_PASSENGERS = "passengers_json"
         const val KEY_PASSENGER_GROUPS = "passenger_groups_json"
+        const val KEY_DB_FIELD_KEY = "db_field_key_b64"
 
         private val SENSITIVE_KEYS = listOf(
             KEY_CARDS,
