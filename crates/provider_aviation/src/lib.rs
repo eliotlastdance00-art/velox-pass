@@ -6,6 +6,7 @@ pub mod drct_client;
 pub mod drct_models;
 pub mod error_mapper;
 pub mod flight_models;
+mod intl_reach;
 mod intl_routing;
 pub mod models;
 pub mod offer_mapper;

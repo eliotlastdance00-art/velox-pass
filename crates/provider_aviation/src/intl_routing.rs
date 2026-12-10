@@ -12,8 +12,35 @@ use crate::drct_client::DrctClient;
 use crate::drct_models::{
     drct_calendar_to_schedules, drct_offer_to_trip_offer, DrctOrderPassenger, DrctOrderRequest,
 };
+use crate::intl_reach::Reach;
 use crate::tm_booking::CachedAirOffer;
 use crate::tr_client::TrClient;
+
+/// Which fallback domains to attempt (#149).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct IntlReach {
+    pub com: Reach,
+    pub tr: Reach,
+}
+
+impl Default for IntlReach {
+    fn default() -> Self {
+        Self {
+            com: Reach::Try,
+            tr: Reach::Try,
+        }
+    }
+}
+
+/// What the fallback attempt learned, so the caller can remember dead domains.
+#[derive(Debug, Default)]
+pub(crate) struct IntlOutcome {
+    /// Domains that could not be reached at all (transport failure).
+    pub unreachable: Vec<&'static str>,
+}
+
+/// Result of the international fallback: offers plus what was learned.
+pub(crate) type IntlSearchResult = (Vec<(TripOffer, CachedAirOffer)>, IntlOutcome);
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn search_intl_fallback_offers(
@@ -25,8 +52,10 @@ pub(crate) async fn search_intl_fallback_offers(
     dest_code: &str,
     locale: Locale,
     mut last_err: Option<DomainError>,
-) -> Result<Vec<(TripOffer, CachedAirOffer)>, DomainError> {
-    if cfg.enable_com_fallback {
+    reach: IntlReach,
+) -> Result<IntlSearchResult, DomainError> {
+    let mut outcome = IntlOutcome::default();
+    if cfg.enable_com_fallback && reach.com == Reach::Try {
         match search_com_drct_offers(
             drct,
             query,
@@ -38,27 +67,35 @@ pub(crate) async fn search_intl_fallback_offers(
         .await
         {
             Ok(offers) if !offers.is_empty() => {
-                return Ok(offers
-                    .into_iter()
-                    .map(|o| {
-                        let id = match &o.details {
-                            OfferDetails::Air(a) => a.flight_id.clone(),
-                            OfferDetails::Rail(_) => o.offer_id.clone(),
-                        };
-                        let cached = CachedAirOffer::ComDrct {
-                            raw_offer_id: id,
-                            trip_offer: o.clone(),
-                        };
-                        (o, cached)
-                    })
-                    .collect());
+                return Ok((
+                    offers
+                        .into_iter()
+                        .map(|o| {
+                            let id = match &o.details {
+                                OfferDetails::Air(a) => a.flight_id.clone(),
+                                OfferDetails::Rail(_) => o.offer_id.clone(),
+                            };
+                            let cached = CachedAirOffer::ComDrct {
+                                raw_offer_id: id,
+                                trip_offer: o.clone(),
+                            };
+                            (o, cached)
+                        })
+                        .collect(),
+                    outcome,
+                ));
             }
             Ok(_) => {}
-            Err(e) => last_err = Some(e),
+            Err(e) => {
+                if crate::intl_reach::is_unreachable(&e) {
+                    outcome.unreachable.push("com");
+                }
+                last_err = Some(e);
+            }
         }
     }
 
-    if cfg.enable_tr_fallback {
+    if cfg.enable_tr_fallback && reach.tr == Reach::Try {
         match tr
             .search_flights(
                 origin_code,
@@ -71,27 +108,38 @@ pub(crate) async fn search_intl_fallback_offers(
             .await
         {
             Ok(offers) if !offers.is_empty() => {
-                return Ok(offers
-                    .into_iter()
-                    .map(|o| {
-                        let fid = match &o.details {
-                            OfferDetails::Air(a) => a.flight_id.clone(),
-                            OfferDetails::Rail(_) => o.offer_id.clone(),
-                        };
-                        let cached = CachedAirOffer::TrPortal {
-                            flight_id: fid,
-                            trip_offer: o.clone(),
-                        };
-                        (o, cached)
-                    })
-                    .collect());
+                return Ok((
+                    offers
+                        .into_iter()
+                        .map(|o| {
+                            let fid = match &o.details {
+                                OfferDetails::Air(a) => a.flight_id.clone(),
+                                OfferDetails::Rail(_) => o.offer_id.clone(),
+                            };
+                            let cached = CachedAirOffer::TrPortal {
+                                flight_id: fid,
+                                trip_offer: o.clone(),
+                            };
+                            (o, cached)
+                        })
+                        .collect(),
+                    outcome,
+                ));
             }
-            Ok(_) => return Ok(Vec::new()),
-            Err(e) => last_err = Some(e),
+            Ok(_) => return Ok((Vec::new(), outcome)),
+            Err(e) => {
+                if crate::intl_reach::is_unreachable(&e) {
+                    outcome.unreachable.push("tr");
+                }
+                last_err = Some(e);
+            }
         }
     }
 
-    last_err.map_or_else(|| Ok(Vec::new()), Err)
+    match last_err {
+        Some(e) => Err(e),
+        None => Ok((Vec::new(), outcome)),
+    }
 }
 
 pub(crate) fn select_drct_cabin_totals(

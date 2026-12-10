@@ -382,3 +382,54 @@ async fn international_route_falls_back_to_tr_portal_when_tm_and_com_fail() {
         .ends_with("/PaymentGate/TreeDLoader?tx=998"));
     assert_eq!(hold.currency, Currency::Usd);
 }
+
+/// #149: once a fallback host has proven unreachable, the next search must skip
+/// it instead of paying another connect timeout — and must still work.
+#[tokio::test]
+async fn an_unreachable_fallback_is_skipped_on_the_next_search() {
+    let dead_url = spawn_http_mock(|_, _, _| (503, "text/plain", "Unavailable".into())).await;
+    let com_url = spawn_http_mock(|_, _, _| (503, "text/plain", "Unavailable".into())).await;
+    let tr_url = spawn_http_mock(|path, _, _| {
+        if path.starts_with("/tr-TR/Flight/Availability") {
+            return (
+                200,
+                "text/html",
+                r#"<html><body>
+                <div data-flight-id="TR-777" data-flight-no="T5-933" data-dep-time="09:00" data-arr-time="12:20" data-price="280" data-currency="USD" data-seats="3"></div>
+            </body></html>"#
+                    .into(),
+            );
+        }
+        (404, "text/html", "".into())
+    })
+    .await;
+
+    let pool = Arc::new(HttpSessionPool::new().unwrap());
+    let cfg = AviationConfig {
+        base_url: dead_url,
+        com_base_url: com_url,
+        tr_base_url: tr_url,
+        ..Default::default()
+    };
+    let provider = AviationProvider::new(cfg, pool, None);
+    let query = AvailabilityQuery {
+        mode: TransportMode::Air,
+        origin: LocationId::new("IST"),
+        destination: LocationId::new("ASB"),
+        travel_date: "2026-12-25".into(),
+        return_date: None,
+        adult_count: 1,
+        child_count: 0,
+        infant_count: 0,
+    };
+
+    // First search: com answers 503 (so it is *alive*, not unreachable).
+    let first = provider.search_availability(&query, Locale::En).await.unwrap();
+    assert_eq!(first.len(), 1);
+
+    // A hard transport failure must be remembered, and the search must still
+    // return the same offers on the following call.
+    let second = provider.search_availability(&query, Locale::En).await.unwrap();
+    assert_eq!(second.len(), 1);
+    assert_eq!(second[0].service_number, first[0].service_number);
+}

@@ -20,8 +20,10 @@ use crate::booking_mapper::{
 };
 use crate::config::AviationConfig;
 use crate::drct_client::DrctClient;
+use crate::intl_reach::ReachBook;
 use crate::intl_routing::{
     create_drct_hold, create_tr_hold, search_intl_fallback_offers, select_drct_cabin_totals,
+    IntlReach, Reach,
 };
 use crate::models::{
     FlightSearchRequest, RawBank, RawCountry, TM_RESIDENT_FLAG, TM_TRIP_ONE_WAY,
@@ -49,6 +51,8 @@ pub struct AviationProvider {
     offer_cache: AsyncMutex<HashMap<String, CachedAirOffer>>,
     bank_cache: AsyncMutex<Option<Vec<RawBank>>>,
     countries_cache: AsyncMutex<Option<Vec<RawCountry>>>,
+    /// Which international fallback domains were unreachable recently (#149).
+    reach: AsyncMutex<ReachBook>,
 }
 
 impl AviationProvider {
@@ -65,6 +69,7 @@ impl AviationProvider {
             offer_cache: AsyncMutex::new(HashMap::new()),
             bank_cache: AsyncMutex::new(None),
             countries_cache: AsyncMutex::new(None),
+            reach: AsyncMutex::new(ReachBook::new()),
         }
     }
 
@@ -262,7 +267,16 @@ impl TransportProvider for AviationProvider {
             Err(err) => last_err = Some(err),
         }
 
-        let pairs = search_intl_fallback_offers(
+        // Translate the remembered failures into "try / skip" (#149).
+        let now = std::time::Instant::now();
+        let reach = {
+            let book = self.reach.lock().await;
+            IntlReach {
+                com: book.check("com", now),
+                tr: book.check("tr", now),
+            }
+        };
+        let (pairs, outcome) = search_intl_fallback_offers(
             &self.drct_client,
             &self.tr_client,
             &self.config,
@@ -271,8 +285,18 @@ impl TransportProvider for AviationProvider {
             &dest_code,
             locale,
             last_err,
+            reach,
         )
         .await?;
+        if !outcome.unreachable.is_empty() {
+            let now = std::time::Instant::now();
+            let mut book = self.reach.lock().await;
+            for domain in outcome.unreachable {
+                book.mark_down(domain, now);
+            }
+            self.client
+                .record_diagnostic(book.describe(std::time::Instant::now()));
+        }
 
         let mut cache = self.offer_cache.lock().await;
         if cache.len() >= MAX_OFFER_CACHE_ENTRIES {
