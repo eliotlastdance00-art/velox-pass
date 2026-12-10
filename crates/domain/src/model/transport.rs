@@ -111,6 +111,21 @@ pub struct AvailabilityQuery {
     pub infant_count: u8,
 }
 
+/// Where a schedule row actually came from (#146).
+///
+/// The airline now answers `330 {"message":"You must login"}` on the search
+/// endpoints, so a row can be the bundled timetable instead of live seat data.
+/// The UI must be able to say which one it is showing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ScheduleSource {
+    /// Returned by the provider for this exact request.
+    #[default]
+    Live,
+    /// Bundled timetable (`data/schedules.json`) used because the live call failed.
+    StaticCatalog,
+}
+
 /// Lightweight schedule / radar entry for UI exploration.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScheduleEntry {
@@ -124,4 +139,7 @@ pub struct ScheduleEntry {
     pub duration_label: String,
     pub operating_days: Vec<String>,
     pub summary_note: Option<String>,
+    /// `Live` unless this row came from the bundled timetable.
+    #[serde(default)]
+    pub source: ScheduleSource,
 }

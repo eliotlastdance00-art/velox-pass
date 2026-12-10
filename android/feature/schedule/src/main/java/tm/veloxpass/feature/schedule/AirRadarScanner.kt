@@ -9,6 +9,7 @@ import tm.veloxpass.core.data.classifyFfiError
 import tm.veloxpass.core.model.AppErrorCode
 import tm.veloxpass.core.model.RailLiveTripAvailabilityDomain
 import tm.veloxpass.core.model.ScheduleEntryDomain
+import tm.veloxpass.core.model.ScheduleSourceDomain
 import tm.veloxpass.core.model.TransportVertical
 import tm.veloxpass.core.model.TripOfferDomain
 
@@ -169,14 +170,24 @@ private suspend fun fetchAirMonthMatrix(
             return AirMonthMatrixResult(liveByDate, authoritativeMonths, aborted = true)
         }
         val entries = monthRes?.getOrNull().orEmpty()
-        val liveEntries = entries.filter { it.summaryNote != null && it.departureTime.length >= 10 }
-        if (liveEntries.isNotEmpty()) {
+        // Only rows the provider actually returned may be treated as authoritative:
+        // a bundled-timetable row says nothing about real seats (#146).
+        val liveEntries = entries.filter {
+            it.source == ScheduleSourceDomain.LIVE &&
+                it.summaryNote != null &&
+                it.departureTime.length >= 10
+        }
+        if (liveEntries.isNotEmpty() && !isStaticMatrix(entries)) {
             authoritativeMonths += seedDate.take(7)
             liveEntries.forEach { liveByDate[it.departureTime.take(10)] = it }
         }
     }
     return AirMonthMatrixResult(liveByDate, authoritativeMonths)
 }
+
+/** True when every row of a response came from the bundled timetable (#146). */
+internal fun isStaticMatrix(entries: List<ScheduleEntryDomain>): Boolean =
+    entries.isNotEmpty() && entries.all { it.source == ScheduleSourceDomain.STATIC }
 
 internal fun seedAirMatrixDays(
     dates: List<String>,
@@ -205,7 +216,8 @@ internal fun seedAirMatrixDays(
             val seeded = SeatRadarDay(
                 dateIso = dateIso,
                 loading = shouldVerifyNow,
-                hasSeats = (est.seats ?: 1) > 0,
+                // No seat number means "unknown", not "seats available" (#146).
+                hasSeats = (est.seats ?: 0) > 0,
                 totalSeats = est.seats,
                 minPriceTmt = est.minPriceTmt,
             )

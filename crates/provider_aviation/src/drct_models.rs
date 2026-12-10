@@ -4,7 +4,7 @@ use velox_domain::model::money::{Currency, CurrencyRates, Money};
 use velox_domain::model::offer::{
     AirCabinClass, AirCabinOption, AirOfferDetails, OfferDetails, TripOffer,
 };
-use velox_domain::model::transport::{Locale, ScheduleEntry, TransportMode};
+use velox_domain::model::transport::{Locale, ScheduleEntry, ScheduleSource, TransportMode};
 
 use crate::airports::AirportCatalog;
 use crate::booking_mapper::{classify_cabin, wire_date_to_iso};
@@ -347,6 +347,7 @@ pub fn drct_calendar_to_schedules(
                     duration_label: String::new(),
                     operating_days: vec![iso],
                     summary_note: Some(note),
+                source: ScheduleSource::Live,
                 },
             ))
         })

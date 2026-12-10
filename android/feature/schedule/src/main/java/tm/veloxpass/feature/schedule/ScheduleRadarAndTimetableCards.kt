@@ -31,6 +31,7 @@ import tm.veloxpass.core.designsystem.R
 import tm.veloxpass.core.designsystem.TacticalSecondaryButton
 import tm.veloxpass.core.designsystem.formatShortDate
 import tm.veloxpass.core.model.ScheduleEntryDomain
+import tm.veloxpass.core.model.ScheduleSourceDomain
 
 @Composable
 fun FiveDaySeatRadarStrip(
@@ -231,6 +232,13 @@ fun ScheduleTimetableCard(
                     CyberStatusChip(
                         label = liveNote,
                         color = CyberPalette.Emerald,
+                    )
+                }
+                // A row from the bundled timetable must never look live (#146).
+                if (entry.source == ScheduleSourceDomain.STATIC) {
+                    CyberStatusChip(
+                        label = "STATIC",
+                        color = CyberPalette.Amber,
                     )
                 }
             }

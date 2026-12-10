@@ -127,4 +127,34 @@ class AirRadarScannerTest {
         assertEquals(8, updates[0]?.totalSeats)
         assertEquals(250.0, updates[2]?.minPriceTmt ?: 0.0, 0.01)
     }
+
+    /** #146: a bundled-timetable row must never be seeded as "seats available". */
+    @Test
+    fun aStaticScheduleRowWithoutSeatCountIsNotSeedAsAvailable() {
+        val staticRow = tm.veloxpass.core.model.ScheduleEntryDomain(
+            mode = tm.veloxpass.core.model.TransportVertical.AIR,
+            serviceNumber = "T5-101",
+            originLabel = "ASB",
+            destinationLabel = "KEA",
+            departureTime = "2026-12-02T08:00:00",
+            arrivalTime = "2026-12-02T09:00:00",
+            durationLabel = "1h",
+            operatingDays = listOf("Tue"),
+            summaryNote = "T5",
+            source = tm.veloxpass.core.model.ScheduleSourceDomain.STATIC,
+        )
+        val updates = mutableMapOf<Int, SeatRadarDay>()
+        seedAirMatrixDays(
+            dates = listOf("2026-12-02"),
+            matrix = AirMonthMatrixResult(
+                mapOf("2026-12-02" to staticRow),
+                authoritativeMonths = setOf("2026-12"),
+            ),
+            seededDates = emptySet(),
+            preferredDateIso = "2026-12-02",
+            onDayUpdate = { idx, day, _ -> updates[idx] = day },
+        )
+        assertFalse(updates[0]?.hasSeats ?: true)
+        assertTrue(isStaticMatrix(listOf(staticRow)))
+    }
 }

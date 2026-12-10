@@ -165,7 +165,10 @@ impl TransportProvider for AviationProvider {
 
     async fn check_session_alive(&self, locale: Locale) -> Result<bool, DomainError> {
         self.client.ensure_api_token(locale).await?;
-        Ok(true)
+        // `GetAirAvailability` and the monthly calendar answer `330 {"message":
+        // "You must login"}` without a customer token, so an api-token-only
+        // "session" is not alive for air at all (#146).
+        Ok(self.client.customer_token().is_some())
     }
 
     /// Server-side search quota (`personSearch`), read-only and non-fatal.

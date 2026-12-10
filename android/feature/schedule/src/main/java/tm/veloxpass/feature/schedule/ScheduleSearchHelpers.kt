@@ -4,6 +4,7 @@ import tm.veloxpass.core.data.VeloxRepository
 import tm.veloxpass.core.data.classifyFfiError
 import tm.veloxpass.core.model.AirportItem
 import tm.veloxpass.core.model.AppLanguage
+import tm.veloxpass.core.model.ScheduleSourceDomain
 import tm.veloxpass.core.model.StationItem
 import tm.veloxpass.core.model.TransportVertical
 import tm.veloxpass.core.security.SettingsStore
@@ -141,19 +142,26 @@ private suspend fun searchAirTimetableWithLive(
     onUpdate: ((ScheduleUiState) -> ScheduleUiState) -> Unit,
 ) {
     val routeKey = "${state.mode.name}:${state.originId}:${state.destinationId}"
+    // The bundled timetable is only ever a *fallback*, so it is tagged as such (#146).
     val timetable = repo.getAirTimetable(state.originId, state.destinationId, state.travelDateIso)
         .ifEmpty { repo.getAirTimetable(state.originId, state.destinationId, null) }
+        .map { it.copy(source = ScheduleSourceDomain.STATIC) }
     repo.searchSchedules(
         mode = state.mode,
         origin = state.originId,
         destination = state.destinationId,
         departureDate = state.travelDateIso,
     ).onSuccess { liveList ->
-        val dayNote = liveList.firstOrNull { it.departureTime == state.travelDateIso }?.summaryNote
-        val merged = if (timetable.isNotEmpty()) {
+        val liveRows = liveList.filter { it.source == ScheduleSourceDomain.LIVE }
+        val dayNote = liveRows.firstOrNull { it.departureTime == state.travelDateIso }?.summaryNote
+        // A live seat note may enrich a timetable row, but the row stays STATIC
+        // until the provider actually returns it (#146).
+        val merged = if (liveRows.isEmpty()) {
+            timetable
+        } else if (timetable.isNotEmpty()) {
             timetable.map { row -> if (dayNote != null) row.copy(summaryNote = dayNote) else row }
         } else {
-            liveList
+            liveRows
         }
         settings.saveCachedSchedules(routeKey, merged)
         onUpdate { it.copy(loading = false, schedules = merged, isCachedOffline = false, airDiagnostic = null) }

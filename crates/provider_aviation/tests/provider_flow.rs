@@ -324,6 +324,13 @@ async fn domestic_search_captcha_hold_and_ticket_history_work_against_mock_tm() 
         .check_booking_session_alive(Locale::Tk)
         .await
         .unwrap());
+    // #146: an api token alone is no longer a live air session — live search
+    // needs the customer token, so this reports "not alive" until login.
+    assert!(!provider.check_session_alive(Locale::Tk).await.unwrap());
+
+    // Live search requires the customer token (#146); this fixture focuses on the
+    // captcha/booking flow, so the customer session is seeded directly.
+    provider.set_customer_token(Some("cust-tok-9".into()));
     assert!(provider.check_session_alive(Locale::Tk).await.unwrap());
 
     // 1. Schedule radar via GetAirAvailabilityForMonth
@@ -346,7 +353,7 @@ async fn domestic_search_captcha_hold_and_ticket_history_work_against_mock_tm() 
         Some("256 TMT · 6 seats")
     );
 
-    // 2. Guest flight search triggers CaptchaPrompt once & resolves T5-241
+    // 2. Flight search (customer token attached) triggers CaptchaPrompt once & resolves T5-241
     let offers = provider
         .search_availability(
             &AvailabilityQuery {
@@ -504,8 +511,10 @@ async fn reject_captcha_prompt_fails_fast_with_captcha_required() {
     );
 }
 
+/// #146 regression: a rate-limited search must surface the rate limit instead of
+/// silently returning the bundled timetable (which looked like live data).
 #[tokio::test]
-async fn search_schedules_falls_back_to_embedded_t5_timetable_on_rate_limit() {
+async fn a_rate_limited_search_reports_the_limit_instead_of_static_rows() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
 
@@ -538,22 +547,51 @@ async fn search_schedules_falls_back_to_embedded_t5_timetable_on_rate_limit() {
         ..Default::default()
     };
     let provider = AviationProvider::new(cfg, pool, None);
-    let fallback = provider
+    provider.set_customer_token(Some("cust-tok-1".into()));
+    let err = provider
         .search_schedules(
             &RouteQuery {
                 mode: TransportMode::Air,
                 origin: LocationId::new("ASB"),
-                destination: LocationId::new("LBZ"),
+                destination: LocationId::new("KEA"),
                 departure_date: "2026-11-23".into(),
                 return_date: None,
             },
             Locale::Tk,
         )
         .await
-        .unwrap();
-    assert_eq!(fallback.len(), 1);
-    assert_eq!(fallback[0].service_number, "T5-313");
-    assert_eq!(fallback[0].destination_label, "Kerki");
+        .expect_err("a rate limit must not be hidden behind static rows");
+    assert!(
+        matches!(err, DomainError::RateLimited { .. }),
+        "expected RateLimited, got {err:?}"
+    );
+}
+
+/// #146: without a customer token the search endpoints answer `330 {"message":
+/// "You must login"}`. The client must fail locally as `SessionExpired` (so the
+/// UI can send the user to login) instead of making the call and falling back.
+#[tokio::test]
+async fn a_search_without_a_customer_token_asks_for_login() {
+    let pool = Arc::new(HttpSessionPool::new().unwrap());
+    let cfg = AviationConfig {
+        base_url: "http://127.0.0.1:9".into(),
+        ..Default::default()
+    };
+    let provider = AviationProvider::new(cfg, pool, None);
+    let err = provider
+        .search_schedules(
+            &RouteQuery {
+                mode: TransportMode::Air,
+                origin: LocationId::new("ASB"),
+                destination: LocationId::new("KEA"),
+                departure_date: "2026-11-23".into(),
+                return_date: None,
+            },
+            Locale::Tk,
+        )
+        .await
+        .expect_err("no customer token means no live search");
+    assert_eq!(err, DomainError::SessionExpired);
 }
 
 #[tokio::test]
@@ -833,18 +871,20 @@ async fn search_attaches_customer_token_when_logged_in_and_maps_330() {
         infant_count: 0,
     };
 
-    // Without customer token -> 330 maps directly to SessionExpired without refreshing api_token.
+    // Without a customer token the client fails locally (#146): no HTTP at all,
+    // because the server would only answer `330 You must login`.
     let err = provider
         .search_availability(&q, Locale::Tk)
         .await
         .unwrap_err();
     assert_eq!(err, DomainError::SessionExpired);
-    assert_eq!(auth_hits.load(Ordering::SeqCst), 1);
+    assert_eq!(auth_hits.load(Ordering::SeqCst), 0);
 
     // With customer token -> X-Customer-Authorization is attached & search succeeds.
     provider.set_customer_token(Some("cust-live-1".into()));
     let offers = provider.search_availability(&q, Locale::Tk).await.unwrap();
     assert!(offers.is_empty());
+    assert_eq!(auth_hits.load(Ordering::SeqCst), 1);
 }
 
 struct MockNativeHttpBridge {

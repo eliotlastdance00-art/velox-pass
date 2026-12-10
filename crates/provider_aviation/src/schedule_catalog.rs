@@ -2,7 +2,7 @@ use std::sync::OnceLock;
 
 use chrono::{Datelike, NaiveDate};
 use serde::Deserialize;
-use velox_domain::model::transport::{Locale, ScheduleEntry, TransportMode};
+use velox_domain::model::transport::{Locale, ScheduleEntry, ScheduleSource, TransportMode};
 
 use crate::airports::AirportCatalog;
 
@@ -91,6 +91,7 @@ impl AirTimetableCatalog {
                 duration_label: format_duration(f.duration_min, locale),
                 operating_days: format_days(&f.days, locale),
                 summary_note: Some("T5".to_string()),
+                source: ScheduleSource::StaticCatalog,
             })
             .collect();
 

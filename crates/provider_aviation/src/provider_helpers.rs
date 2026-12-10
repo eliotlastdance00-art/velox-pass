@@ -3,7 +3,9 @@ use std::collections::HashMap;
 use chrono::{Datelike, NaiveDate};
 use velox_domain::error::DomainError;
 use velox_domain::model::offer::{AirCabinClass, AirCriteria, AirOfferDetails};
-use velox_domain::model::transport::{Locale, RouteQuery, ScheduleEntry, TransportMode};
+use velox_domain::model::transport::{
+    Locale, RouteQuery, ScheduleEntry, ScheduleSource, TransportMode,
+};
 use velox_domain::policy::trigger::ASHGABAT_OFFSET_SECS;
 
 use crate::airports::{Airport, AirportCatalog, AirportScope};
@@ -115,6 +117,7 @@ pub(crate) fn map_available_dates_to_schedules(
                     duration_label: String::new(),
                     operating_days: vec![iso],
                     summary_note: Some(price_note),
+                source: ScheduleSource::Live,
                 },
             ))
         })
@@ -212,13 +215,19 @@ pub(crate) async fn execute_schedule_search(
                     }
                 }
             }
-            if is_domestic
-                && (err.is_retryable()
-                    || matches!(
-                        err,
-                        DomainError::CaptchaRequired { .. } | DomainError::SessionExpired
-                    ))
-            {
+            // A login/captcha/rate failure must surface: silently returning the
+            // bundled timetable is exactly what made the app look alive while it
+            // was only showing static rows (#146). Only a plain transport error
+            // falls back, and those rows are tagged `StaticCatalog`.
+            let can_fall_back = is_domestic
+                && !matches!(
+                    err,
+                    DomainError::SessionExpired
+                        | DomainError::CaptchaRequired { .. }
+                        | DomainError::InvalidCaptcha
+                        | DomainError::RateLimited { .. }
+                );
+            if can_fall_back {
                 let fallback = crate::AirTimetableCatalog::global().find_route(
                     &origin_code,
                     &dest_code,

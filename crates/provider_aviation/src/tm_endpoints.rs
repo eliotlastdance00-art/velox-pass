@@ -340,7 +340,7 @@ impl TmClient {
                     "api/v1/GetAirAvailabilityForMonth",
                     locale,
                     RequestPriority::Normal,
-                    CustomerAuth::Optional,
+                    CustomerAuth::Required,
                     RequestPayload::Multipart {
                         boundary: boundary.to_string(),
                         body,
@@ -398,7 +398,7 @@ impl TmClient {
                     &req,
                     locale,
                     RequestPriority::Normal,
-                    CustomerAuth::Optional,
+                    CustomerAuth::Required,
                 )
                 .await
             {

@@ -77,6 +77,8 @@ data class ScheduleEntryDomain(
     val durationLabel: String,
     val operatingDays: List<String>,
     val summaryNote: String? = null,
+    /** LIVE unless the row came from the bundled timetable (#146). */
+    val source: ScheduleSourceDomain = ScheduleSourceDomain.LIVE,
 )
 
 data class TripOfferDomain(
