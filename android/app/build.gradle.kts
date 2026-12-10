@@ -31,6 +31,17 @@ val enforceLicenseGate: Boolean = strictRelease ||
     providers.gradleProperty("veloxEnforceLicense").orNull.equals("true", ignoreCase = true) ||
     System.getenv("VELOX_ENFORCE_LICENSE").equals("true", ignoreCase = true)
 
+/** Build number: bumped per release via -PveloxVersionCode / VELOX_VERSION_CODE. */
+val appVersionCode: Int =
+    (providers.gradleProperty("veloxVersionCode").orNull
+        ?: System.getenv("VELOX_VERSION_CODE")
+        ?: "1").trim().toIntOrNull()?.coerceAtLeast(1) ?: 1
+
+val appVersionName: String =
+    (providers.gradleProperty("veloxVersionName").orNull
+        ?: System.getenv("VELOX_VERSION_NAME")
+        ?: "1.0.0").trim().ifEmpty { "1.0.0" }
+
 val includeX86_64: Boolean =
     providers.gradleProperty("veloxIncludeX86_64").orNull.equals("true", ignoreCase = true) ||
         System.getenv("VELOX_INCLUDE_X86_64").equals("true", ignoreCase = true)
@@ -43,11 +54,34 @@ val releaseStoreFile = releaseStorePath?.let { path ->
     val direct = file(path)
     if (direct.isFile) direct else rootProject.file(path)
 }
+val allowDebugSigning: Boolean =
+    providers.gradleProperty("veloxAllowDebugSigning").orNull.equals("true", ignoreCase = true) ||
+        System.getenv("VELOX_ALLOW_DEBUG_SIGNING").equals("true", ignoreCase = true)
+
 val hasReleaseSigning = releaseStoreFile != null &&
     releaseStoreFile.isFile &&
     releaseStorePassword != null &&
     releaseKeyAlias != null &&
     releaseKeyPassword != null
+
+/**
+ * Hard guard (#142): a debug-signed release APK can never update an installed
+ * release build, so requesting one without a keystore must fail — but only when
+ * such an artifact is really being built, never for tests or debug builds.
+ */
+gradle.taskGraph.whenReady {
+    val buildsReleaseArtifact = allTasks.any { task ->
+        val n = task.name
+        (n.startsWith("package") || n.startsWith("assemble") || n.startsWith("bundle")) &&
+            n.contains("Release") && !n.contains("AndroidTest")
+    }
+    if (!buildsReleaseArtifact || hasReleaseSigning || allowDebugSigning) return@whenReady
+    throw GradleException(
+        "Refusing to build a debug-signed release APK. Configure release signing " +
+            "(android/keystore.properties or VELOX_KEYSTORE_*), or pass " +
+            "-PveloxAllowDebugSigning=true for a throwaway test build.",
+    )
+}
 
 android {
     namespace = "tm.veloxpass.app"
@@ -57,8 +91,8 @@ android {
         applicationId = "tm.veloxpass.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField("boolean", "LICENSE_GATE_ENABLED", enforceLicenseGate.toString())
@@ -96,10 +130,14 @@ android {
                     "Strict release build requires release signing config " +
                         "(android/keystore.properties or VELOX_KEYSTORE_* env vars).",
                 )
+                // Configuration must not fail here: unit tests and debug builds also
+                // configure this block. The hard guard runs in the task graph check
+                // below, and only when a release artifact is actually requested.
                 else -> {
                     logger.warn(
-                        "VeloxPass: release keystore not configured; " +
-                            "falling back to debug signingConfig for internal build.",
+                        "VeloxPass: no release keystore configured; the release APK would be " +
+                            "signed with the DEBUG key, which is refused unless " +
+                            "-PveloxAllowDebugSigning=true is passed.",
                     )
                     signingConfigs.getByName("debug")
                 }

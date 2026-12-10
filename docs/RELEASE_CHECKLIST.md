@@ -32,6 +32,32 @@ What this enforces automatically:
 - **Gradle (`android/app/build.gradle.kts`)**: Fails the build (`GradleException`) if release signing credentials or the `.jks` file are missing, and sets `BuildConfig.LICENSE_GATE_ENABLED = true`, which `VeloxAppModule.provideAppFeatureConfig()` injects via Hilt DI as `AppFeatureConfig(licenseGateEnabled = ...)`.
 - **Rust (`crates/app_ffi/src/license_ops.rs`)**: Compiles `LICENSE_ENFORCEMENT_ENABLED = true` so `LicenseGuard::ensure_licensed()` rejects unregistered/expired devices.
 
+### 2b. Version bump (mandatory before distribution)
+
+`versionCode` must increase for every distributed build, or Android refuses the update.
+
+```bash
+cd android && ./gradlew assembleRelease \
+  -PveloxVersionCode=42 -PveloxVersionName=1.2.0 \
+  -PveloxStrictRelease=true -PveloxEnforceLicense=true
+```
+
+`VELOX_VERSION_CODE` / `VELOX_VERSION_NAME` env vars work too (CI friendly).
+
+### 2c. Hard guard: no debug-signed release
+
+Since #142 a release build **fails** when no release keystore is configured, instead of silently
+falling back to the debug key:
+
+```
+Refusing to build a debug-signed release APK. Configure release signing
+(android/keystore.properties or VELOX_KEYSTORE_*), or pass
+-PveloxAllowDebugSigning=true for a throwaway test build.
+```
+
+`-PveloxAllowDebugSigning=true` exists **only** for the rolling `apk-test` prerelease used by manual
+testers. Never pass it for a build that reaches a user's phone as an update.
+
 ## 3. Security & Runtime Verification
 - [ ] Verify APK signature with `apksigner verify --print-certs android/app/build/outputs/apk/release/app-release.apk` (must NOT be `Android Debug`).
 - [ ] Confirm `SecureVault.isEncryptedStorageActive == true` on target Android device (cards & tokens stored only in Keystore-backed `EncryptedSharedPreferences`, zero secrets in SQLite `app_kv`).
