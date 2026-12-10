@@ -468,6 +468,16 @@ pub struct FfiNativeHttpResponse {
     pub body: Vec<u8>,
 }
 
+/// Search allowance reported by the airline for the logged-in customer (#151).
+/// `internal` / `external` are raw server arrays; `None` means "not reported",
+/// which must never be shown as zero.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct FfiSearchQuota {
+    pub internal: Vec<i64>,
+    pub external: Vec<i64>,
+    pub most_constrained: Option<i64>,
+}
+
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct FfiCaptchaSample {
     pub key: String,

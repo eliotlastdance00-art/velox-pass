@@ -23,6 +23,10 @@ class SessionAuthDelegate @Inject constructor(
     private val _serverLatencyMs = MutableStateFlow<Long?>(null)
     val serverLatencyMs: StateFlow<Long?> = _serverLatencyMs.asStateFlow()
 
+    /** Searches the airline says are left, or null when it did not report a quota (#151). */
+    private val _airSearchQuota = MutableStateFlow<Long?>(null)
+    val airSearchQuota: StateFlow<Long?> = _airSearchQuota.asStateFlow()
+
     fun hasRailAuthCookies(): Boolean = runtime.engineOrNull()?.hasRailAuthCookies() == true
 
     fun hasRailMobileSession(): Boolean = runtime.engineOrNull()?.hasRailMobileSession() == true
@@ -61,7 +65,20 @@ class SessionAuthDelegate @Inject constructor(
         }
         if (mode == TransportVertical.RAIL) _railAlive.value = alive else _airAlive.value = alive
         runtime.engineOrNull()?.let(runtime::syncSessionSecretsToVault)
+        if (mode == TransportVertical.AIR && alive) refreshAirSearchQuota()
         return alive
+    }
+
+    /**
+     * Read-only quota probe (#151). A failure or an unreported quota leaves the
+     * previous value untouched, so a shape change can never show a false "0 left".
+     */
+    suspend fun refreshAirSearchQuota() {
+        val eng = runtime.engineOrNull() ?: return
+        val quota = runCatching {
+            eng.fetchAirSearchQuota(runtime.language.value.toFfi())
+        }.getOrNull()
+        _airSearchQuota.value = quota?.mostConstrained
     }
 
     suspend fun refreshAllSessions() {

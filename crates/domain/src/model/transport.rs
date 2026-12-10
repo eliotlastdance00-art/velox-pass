@@ -1,5 +1,35 @@
 use serde::{Deserialize, Serialize};
 
+/// Provider-reported search allowance for a logged-in customer (#151).
+///
+/// `internal` / `external` are the raw arrays the airline returns under
+/// `personSearch`; what each of the four numbers means is not verified yet, so
+/// they are passed through verbatim instead of being interpreted. `None` says
+/// "the server did not report a quota", which must never block searching.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct SearchQuota {
+    #[serde(default)]
+    pub internal: Vec<i64>,
+    #[serde(default)]
+    pub external: Vec<i64>,
+}
+
+impl SearchQuota {
+    /// Most conservative remaining-search estimate, if any number was reported.
+    pub fn most_constrained(&self) -> Option<i64> {
+        self.internal
+            .iter()
+            .chain(self.external.iter())
+            .copied()
+            .min()
+    }
+
+    /// True when the server reported a quota that has nothing left.
+    pub fn is_exhausted(&self) -> bool {
+        matches!(self.most_constrained(), Some(0))
+    }
+}
+
 /// Supported UI and provider locales.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]

@@ -9,7 +9,7 @@ use crate::model::ticket::{
     BankKind, BookingHold, CardCredentials, PaymentOutcome, PaymentSessionInfo, TicketPass,
 };
 use crate::model::transport::{
-    AvailabilityQuery, Locale, RouteQuery, ScheduleEntry, TransportMode,
+    AvailabilityQuery, Locale, RouteQuery, ScheduleEntry, SearchQuota, TransportMode,
 };
 
 /// Transport adapter port implemented separately by `provider_railway` and `provider_aviation`.
@@ -24,6 +24,12 @@ pub trait TransportProvider: Send + Sync {
     /// Defaults to `check_session_alive`; providers supporting guest search override this.
     async fn check_booking_session_alive(&self, locale: Locale) -> Result<bool, DomainError> {
         self.check_session_alive(locale).await
+    }
+
+    /// Remaining search allowance for the logged-in customer.
+    /// Defaults to "not reported" so a provider without a quota never blocks a search.
+    async fn fetch_search_quota(&self, _locale: Locale) -> Result<Option<SearchQuota>, DomainError> {
+        Ok(None)
     }
 
     /// Fetch schedule / 5-day radar entries.

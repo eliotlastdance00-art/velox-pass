@@ -238,6 +238,37 @@ fn decode_captcha_img_bytes(img: &str) -> Result<Vec<u8>, DomainError> {
         .map_err(|e| DomainError::Protocol(format!("invalid captcha base64: {e}")))
 }
 
+/// Per-customer search quota reported by `GET api/v1/customers/info`.
+///
+/// The live body is `"personSearch": {"internal": [9, 9, 9, 5],
+/// "external": [9, 9, 9, 3]}`. What each of the four numbers means is **not
+/// verified yet** (#151), so they are kept verbatim and never guessed at.
+/// Only non-personal fields are deserialized: password/token/phone/email are
+/// deliberately absent so they cannot be retained in memory.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct RawSearchQuota {
+    #[serde(default)]
+    pub internal: Vec<i64>,
+    #[serde(default)]
+    pub external: Vec<i64>,
+}
+
+impl RawSearchQuota {
+    /// Smallest reported number — a conservative "searches left" signal.
+    /// `None` when the server said nothing.
+    pub fn most_constrained(&self) -> Option<i64> {
+        self.internal
+            .iter()
+            .chain(self.external.iter())
+            .copied()
+            .min()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.internal.is_empty() && self.external.is_empty()
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct RawCountry {
     pub id: i64,
@@ -381,4 +412,32 @@ pub struct RawOperationHistoryTicket {
     pub payment_status: String,
     #[serde(default)]
     pub booking_status: String,
+}
+
+#[cfg(test)]
+mod quota_tests {
+    use super::RawSearchQuota;
+
+    /// The exact `personSearch` node the live server sent on 2026-12-10 (#151).
+    #[test]
+    fn parses_the_live_person_search_shape() {
+        let node: serde_json::Value = serde_json::from_str(
+            r#"{"internal":[9,9,9,5],"external":[9,9,9,3]}"#,
+        )
+        .expect("fixture is valid json");
+        let q: RawSearchQuota = serde_json::from_value(node).expect("shape is accepted");
+        assert_eq!(q.internal, vec![9, 9, 9, 5]);
+        assert_eq!(q.external, vec![9, 9, 9, 3]);
+        assert_eq!(q.most_constrained(), Some(3));
+        assert!(!q.is_empty());
+    }
+
+    /// A missing or renamed field must degrade to "not reported", never to a panic.
+    #[test]
+    fn a_renamed_field_yields_not_reported() {
+        let node: serde_json::Value = serde_json::from_str(r#"{"searchQuota":5}"#).unwrap();
+        let q: RawSearchQuota = serde_json::from_value(node).unwrap();
+        assert!(q.is_empty());
+        assert_eq!(q.most_constrained(), None);
+    }
 }

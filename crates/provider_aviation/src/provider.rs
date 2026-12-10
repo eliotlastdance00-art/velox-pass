@@ -8,7 +8,7 @@ use velox_domain::model::offer::{BookingCriteria, OfferDetails, TripOffer};
 use velox_domain::model::passenger::{ContactInfo, PassengerInput};
 use velox_domain::model::ticket::{BankKind, BookingHold, TicketPass};
 use velox_domain::model::transport::{
-    AvailabilityQuery, Locale, RouteQuery, ScheduleEntry, TransportMode,
+    AvailabilityQuery, Locale, RouteQuery, ScheduleEntry, SearchQuota, TransportMode,
 };
 use velox_domain::policy::validation::normalize_turkmen_phone;
 use velox_domain::ports::{AuthProvider, CaptchaPrompt, TransportProvider};
@@ -166,6 +166,21 @@ impl TransportProvider for AviationProvider {
     async fn check_session_alive(&self, locale: Locale) -> Result<bool, DomainError> {
         self.client.ensure_api_token(locale).await?;
         Ok(true)
+    }
+
+    /// Server-side search quota (`personSearch`), read-only and non-fatal.
+    async fn fetch_search_quota(
+        &self,
+        locale: Locale,
+    ) -> Result<Option<SearchQuota>, DomainError> {
+        Ok(self
+            .client
+            .fetch_search_quota(locale)
+            .await?
+            .map(|raw| SearchQuota {
+                internal: raw.internal,
+                external: raw.external,
+            }))
     }
 
     async fn check_booking_session_alive(&self, locale: Locale) -> Result<bool, DomainError> {
