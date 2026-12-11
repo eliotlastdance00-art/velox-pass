@@ -117,7 +117,7 @@ pub(crate) fn map_available_dates_to_schedules(
                     duration_label: String::new(),
                     operating_days: vec![iso],
                     summary_note: Some(price_note),
-                source: ScheduleSource::Live,
+                    source: ScheduleSource::Live,
                 },
             ))
         })

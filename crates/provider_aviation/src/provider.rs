@@ -177,10 +177,7 @@ impl TransportProvider for AviationProvider {
     }
 
     /// Server-side search quota (`personSearch`), read-only and non-fatal.
-    async fn fetch_search_quota(
-        &self,
-        locale: Locale,
-    ) -> Result<Option<SearchQuota>, DomainError> {
+    async fn fetch_search_quota(&self, locale: Locale) -> Result<Option<SearchQuota>, DomainError> {
         Ok(self
             .client
             .fetch_search_quota(locale)

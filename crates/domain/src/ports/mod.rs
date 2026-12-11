@@ -28,7 +28,10 @@ pub trait TransportProvider: Send + Sync {
 
     /// Remaining search allowance for the logged-in customer.
     /// Defaults to "not reported" so a provider without a quota never blocks a search.
-    async fn fetch_search_quota(&self, _locale: Locale) -> Result<Option<SearchQuota>, DomainError> {
+    async fn fetch_search_quota(
+        &self,
+        _locale: Locale,
+    ) -> Result<Option<SearchQuota>, DomainError> {
         Ok(None)
     }
 

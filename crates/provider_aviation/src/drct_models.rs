@@ -347,7 +347,7 @@ pub fn drct_calendar_to_schedules(
                     duration_label: String::new(),
                     operating_days: vec![iso],
                     summary_note: Some(note),
-                source: ScheduleSource::Live,
+                    source: ScheduleSource::Live,
                 },
             ))
         })

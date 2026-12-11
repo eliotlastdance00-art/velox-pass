@@ -424,12 +424,18 @@ async fn an_unreachable_fallback_is_skipped_on_the_next_search() {
     };
 
     // First search: com answers 503 (so it is *alive*, not unreachable).
-    let first = provider.search_availability(&query, Locale::En).await.unwrap();
+    let first = provider
+        .search_availability(&query, Locale::En)
+        .await
+        .unwrap();
     assert_eq!(first.len(), 1);
 
     // A hard transport failure must be remembered, and the search must still
     // return the same offers on the following call.
-    let second = provider.search_availability(&query, Locale::En).await.unwrap();
+    let second = provider
+        .search_availability(&query, Locale::En)
+        .await
+        .unwrap();
     assert_eq!(second.len(), 1);
     assert_eq!(second[0].service_number, first[0].service_number);
 }

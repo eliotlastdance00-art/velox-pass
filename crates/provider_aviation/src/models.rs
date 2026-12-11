@@ -421,10 +421,9 @@ mod quota_tests {
     /// The exact `personSearch` node the live server sent on 2026-12-10 (#151).
     #[test]
     fn parses_the_live_person_search_shape() {
-        let node: serde_json::Value = serde_json::from_str(
-            r#"{"internal":[9,9,9,5],"external":[9,9,9,3]}"#,
-        )
-        .expect("fixture is valid json");
+        let node: serde_json::Value =
+            serde_json::from_str(r#"{"internal":[9,9,9,5],"external":[9,9,9,3]}"#)
+                .expect("fixture is valid json");
         let q: RawSearchQuota = serde_json::from_value(node).expect("shape is accepted");
         assert_eq!(q.internal, vec![9, 9, 9, 5]);
         assert_eq!(q.external, vec![9, 9, 9, 3]);
