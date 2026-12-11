@@ -1,5 +1,9 @@
 name: TMP format + report
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/tmp-fmt-report.yml"
 permissions:
   contents: write
   pull-requests: write
@@ -40,9 +44,5 @@ jobs:
             echo; echo "### clippy"; tail -c 12000 /tmp/clippy.txt 2>/dev/null || echo "(none)"
             echo; echo "### tests"; tail -c 12000 /tmp/test.txt 2>/dev/null || echo "(none)"
           } > /tmp/report.md
-          jq -n --rawfile b /tmp/report.md '{body: ("```\n" + $b + "\n```")}' > /tmp/payload.json
-          curl -s -X POST -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" \
-            -H "Accept: application/vnd.github+json" \
-            --data @/tmp/payload.json \
-            "https://api.github.com/repos/${{ github.repository }}/issues/144/comments" > /dev/null
-          echo reported
+          echo "--- report start ---"
+          cat /tmp/report.md
