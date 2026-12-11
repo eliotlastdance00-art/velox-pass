@@ -20,10 +20,10 @@ use crate::booking_mapper::{
 };
 use crate::config::AviationConfig;
 use crate::drct_client::DrctClient;
-use crate::intl_reach::ReachBook;
+use crate::intl_reach::{Reach, ReachBook};
 use crate::intl_routing::{
     create_drct_hold, create_tr_hold, search_intl_fallback_offers, select_drct_cabin_totals,
-    IntlReach, Reach,
+    IntlReach,
 };
 use crate::models::{
     FlightSearchRequest, RawBank, RawCountry, TM_RESIDENT_FLAG, TM_TRIP_ONE_WAY,
