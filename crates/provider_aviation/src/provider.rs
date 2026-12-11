@@ -23,7 +23,7 @@ use crate::drct_client::DrctClient;
 use crate::intl_reach::ReachBook;
 use crate::intl_routing::{
     create_drct_hold, create_tr_hold, search_intl_fallback_offers, select_drct_cabin_totals,
-    IntlReach,
+    IntlReach, Reach,
 };
 use crate::models::{
     FlightSearchRequest, RawBank, RawCountry, TM_RESIDENT_FLAG, TM_TRIP_ONE_WAY,
@@ -285,14 +285,22 @@ impl TransportProvider for AviationProvider {
             reach,
         )
         .await?;
-        if !outcome.unreachable.is_empty() {
+        {
             let now = std::time::Instant::now();
             let mut book = self.reach.lock().await;
             for domain in outcome.unreachable {
                 book.mark_down(domain, now);
             }
-            self.client
-                .record_diagnostic(book.describe(std::time::Instant::now()));
+            // A domain we actually tried and that was *not* a transport failure
+            // answered us (even with an HTTP error), so it is reachable again.
+            for (name, reach) in [("com", reach.com), ("tr", reach.tr)] {
+                let attempted = reach == Reach::Try;
+                let failed = outcome.unreachable.contains(&name);
+                if attempted && !failed {
+                    book.mark_alive(name);
+                }
+            }
+            self.client.record_diagnostic(book.describe(now));
         }
 
         let mut cache = self.offer_cache.lock().await;
