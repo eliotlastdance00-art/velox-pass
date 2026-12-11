@@ -288,7 +288,7 @@ impl TransportProvider for AviationProvider {
         {
             let now = std::time::Instant::now();
             let mut book = self.reach.lock().await;
-            for domain in outcome.unreachable {
+            for domain in &outcome.unreachable {
                 book.mark_down(domain, now);
             }
             // A domain we actually tried and that was *not* a transport failure
