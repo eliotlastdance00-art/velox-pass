@@ -72,10 +72,13 @@ impl VeloxEngine {
             .fetch_search_quota(loc)
             .await
             .map(|q| {
-                q.map(|q| FfiSearchQuota {
-                    internal: q.internal,
-                    external: q.external,
-                    most_constrained: q.most_constrained(),
+                q.map(|q| {
+                    let most_constrained = q.most_constrained();
+                    FfiSearchQuota {
+                        internal: q.internal,
+                        external: q.external,
+                        most_constrained,
+                    }
                 })
             })
             .map_err(|e| FfiError::from_domain(e, loc))
