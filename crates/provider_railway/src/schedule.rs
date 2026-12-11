@@ -5,7 +5,7 @@ use regex::Regex;
 use scraper::{Html, Selector};
 use serde::{Deserialize, Serialize};
 use velox_domain::error::DomainError;
-use velox_domain::model::transport::{Locale, ScheduleEntry, TransportMode};
+use velox_domain::model::transport::{Locale, ScheduleEntry, ScheduleSource, TransportMode};
 
 use crate::stations::StationCatalog;
 
@@ -64,6 +64,7 @@ impl ScheduleRoute {
             duration_label: self.duration_text.clone(),
             operating_days,
             summary_note: Some(self.service_type.clone()),
+            source: ScheduleSource::Live,
         }
     }
 }

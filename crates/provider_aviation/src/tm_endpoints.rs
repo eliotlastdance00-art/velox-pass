@@ -11,7 +11,7 @@ use crate::models::{
     extract_auth_token_from_value, summarize_json_shape, AvailableDatesForm, CustomerLoginRequest,
     FlightSearchRequest, RawAirport, RawAvailableDate, RawAvailableDatesEnvelope, RawBank,
     RawCaptchaCapture, RawCountry, RawFlightSearchData, RawFlightSearchEnvelope,
-    RawOperationHistoryTicket, RawSummaryEnvelope, RawSummaryResult,
+    RawOperationHistoryTicket, RawSearchQuota, RawSummaryEnvelope, RawSummaryResult,
 };
 use crate::tm_client::{CustomerAuth, RequestPayload, TmClient};
 
@@ -131,6 +131,49 @@ impl TmClient {
             }
             Err(e) => Err(e),
         }
+    }
+
+    /// Reads the per-customer search quota from `GET api/v1/customers/info`
+    /// (`personSearch`). Returns `None` when there is no customer token or the
+    /// body does not carry the field, so a shape change can never break login
+    /// (#151).
+    pub async fn fetch_search_quota(
+        &self,
+        locale: Locale,
+    ) -> Result<Option<RawSearchQuota>, DomainError> {
+        if self.customer_token().is_none() {
+            return Ok(None);
+        }
+        let text = match self
+            .send_raw(
+                reqwest::Method::GET,
+                "api/v1/customers/info",
+                locale,
+                RequestPriority::Normal,
+                CustomerAuth::Required,
+                RequestPayload::Empty,
+            )
+            .await
+        {
+            Ok(t) => t,
+            Err(DomainError::SessionExpired) => {
+                self.set_customer_token(None);
+                return Ok(None);
+            }
+            Err(e) => return Err(e),
+        };
+        let Ok(val) = serde_json::from_str::<serde_json::Value>(&text) else {
+            return Ok(None);
+        };
+        let node = val
+            .get("data")
+            .and_then(|d| d.get("personSearch"))
+            .or_else(|| val.get("personSearch"));
+        let Some(node) = node else {
+            return Ok(None);
+        };
+        let quota: RawSearchQuota = serde_json::from_value(node.clone()).unwrap_or_default();
+        Ok(if quota.is_empty() { None } else { Some(quota) })
     }
 
     pub async fn fetch_internal_ports(
@@ -297,7 +340,7 @@ impl TmClient {
                     "api/v1/GetAirAvailabilityForMonth",
                     locale,
                     RequestPriority::Normal,
-                    CustomerAuth::Optional,
+                    CustomerAuth::Required,
                     RequestPayload::Multipart {
                         boundary: boundary.to_string(),
                         body,
@@ -355,7 +398,7 @@ impl TmClient {
                     &req,
                     locale,
                     RequestPriority::Normal,
-                    CustomerAuth::Optional,
+                    CustomerAuth::Required,
                 )
                 .await
             {

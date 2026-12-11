@@ -11,7 +11,7 @@ use velox_application::sniper_runner::SniperRunner;
 use velox_domain::model::ticket::BankKind;
 use velox_domain::ports::{TaskRepository, TransportProvider};
 use velox_infra_http::{HttpSessionPool, SystemClock};
-use velox_infra_sqlite::SqliteTaskRepository;
+use velox_infra_sqlite::{FieldCrypto, SqliteTaskRepository};
 use velox_payment_gateway::gateway::TurkmenBankGateway;
 use velox_provider_aviation::{AviationConfig, AviationProvider};
 use velox_provider_railway::provider::{RailwayProvider, DEFAULT_RAILWAY_BASE_URL};
@@ -193,13 +193,23 @@ impl VeloxEngine {
 
 #[uniffi::export]
 impl VeloxEngine {
+    /// Opens the engine. `field_key` is 32 raw bytes from the Android keystore;
+    /// it seals the passenger/passport columns of the local database. `None`
+    /// (or a key of the wrong length) keeps the previous plaintext behaviour so
+    /// an older build and a fresh install both still start. The key is never
+    /// logged, formatted, or returned.
     #[uniffi::constructor]
     pub fn new(
         db_path: String,
+        field_key: Option<Vec<u8>>,
         railway_base_url: Option<String>,
         aviation_base_url: Option<String>,
     ) -> Result<Arc<Self>, FfiError> {
-        let storage = SqliteTaskRepository::open(Path::new(&db_path))?;
+        let crypto = field_key
+            .as_deref()
+            .and_then(FieldCrypto::from_key_bytes)
+            .unwrap_or_else(FieldCrypto::disabled);
+        let storage = SqliteTaskRepository::open_with_crypto(Path::new(&db_path), crypto)?;
         Self::build(
             storage,
             railway_base_url.as_deref(),

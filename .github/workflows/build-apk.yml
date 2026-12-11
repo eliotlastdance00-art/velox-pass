@@ -94,8 +94,10 @@ jobs:
       # A private repository has no artifact quota in this account, so testers get
       # a plain download link from a rolling pre-release instead of a zip they
       # cannot fetch. Best effort: a release problem must not fail a green build.
+      # Published on every push AND on a manual run of this branch, so a build
+      # started from the Actions tab also produces a phone-friendly link.
       - name: Publish test APK to the rolling prerelease
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' || github.event_name == 'workflow_dispatch'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -23,6 +23,8 @@ data class AirRefundEstimate(
 
 object TravelDayCompanion {
     private val ashgabatZone = ZoneId.of("Asia/Ashgabat")
+    // Kerki is KEA (verified against GetInternalPorts on 2026-12-10, #150).
+    // "LBZ" is only kept as a legacy alias so an old saved search still resolves.
     private val domesticCodes = setOf("ASB", "KRW", "TAZ", "CRZ", "MYP", "KEA", "BKN", "LBZ")
     private val domesticHints = listOf(
         "ASHGABAT", "AŞGABAT", "TURKMENBASHI", "TÜRKMENBAŞY",

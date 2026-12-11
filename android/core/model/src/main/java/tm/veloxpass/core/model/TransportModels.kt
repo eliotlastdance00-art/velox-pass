@@ -18,6 +18,13 @@ enum class AppLanguage(val tag: String, val label: String) {
     }
 }
 
+/** Where a schedule row came from (#146). STATIC means the bundled timetable. */
+@Serializable
+enum class ScheduleSourceDomain {
+    LIVE,
+    STATIC,
+}
+
 @Serializable
 enum class TransportVertical {
     RAIL,

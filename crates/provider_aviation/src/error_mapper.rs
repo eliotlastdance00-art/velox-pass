@@ -63,6 +63,23 @@ pub fn extract_server_message(body: &str) -> String {
     body.chars().take(240).collect()
 }
 
+/// True when the body carries the gateway's `token_type` marker.
+///
+/// The live `.tm` gateway answers a stale *client* token with
+/// `{"message":"Unauthorized","token_type":"client"}` (401) and
+/// `{"message":"Forbidden","token_type":"client"}` (403) — that is an expired
+/// session, not a CAPTCHA failure (see #147).
+fn body_has_token_type(body: &str) -> bool {
+    serde_json::from_str::<serde_json::Value>(body)
+        .ok()
+        .and_then(|v| {
+            ["token_type", "tokenType"]
+                .iter()
+                .find_map(|k| v.get(*k).and_then(|t| t.as_str()).map(str::to_owned))
+        })
+        .is_some_and(|t| !t.trim().is_empty())
+}
+
 /// Map `turkmenistanairlines.tm` HTTP status & response body to `DomainError`,
 /// matching `ApiClient._throwApiException` from `tm.turkmenistanairlines.app`.
 pub fn map_tm_http_error(status: u16, body: &str, retry_after_sec: Option<u64>) -> DomainError {
@@ -135,6 +152,21 @@ pub fn map_tm_http_error_for_path(
         return DomainError::SessionExpired;
     }
 
+    // A gateway *token* rejection is a dead session, never a CAPTCHA answer
+    // (#147). Checked before the captcha rule because that rule swallows 401.
+    // `captcha` in the body wins: a captcha endpoint may well talk about tokens.
+    let token_worded = !lower.contains("captcha")
+        && (lower.contains("unauthorized")
+            || lower.contains("unauthenticated")
+            || lower.contains("unauthorised")
+            || lower.contains("token"));
+    if matches!(status, 401 | 403) && (body_has_token_type(body) || token_worded) {
+        return DomainError::SessionExpired;
+    }
+    if norm_path.starts_with("api/v1/customers/") && matches!(status, 401 | 403) {
+        return DomainError::SessionExpired;
+    }
+
     if lower.contains("captcha") || status == 401 || status == 402 {
         return DomainError::InvalidCaptcha;
     }
@@ -166,6 +198,7 @@ pub fn map_tm_http_error_for_path(
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
 
@@ -199,6 +232,65 @@ mod tests {
             map_tm_http_error(422, r#"{"message":"Invalid departDate"}"#, None),
             DomainError::InvalidForm(_)
         ));
+    }
+
+    /// Regression for #147: `401 {"message":"Unauthorized","token_type":"client"}`
+    /// used to become `InvalidCaptcha`, so the token was never refreshed and the
+    /// search loop kept re-submitting captchas.
+    #[test]
+    fn a_token_error_is_not_a_captcha_error() {
+        assert_eq!(
+            map_tm_http_error_for_path(
+                "api/v1/GetInternalAvailability",
+                401,
+                r#"{"message":"Unauthorized","token_type":"client"}"#,
+                None,
+            ),
+            DomainError::SessionExpired
+        );
+        assert_eq!(
+            map_tm_http_error_for_path(
+                "api/v1/GetInternalAvailability",
+                403,
+                r#"{"message":"Forbidden","token_type":"client"}"#,
+                None,
+            ),
+            DomainError::SessionExpired
+        );
+        // Wording without `token_type` must be enough too.
+        assert_eq!(
+            map_tm_http_error_for_path(
+                "api/v1/GetAirAvailability",
+                401,
+                r#"{"message":"Unauthenticated."}"#,
+                None,
+            ),
+            DomainError::SessionExpired
+        );
+        // A real captcha answer stays a captcha error.
+        assert_eq!(
+            map_tm_http_error_for_path(
+                "api/v1/GetAirAvailability",
+                402,
+                r#"{"message":"Wrong captcha"}"#,
+                None,
+            ),
+            DomainError::InvalidCaptcha
+        );
+    }
+
+    /// A captcha word on a non-token status must keep the old mapping.
+    #[test]
+    fn a_token_marker_on_another_status_keeps_the_old_mapping() {
+        assert_eq!(
+            map_tm_http_error_for_path(
+                "api/v1/GetAirAvailability",
+                422,
+                r#"{"message":"captcha expired"}"#,
+                None,
+            ),
+            DomainError::InvalidCaptcha
+        );
     }
 
     #[test]

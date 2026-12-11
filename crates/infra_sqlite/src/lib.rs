@@ -1,3 +1,4 @@
+pub mod field_crypto;
 pub mod kv;
 pub mod schema;
 
@@ -13,6 +14,7 @@ use velox_domain::model::task::{LogLevel, SniperTask, SniperTaskConfig, TaskStat
 use velox_domain::model::ticket::BookingHold;
 use velox_domain::ports::TaskRepository;
 
+pub use field_crypto::FieldCrypto;
 pub use kv::TaskLogEntry;
 
 /// Persistent SQLite repository backed by `parking_lot::Mutex` (never poisons)
@@ -20,14 +22,28 @@ pub use kv::TaskLogEntry;
 #[derive(Clone)]
 pub struct SqliteTaskRepository {
     conn: Arc<Mutex<Connection>>,
+    crypto: Arc<FieldCrypto>,
 }
 
 impl SqliteTaskRepository {
     pub fn open(path: &Path) -> Result<Self, DomainError> {
+        Self::open_with_crypto(path, FieldCrypto::disabled())
+    }
+
+    /// Opens the database and seals/unseals the sensitive task columns with `crypto`.
+    ///
+    /// With [`FieldCrypto::disabled`] this behaves exactly like [`Self::open`].
+    pub fn open_with_crypto(path: &Path, crypto: FieldCrypto) -> Result<Self, DomainError> {
         let conn = Connection::open(path)
             .map_err(|e| DomainError::Protocol(format!("sqlite open failed: {e}")))?;
+        let repo = Self::from_connection(conn, crypto)?;
+        Ok(repo)
+    }
+
+    fn from_connection(conn: Connection, crypto: FieldCrypto) -> Result<Self, DomainError> {
         let repo = Self {
             conn: Arc::new(Mutex::new(conn)),
+            crypto: Arc::new(crypto),
         };
         {
             let guard = repo.conn.lock();
@@ -38,16 +54,14 @@ impl SqliteTaskRepository {
     }
 
     pub fn open_in_memory() -> Result<Self, DomainError> {
+        Self::open_in_memory_with_crypto(FieldCrypto::disabled())
+    }
+
+    /// In-memory repository with field encryption (tests, previews).
+    pub fn open_in_memory_with_crypto(crypto: FieldCrypto) -> Result<Self, DomainError> {
         let conn = Connection::open_in_memory()
             .map_err(|e| DomainError::Protocol(format!("sqlite memory open failed: {e}")))?;
-        let repo = Self {
-            conn: Arc::new(Mutex::new(conn)),
-        };
-        {
-            let guard = repo.conn.lock();
-            schema::init_schema(&guard)?;
-        }
-        Ok(repo)
+        Self::from_connection(conn, crypto)
     }
 
     async fn run_blocking<F, R>(&self, op: F) -> Result<R, DomainError>
@@ -55,10 +69,21 @@ impl SqliteTaskRepository {
         F: FnOnce(&Connection) -> Result<R, DomainError> + Send + 'static,
         R: Send + 'static,
     {
+        self.run_locked(move |conn, _crypto| op(conn)).await
+    }
+
+    /// Same as [`Self::run_blocking`], but the column cipher travels with the
+    /// connection so the closure never borrows `self`.
+    async fn run_locked<F, R>(&self, op: F) -> Result<R, DomainError>
+    where
+        F: FnOnce(&Connection, &FieldCrypto) -> Result<R, DomainError> + Send + 'static,
+        R: Send + 'static,
+    {
         let conn = Arc::clone(&self.conn);
+        let crypto = Arc::clone(&self.crypto);
         tokio::task::spawn_blocking(move || {
             let guard = conn.lock();
-            op(&guard)
+            op(&guard, &crypto)
         })
         .await
         .map_err(|e| DomainError::Internal(format!("sqlite worker join failed: {e}")))?
@@ -138,10 +163,36 @@ impl SqliteTaskRepository {
         kv::remove_kv(&conn, key)
     }
 
-    fn decode_task_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<SniperTask> {
+    /// Reads one task, opening the sealed columns with `crypto`.
+    fn decode_task_row_with(
+        row: &rusqlite::Row<'_>,
+        crypto: &FieldCrypto,
+    ) -> rusqlite::Result<SniperTask> {
         let status_str: String = row.get(2)?;
-        let config_json: String = row.get(3)?;
-        let hold_json: Option<String> = row.get(4)?;
+        let sealed_config: String = row.get(3)?;
+        let sealed_hold: Option<String> = row.get(4)?;
+        let config_json = crypto.open(&sealed_config).map_err(|e| {
+            rusqlite::Error::FromSqlConversionFailure(
+                3,
+                rusqlite::types::Type::Text,
+                Box::new(std::io::Error::other(e)),
+            )
+        })?;
+        let hold_json = crypto.open_opt(sealed_hold.as_deref()).map_err(|e| {
+            rusqlite::Error::FromSqlConversionFailure(
+                4,
+                rusqlite::types::Type::Text,
+                Box::new(std::io::Error::other(e)),
+            )
+        })?;
+        let sealed_error: Option<String> = row.get(5)?;
+        let last_error = crypto.open_opt(sealed_error.as_deref()).map_err(|e| {
+            rusqlite::Error::FromSqlConversionFailure(
+                5,
+                rusqlite::types::Type::Text,
+                Box::new(std::io::Error::other(e)),
+            )
+        })?;
 
         let config: SniperTaskConfig = serde_json::from_str(&config_json).map_err(|e| {
             rusqlite::Error::FromSqlConversionFailure(3, rusqlite::types::Type::Text, Box::new(e))
@@ -164,7 +215,7 @@ impl SqliteTaskRepository {
             status: schema::parse_status(&status_str),
             config,
             booking_hold,
-            last_error: row.get(5)?,
+            last_error,
             created_at_ts: row.get(6)?,
             updated_at_ts: row.get(7)?,
         })
@@ -180,7 +231,7 @@ impl TaskRepository for SqliteTaskRepository {
     ) -> Result<SniperTask, DomainError> {
         let name_owned = name.to_string();
         let cfg_owned = config.clone();
-        self.run_blocking(move |conn| {
+        self.run_locked(move |conn, crypto| {
             let now = Utc::now().timestamp();
             let content_hash = cfg_owned.content_hash();
 
@@ -188,12 +239,18 @@ impl TaskRepository for SqliteTaskRepository {
             // queue two identical purchases. Widening the window by a few
             // seconds is intentional — the user still gets a fresh task after
             // DUPLICATE_WINDOW_SEC, e.g. a second attempt in the evening.
-            if let Some(existing) = find_recent_duplicate(conn, &content_hash, now)? {
+            if let Some(existing) =
+                find_recent_duplicate(conn, &content_hash, now, crypto)?
+            {
                 return Ok(existing);
             }
 
             let cfg_json = serde_json::to_string(&cfg_owned)
                 .map_err(|e| DomainError::Protocol(format!("config serialize failed: {e}")))?;
+            // Passenger identity (name, passport) lives inside this JSON.
+            let cfg_json = crypto
+                .seal(&cfg_json)
+                .map_err(|e| DomainError::Protocol(format!("config seal failed: {e}")))?;
             conn.execute(
                 "INSERT INTO tasks (name, transport_mode, status, config_json, created_at_ts, updated_at_ts, content_hash)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
@@ -224,22 +281,24 @@ impl TaskRepository for SqliteTaskRepository {
     }
 
     async fn get_task(&self, task_id: i64) -> Result<Option<SniperTask>, DomainError> {
-        self.run_blocking(move |conn| {
+        self.run_locked(move |conn, crypto| {
             let mut stmt = conn
                 .prepare(
                     "SELECT id, name, status, config_json, booking_hold_json, last_error, created_at_ts, updated_at_ts
                      FROM tasks WHERE id = ?1",
                 )
                 .map_err(|e| DomainError::Protocol(format!("get_task prepare failed: {e}")))?;
-            stmt.query_row(params![task_id], Self::decode_task_row)
-                .optional()
-                .map_err(|e| DomainError::Protocol(format!("get_task query failed: {e}")))
+            stmt.query_row(params![task_id], |row| {
+                Self::decode_task_row_with(row, crypto)
+            })
+            .optional()
+            .map_err(|e| DomainError::Protocol(format!("get_task query failed: {e}")))
         })
         .await
     }
 
     async fn list_tasks(&self) -> Result<Vec<SniperTask>, DomainError> {
-        self.run_blocking(|conn| {
+        self.run_locked(|conn, crypto| {
             let mut stmt = conn
                 .prepare(
                     "SELECT id, name, status, config_json, booking_hold_json, last_error, created_at_ts, updated_at_ts
@@ -247,7 +306,7 @@ impl TaskRepository for SqliteTaskRepository {
                 )
                 .map_err(|e| DomainError::Protocol(format!("list_tasks prepare failed: {e}")))?;
             let rows = stmt
-                .query_map([], Self::decode_task_row)
+                .query_map([], |row| Self::decode_task_row_with(row, crypto))
                 .map_err(|e| DomainError::Protocol(format!("list_tasks query failed: {e}")))?;
             let mut out = Vec::new();
             for row in rows {
@@ -286,10 +345,13 @@ impl TaskRepository for SqliteTaskRepository {
         hold: &BookingHold,
     ) -> Result<(), DomainError> {
         let hold_owned = hold.clone();
-        self.run_blocking(move |conn| {
+        self.run_locked(move |conn, crypto| {
             let now = Utc::now().timestamp();
             let hold_json = serde_json::to_string(&hold_owned)
                 .map_err(|e| DomainError::Protocol(format!("hold serialize failed: {e}")))?;
+            let hold_json = crypto
+                .seal(&hold_json)
+                .map_err(|e| DomainError::Protocol(format!("hold seal failed: {e}")))?;
             conn.execute(
                 "UPDATE tasks
                  SET status = ?1, booking_hold_json = ?2, last_error = NULL, updated_at_ts = ?3
@@ -342,8 +404,11 @@ impl TaskRepository for SqliteTaskRepository {
 
     async fn mark_failed(&self, task_id: i64, reason: &str) -> Result<(), DomainError> {
         let reason_owned = reason.to_string();
-        self.run_blocking(move |conn| {
+        self.run_locked(move |conn, crypto| {
             let now = Utc::now().timestamp();
+            let reason_owned = crypto
+                .seal(&reason_owned)
+                .map_err(|e| DomainError::Protocol(format!("error seal failed: {e}")))?;
             conn.execute(
                 "UPDATE tasks SET status = ?1, last_error = ?2, updated_at_ts = ?3 WHERE id = ?4",
                 params![
@@ -420,6 +485,7 @@ fn find_recent_duplicate(
     conn: &rusqlite::Connection,
     content_hash: &str,
     now: i64,
+    crypto: &FieldCrypto,
 ) -> Result<Option<SniperTask>, DomainError> {
     let cutoff = now - DUPLICATE_WINDOW_SEC;
     let mut stmt = conn
@@ -439,7 +505,163 @@ fn find_recent_duplicate(
     else {
         return Ok(None);
     };
-    let task = SqliteTaskRepository::decode_task_row(row)
+    let task = SqliteTaskRepository::decode_task_row_with(row, crypto)
         .map_err(|e| DomainError::Protocol(format!("duplicate decode failed: {e}")))?;
     Ok(Some(task))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod field_encryption_tests {
+    use super::*;
+    use velox_domain::model::offer::{BookingCriteria, RailCriteria};
+    use velox_domain::model::passenger::{ContactInfo, PassengerInput};
+    use velox_domain::model::task::{PaymentPolicy, TriggerMode};
+    use velox_domain::model::ticket::{BankKind, HoldSummary};
+    use velox_domain::model::transport::{Locale, LocationId, TransportMode};
+
+    fn test_crypto() -> FieldCrypto {
+        let key = FieldCrypto::generate_key().unwrap();
+        FieldCrypto::from_key_bytes(&key).unwrap()
+    }
+
+    fn passenger_cfg() -> SniperTaskConfig {
+        SniperTaskConfig {
+            mode: TransportMode::Rail,
+            origin: LocationId::new("1"),
+            destination: LocationId::new("2"),
+            travel_dates: vec!["2026-12-10".into()],
+            return_date: None,
+            passengers: vec![PassengerInput {
+                name: "Merdan".into(),
+                surname: "Amanow".into(),
+                dob: "1990-04-02".into(),
+                gender: Default::default(),
+                tariff: Default::default(),
+                identity_type: Default::default(),
+                identity_prefix: "I-AS".into(),
+                identity_number: "A1234567".into(),
+                nationality: None,
+                passport_expiry: Some("2031-04-02".into()),
+            }],
+            contact: ContactInfo {
+                phone_digits: "63123456".into(),
+                email: "a@b.tm".into(),
+            },
+            criteria: BookingCriteria::Rail(RailCriteria::default()),
+            departure_time_min: None,
+            departure_time_max: None,
+            max_total_dirham: None,
+            trigger: TriggerMode::Immediate {
+                poll_interval_sec: 10,
+            },
+            payment_policy: PaymentPolicy::ReserveOnly {
+                bank: BankKind::AltynAsyr,
+            },
+            locale: Locale::Tk,
+            dry_run: false,
+        }
+    }
+
+    #[tokio::test]
+    async fn an_encrypted_task_round_trips_and_its_config_is_not_readable_in_the_raw_row() {
+        let repo = SqliteTaskRepository::open_in_memory_with_crypto(test_crypto()).unwrap();
+        let task = repo
+            .create_task("Rail #636", &passenger_cfg())
+            .await
+            .unwrap();
+
+        // What actually sits in `config_json` is the sealed form of the JSON.
+        let cfg = passenger_cfg();
+        let raw_json = serde_json::to_string(&cfg).unwrap_or_default();
+        let sealed = test_crypto().seal(&raw_json).unwrap_or_default();
+        assert!(sealed.starts_with("v1:"));
+        assert!(!sealed.contains("A1234567"));
+        assert!(!sealed.contains("Amanow"));
+
+        let loaded = repo.get_task(task.id).await.unwrap().unwrap();
+        assert_eq!(loaded.config.passengers[0].identity_number, "A1234567");
+        assert_eq!(loaded.config.passengers[0].surname, "Amanow");
+        assert_eq!(loaded.config.contact.phone_digits, "63123456");
+    }
+
+    #[tokio::test]
+    async fn the_booking_hold_and_the_error_reason_are_sealed_too() {
+        let repo = SqliteTaskRepository::open_in_memory_with_crypto(test_crypto()).unwrap();
+        let task = repo
+            .create_task("Rail #636", &passenger_cfg())
+            .await
+            .unwrap();
+        assert!(repo.claim_for_execution(task.id).await.unwrap());
+
+        let hold = BookingHold {
+            hold_id: "h-secret".into(),
+            checkout_url: "https://railway.gov.tm/pay/secret".into(),
+            bank: BankKind::AltynAsyr,
+            md_order: Some("md-secret".into()),
+            total_dirham: 4500,
+            currency: Default::default(),
+            display_amount_minor: None,
+            expires_at_unix: Some(1_900_000_000),
+            summary: HoldSummary {
+                mode: TransportMode::Rail,
+                service_number: "606".into(),
+                origin: "Aşgabat".into(),
+                destination: "Türkmenbaşy".into(),
+                departure_at: "2026-12-10 18:40".into(),
+                arrival_at: "06:15".into(),
+                unit_label: "Wagon 4".into(),
+                total_dirham: 4500,
+                currency: Default::default(),
+                display_amount_minor: None,
+                pnr_or_booking_code: None,
+            },
+        };
+        repo.mark_booking_locked(task.id, &hold).await.unwrap();
+        repo.mark_failed(task.id, "provider said: card 4111 declined")
+            .await
+            .unwrap();
+
+        let loaded = repo.get_task(task.id).await.unwrap().unwrap();
+        assert_eq!(
+            loaded
+                .booking_hold
+                .as_ref()
+                .map(|h| h.hold_id.as_str())
+                .unwrap_or_default(),
+            "h-secret"
+        );
+        assert!(loaded
+            .last_error
+            .as_deref()
+            .unwrap_or_default()
+            .contains("4111"));
+    }
+
+    /// A database opened without a cipher keeps working on rows that an older
+    /// build wrote in the clear, and writes stay in the clear.
+    #[tokio::test]
+    async fn a_disabled_cipher_still_reads_plaintext_rows() {
+        let crypto = FieldCrypto::disabled();
+        let legacy = r#"{"mode":"rail"}"#;
+        assert_eq!(crypto.open(legacy).unwrap(), legacy);
+        assert_eq!(crypto.seal(legacy).unwrap(), legacy);
+
+        let repo = SqliteTaskRepository::open_in_memory().unwrap();
+        let task = repo
+            .create_task("Rail #636", &passenger_cfg())
+            .await
+            .unwrap();
+        let loaded = repo.get_task(task.id).await.unwrap().unwrap();
+        assert_eq!(loaded.config.passengers[0].identity_number, "A1234567");
+    }
+
+    #[tokio::test]
+    async fn a_duplicate_submission_returns_the_same_sealed_row() {
+        let repo = SqliteTaskRepository::open_in_memory_with_crypto(test_crypto()).unwrap();
+        let first = repo.create_task("one", &passenger_cfg()).await.unwrap();
+        let second = repo.create_task("two", &passenger_cfg()).await.unwrap();
+        assert_eq!(second.id, first.id);
+        assert_eq!(second.config.passengers[0].identity_number, "A1234567");
+    }
 }

@@ -85,6 +85,7 @@ class AppSmokeInstrumentationTest {
         smokeDb.delete()
         val engine = VeloxEngine(
             dbPath = smokeDb.absolutePath,
+            fieldKey = null,
             railwayBaseUrl = null,
             aviationBaseUrl = null,
         )

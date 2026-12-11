@@ -8,7 +8,7 @@ use velox_domain::model::offer::{BookingCriteria, OfferDetails, TripOffer};
 use velox_domain::model::passenger::{ContactInfo, PassengerInput};
 use velox_domain::model::ticket::{BankKind, BookingHold, TicketPass};
 use velox_domain::model::transport::{
-    AvailabilityQuery, Locale, RouteQuery, ScheduleEntry, TransportMode,
+    AvailabilityQuery, Locale, RouteQuery, ScheduleEntry, SearchQuota, TransportMode,
 };
 use velox_domain::policy::validation::normalize_turkmen_phone;
 use velox_domain::ports::{AuthProvider, CaptchaPrompt, TransportProvider};
@@ -20,8 +20,10 @@ use crate::booking_mapper::{
 };
 use crate::config::AviationConfig;
 use crate::drct_client::DrctClient;
+use crate::intl_reach::{Reach, ReachBook};
 use crate::intl_routing::{
     create_drct_hold, create_tr_hold, search_intl_fallback_offers, select_drct_cabin_totals,
+    IntlReach,
 };
 use crate::models::{
     FlightSearchRequest, RawBank, RawCountry, TM_RESIDENT_FLAG, TM_TRIP_ONE_WAY,
@@ -49,6 +51,8 @@ pub struct AviationProvider {
     offer_cache: AsyncMutex<HashMap<String, CachedAirOffer>>,
     bank_cache: AsyncMutex<Option<Vec<RawBank>>>,
     countries_cache: AsyncMutex<Option<Vec<RawCountry>>>,
+    /// Which international fallback domains were unreachable recently (#149).
+    reach: AsyncMutex<ReachBook>,
 }
 
 impl AviationProvider {
@@ -65,6 +69,7 @@ impl AviationProvider {
             offer_cache: AsyncMutex::new(HashMap::new()),
             bank_cache: AsyncMutex::new(None),
             countries_cache: AsyncMutex::new(None),
+            reach: AsyncMutex::new(ReachBook::new()),
         }
     }
 
@@ -165,7 +170,22 @@ impl TransportProvider for AviationProvider {
 
     async fn check_session_alive(&self, locale: Locale) -> Result<bool, DomainError> {
         self.client.ensure_api_token(locale).await?;
-        Ok(true)
+        // `GetAirAvailability` and the monthly calendar answer `330 {"message":
+        // "You must login"}` without a customer token, so an api-token-only
+        // "session" is not alive for air at all (#146).
+        Ok(self.client.customer_token().is_some())
+    }
+
+    /// Server-side search quota (`personSearch`), read-only and non-fatal.
+    async fn fetch_search_quota(&self, locale: Locale) -> Result<Option<SearchQuota>, DomainError> {
+        Ok(self
+            .client
+            .fetch_search_quota(locale)
+            .await?
+            .map(|raw| SearchQuota {
+                internal: raw.internal,
+                external: raw.external,
+            }))
     }
 
     async fn check_booking_session_alive(&self, locale: Locale) -> Result<bool, DomainError> {
@@ -244,7 +264,16 @@ impl TransportProvider for AviationProvider {
             Err(err) => last_err = Some(err),
         }
 
-        let pairs = search_intl_fallback_offers(
+        // Translate the remembered failures into "try / skip" (#149).
+        let now = std::time::Instant::now();
+        let reach = {
+            let book = self.reach.lock().await;
+            IntlReach {
+                com: book.check("com", now),
+                tr: book.check("tr", now),
+            }
+        };
+        let (pairs, outcome) = search_intl_fallback_offers(
             &self.drct_client,
             &self.tr_client,
             &self.config,
@@ -253,8 +282,26 @@ impl TransportProvider for AviationProvider {
             &dest_code,
             locale,
             last_err,
+            reach,
         )
         .await?;
+        {
+            let now = std::time::Instant::now();
+            let mut book = self.reach.lock().await;
+            for domain in &outcome.unreachable {
+                book.mark_down(domain, now);
+            }
+            // A domain we actually tried and that was *not* a transport failure
+            // answered us (even with an HTTP error), so it is reachable again.
+            for (name, reach) in [("com", reach.com), ("tr", reach.tr)] {
+                let attempted = reach == Reach::Try;
+                let failed = outcome.unreachable.contains(&name);
+                if attempted && !failed {
+                    book.mark_alive(name);
+                }
+            }
+            self.client.record_diagnostic(book.describe(now));
+        }
 
         let mut cache = self.offer_cache.lock().await;
         if cache.len() >= MAX_OFFER_CACHE_ENTRIES {

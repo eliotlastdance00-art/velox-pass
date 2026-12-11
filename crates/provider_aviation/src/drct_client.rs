@@ -218,7 +218,10 @@ impl DrctClient {
         let body = serde_json::to_value(req)
             .map_err(|e| DomainError::Protocol(format!("DRCT order serialize: {e}")))?;
 
-        for path in ["api/order", "api/create-order"] {
+        // Only the one documented route is attempted: `api/create-order` was a
+        // guess, and guessing a booking path on a payment-bearing POST is not
+        // acceptable (#149). If the route 404s, that is an honest protocol error.
+        for path in ["api/order"] {
             let resp = self
                 .pool
                 .http()

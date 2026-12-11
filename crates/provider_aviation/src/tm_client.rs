@@ -1,4 +1,4 @@
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 
 use reqwest::header::{
@@ -34,6 +34,14 @@ pub(crate) enum CustomerAuth {
 
 /// Low-level HTTP client for `https://turkmenistanairlines.tm/api/v1/*`
 /// faithfully matching `ApiAuthInterceptor` and `ApiUserAgentInterceptor`.
+/// A 5xx from `api/v1/refresh_api_token` means the route itself is broken on
+/// this gateway (live: `500 Server Error`), so the client stops calling it and
+/// re-logins instead (#150). A 401/403 is *not* dead — that means our token was
+/// stale, which is exactly what the endpoint exists for.
+fn refresh_is_dead(status: u16) -> bool {
+    (500..=599).contains(&status)
+}
+
 pub struct TmClient {
     pub(crate) config: AviationConfig,
     pub(crate) pool: Arc<HttpSessionPool>,
@@ -43,6 +51,10 @@ pub struct TmClient {
     last_diagnostic: RwLock<Option<String>>,
     api_auth_lock: AsyncMutex<()>,
     prefer_native_http: AtomicBool,
+    /// Set once `api/v1/refresh_api_token` has answered 5xx: the endpoint is
+    /// known dead on the live gateway, so stop paying a round-trip for it and
+    /// re-login instead (#150).
+    refresh_unsupported: AtomicBool,
 }
 
 impl TmClient {
@@ -60,6 +72,7 @@ impl TmClient {
             last_diagnostic: RwLock::new(None),
             api_auth_lock: AsyncMutex::new(()),
             prefer_native_http: AtomicBool::new(false),
+            refresh_unsupported: AtomicBool::new(false),
         }
     }
 
@@ -168,6 +181,12 @@ impl TmClient {
     async fn refresh_api_token(&self, locale: Locale) -> Result<String, DomainError> {
         let _guard = self.api_auth_lock.lock().await;
         if let Some(existing) = self.api_token() {
+            if self.refresh_unsupported.load(Ordering::Relaxed) {
+                // The endpoint is dead on this gateway; re-login instead (#150).
+                self.set_api_token(None);
+                self.record_diagnostic("refresh_api_token->skipped(dead)");
+                return self.login_api_token_locked(locale).await;
+            }
             self.pool.governor().acquire(RequestPriority::High).await?;
             let headers = self.base_headers(locale, Some(&existing), None, true)?;
             if let Ok(out) = execute_tm_http(
@@ -192,6 +211,11 @@ impl TmClient {
                     }
                 } else {
                     self.record_diagnostic(format!("refresh_api_token->{}", out.status));
+                    // A 5xx means the route itself is broken here; mark it dead so
+                    // later refreshes cost nothing (#150).
+                    if refresh_is_dead(out.status) {
+                        self.refresh_unsupported.store(true, Ordering::Relaxed);
+                    }
                 }
             }
             self.set_api_token(None);
@@ -489,4 +513,25 @@ fn diag_snippet(text: &str) -> String {
         .chars()
         .take(64)
         .collect()
+}
+
+#[cfg(test)]
+mod refresh_policy_tests {
+    use super::refresh_is_dead;
+
+    /// The live gateway answers `500 Server Error` on this route.
+    #[test]
+    fn a_server_error_marks_the_refresh_route_dead() {
+        assert!(refresh_is_dead(500));
+        assert!(refresh_is_dead(503));
+    }
+
+    /// A rejected token is the route doing its job, so it must stay callable.
+    #[test]
+    fn a_token_rejection_keeps_the_route_alive() {
+        assert!(!refresh_is_dead(401));
+        assert!(!refresh_is_dead(403));
+        assert!(!refresh_is_dead(200));
+        assert!(!refresh_is_dead(429));
+    }
 }

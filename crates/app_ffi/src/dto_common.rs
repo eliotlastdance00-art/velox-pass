@@ -1,6 +1,6 @@
 use velox_domain::model::money::Currency;
 use velox_domain::model::ticket::BankKind;
-use velox_domain::model::transport::{Locale, ScheduleEntry, TransportMode};
+use velox_domain::model::transport::{Locale, ScheduleEntry, ScheduleSource, TransportMode};
 use velox_domain::ports::{CaptchaChallenge, CaptchaKind};
 use velox_provider_aviation::Airport;
 use velox_provider_railway::models::{SavedPassenger, SeatCoord, Station, WagonLayout};
@@ -38,6 +38,23 @@ impl From<Locale> for FfiLocale {
 pub enum FfiTransportMode {
     Rail,
     Air,
+}
+
+/// Where a schedule row came from (#146). `STATIC_CATALOG` means the live call
+/// failed and the bundled timetable is being shown instead.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum FfiScheduleSource {
+    Live,
+    StaticCatalog,
+}
+
+impl From<ScheduleSource> for FfiScheduleSource {
+    fn from(v: ScheduleSource) -> Self {
+        match v {
+            ScheduleSource::Live => Self::Live,
+            ScheduleSource::StaticCatalog => Self::StaticCatalog,
+        }
+    }
 }
 
 impl From<FfiTransportMode> for TransportMode {
@@ -421,6 +438,7 @@ pub struct FfiScheduleEntry {
     pub duration_label: String,
     pub operating_days: Vec<String>,
     pub summary_note: Option<String>,
+    pub source: FfiScheduleSource,
 }
 
 impl From<ScheduleEntry> for FfiScheduleEntry {
@@ -435,6 +453,7 @@ impl From<ScheduleEntry> for FfiScheduleEntry {
             duration_label: e.duration_label,
             operating_days: e.operating_days,
             summary_note: e.summary_note,
+            source: e.source.into(),
         }
     }
 }
@@ -466,6 +485,16 @@ pub struct FfiNativeHttpResponse {
     pub status: u16,
     pub headers: Vec<FfiHttpHeader>,
     pub body: Vec<u8>,
+}
+
+/// Search allowance reported by the airline for the logged-in customer (#151).
+/// `internal` / `external` are raw server arrays; `None` means "not reported",
+/// which must never be shown as zero.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct FfiSearchQuota {
+    pub internal: Vec<i64>,
+    pub external: Vec<i64>,
+    pub most_constrained: Option<i64>,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]

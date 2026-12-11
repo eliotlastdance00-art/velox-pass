@@ -20,6 +20,7 @@ import tm.veloxpass.core.model.PaymentReconcileDomain
 import tm.veloxpass.core.model.PaymentSessionInfoDomain
 import tm.veloxpass.core.model.SavedCardProfile
 import tm.veloxpass.core.model.ScheduleEntryDomain
+import tm.veloxpass.core.model.ScheduleSourceDomain
 import tm.veloxpass.core.model.StationItem
 import tm.veloxpass.core.model.TaskLogDomain
 import tm.veloxpass.core.model.TaskStatusDomain
@@ -50,6 +51,7 @@ import uniffi.velox_app_ffi.FfiHoldLeaseReport
 import uniffi.velox_app_ffi.FfiRecoveryReport
 import uniffi.velox_app_ffi.FfiPaymentSessionInfo
 import uniffi.velox_app_ffi.FfiScheduleEntry
+import uniffi.velox_app_ffi.FfiScheduleSource
 import uniffi.velox_app_ffi.FfiStation
 import uniffi.velox_app_ffi.FfiTariff
 import uniffi.velox_app_ffi.FfiTaskLogEntry
@@ -174,6 +176,10 @@ fun FfiScheduleEntry.toDomain(): ScheduleEntryDomain = ScheduleEntryDomain(
     durationLabel = durationLabel,
     operatingDays = operatingDays,
     summaryNote = summaryNote,
+    source = when (source) {
+        FfiScheduleSource.LIVE -> ScheduleSourceDomain.LIVE
+        FfiScheduleSource.STATIC_CATALOG -> ScheduleSourceDomain.STATIC
+    },
 )
 
 fun FfiAirCabinOption.toDomain(): AirCabinOptionDomain = AirCabinOptionDomain(

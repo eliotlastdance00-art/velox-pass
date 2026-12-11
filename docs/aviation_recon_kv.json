@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-11-23",
+  "updated_at": "2026-12-10",
   "source_apk": {
     "package": "tm.turkmenistanairlines.app",
     "version": "2.2.17",
@@ -15,20 +15,25 @@
       "ip": "217.174.227.170",
       "server": "openresty",
       "geo_restriction": "HTTP 403 Forbidden outside Turkmenistan IP range",
-      "currencies": ["TMT"],
+      "currencies": [
+        "TMT"
+      ],
       "scope": {
         "domestic": "Phase 4 (current)",
         "international": "Deferred to follow-up issue"
       },
       "auth": {
         "api_login_endpoint": "api/v1/auth/login",
-        "api_refresh_endpoint": "api/v1/refresh_api_token",
+        "api_refresh_endpoint": "api/v1/refresh_api_token (DEAD: HTTP 500 {\"message\":\"Server Error\"} on 2026-12-10)",
         "api_key_helper_android": {
           "login": "android",
           "password_secret": "HayG](bk3%6,rEdA"
         },
         "customer_login_endpoint": "api/v1/customers/auth/login",
-        "customer_login_payload_keys": ["phone", "password"],
+        "customer_login_payload_keys": [
+          "phone",
+          "password"
+        ],
         "headers": {
           "authorization": "Bearer <api_token>",
           "X-Customer-Authorization": "Bearer <customer_token>",
@@ -36,18 +41,21 @@
           "Accept-Language": "tk | ru | en",
           "content-type": "application/json",
           "user-agent": "Android/<os_release>;<manufacturer>/<model>;v<app_version>;<md5(device_id)>"
-        }
+        },
+        "api_refresh_verified": "2026-12-10",
+        "api_refresh_fallback": "api/v1/auth/login"
       },
       "rate_limit_and_errors": {
         "400": "BadRequestException (data)",
-        "401": "InvalidCaptchaException",
+        "401": "{\"message\":\"Unauthorized\",\"token_type\":\"client\"} = expired/wrong gateway token -> refresh, NOT captcha (verified 2026-12-10). A body mentioning captcha still means InvalidCaptcha.",
         "402": "InvalidCaptchaException",
-        "403": "UnauthorisedException (triggers ApiAuthInterceptor.onError refresh)",
+        "403": "{\"message\":\"Forbidden\",\"token_type\":\"client\"} when the header is missing = token problem, not captcha (verified 2026-12-10).",
         "404": "BadRequestException (data)",
         "422": "ValidationException",
         "429": "RequestLimitException (Ticket search limit exceeded per minute)",
         "450": "RequestLimitException (data)",
-        "500": "ServerInternalException"
+        "500": "ServerInternalException",
+        "330": "{\"success\":false,\"message\":\"You must login\",\"data\":\"bloc\"} — flight search and the monthly calendar now require a customer token (verified 2026-12-10)."
       },
       "domestic_rules": {
         "type_flight": "1",
@@ -72,13 +80,22 @@
         "get_internal_ports": {
           "method": "GET",
           "path": "api/v1/GetInternalPorts",
-          "query_params": ["from (optional portcode)"],
-          "response_fields": ["portcode", "portname", "cityname", "countryname"]
+          "query_params": [
+            "from (optional portcode)"
+          ],
+          "response_fields": [
+            "portcode",
+            "portname",
+            "cityname",
+            "countryname"
+          ]
         },
         "get_external_ports": {
           "method": "GET",
           "path": "api/v1/GetExternalPorts",
-          "query_params": ["from (optional portcode)"],
+          "query_params": [
+            "from (optional portcode)"
+          ],
           "status": "deferred_international"
         },
         "get_captcha_finding": {
@@ -144,17 +161,26 @@
                 "flightDepartPort_formatted": "Airport",
                 "flightArrPort_formatted": "Airport",
                 "duration_formatted": "string",
-                "flighSegDetails": { "distance": "int", "flightNumber?": "string" },
+                "flighSegDetails": {
+                  "distance": "int",
+                  "flightNumber?": "string"
+                },
                 "seat": "int",
                 "BookingClassList[]": {
                   "bookingClassId": "int",
                   "cabin": "string",
                   "seat": "int",
-                  "pricingInfo.totalAmount": { "currency.code": "string", "value": "number" },
+                  "pricingInfo.totalAmount": {
+                    "currency.code": "string",
+                    "value": "number"
+                  },
                   "pricingInfo.ADLT.adultTotFareAmtVal": "number",
                   "pricingInfo.CHLD.childTotFareAmtVal": "number",
                   "pricingInfo.INFT.infantTotFareAmtVal": "number",
-                  "fareBaggageAllowance.maxAllowedWeight": { "weight": "number", "unitOfMeasureCode": "string" }
+                  "fareBaggageAllowance.maxAllowedWeight": {
+                    "weight": "number",
+                    "unitOfMeasureCode": "string"
+                  }
                 }
               }
             }
@@ -163,12 +189,21 @@
         "get_banks": {
           "method": "GET",
           "path": "api/v1/GetBanks",
-          "response_fields": ["code", "image", "available", "title_"]
+          "response_fields": [
+            "code",
+            "image",
+            "available",
+            "title_"
+          ]
         },
         "get_countries": {
           "method": "GET",
           "path": "api/v1/getCountries",
-          "response_fields": ["id (integer citizenid)", "name", "dial_code"]
+          "response_fields": [
+            "id (integer citizenid)",
+            "name",
+            "dial_code"
+          ]
         },
         "create_booking": {
           "method": "POST",
@@ -207,13 +242,19 @@
         "booking_list": {
           "method": "POST",
           "path": "api/v1/customers/booking/list",
-          "request_fields": ["page", "limit"],
+          "request_fields": [
+            "page",
+            "limit"
+          ],
           "requires_customer_token": true
         },
         "booking_ticket": {
           "method": "POST",
           "path": "api/v1/customers/booking/ticket",
-          "request_fields": ["PNRNumber", "bookingCode"],
+          "request_fields": [
+            "PNRNumber",
+            "bookingCode"
+          ],
           "requires_customer_token": true
         },
         "other_paths": [
@@ -236,15 +277,43 @@
           "api/v1/customers/booking/getpassengers",
           "flight/ticket_pdf"
         ]
-      }
+      },
+      "errors_verified_at": "2026-12-10",
+      "customer_token_required_for": [
+        "api/v1/GetAirAvailability",
+        "api/v1/GetAirAvailabilityForMonth"
+      ],
+      "captcha_finding_response_keys": [
+        "sensitive",
+        "key",
+        "img"
+      ],
+      "captcha_sensitive": "new boolean in captcha/finding (2026-12-10); meaning not yet determined, currently ignored"
     },
     "com_drct_international": {
       "status": "deferred_to_international_issue",
       "base_url": "https://turkmenistanairlines.com/",
       "stack": "Nuxt 3 SPA + DRCT NDC JSON API",
       "waf": "none",
-      "currencies": ["USD", "EUR"],
-      "airports_only_13": ["ASB", "AUH", "BKK", "DEL", "FRA", "ICN", "IST", "JED", "KUL", "LGW", "MXP", "PEK", "SGN"],
+      "currencies": [
+        "USD",
+        "EUR"
+      ],
+      "airports_only_13": [
+        "ASB",
+        "AUH",
+        "BKK",
+        "DEL",
+        "FRA",
+        "ICN",
+        "IST",
+        "JED",
+        "KUL",
+        "LGW",
+        "MXP",
+        "PEK",
+        "SGN"
+      ],
       "endpoints": {
         "airports": "GET /api/airports",
         "ods": "GET /api/ods",
@@ -252,14 +321,17 @@
         "search": "GET /api/search?from=&to=&date=&adt=1",
         "price": "GET /api/price?id=<offer_id>",
         "order": "POST /api/order -> payload.payment_url"
-      }
+      },
+      "reachability_from_tm": "UNREACHABLE 2026-12-10: 161.35.200.218:443 connection refused (~2 s)"
     },
     "tr_portal_international": {
       "status": "deferred_low_priority",
       "base_url": "https://turkmenistanairlinestr.com/tr-TR",
       "stack": "Hakimtur / ASP.NET MVC 5.2",
       "waf": "Cloudflare + Google reCAPTCHA v2 in login modal (no reCAPTCHA on Flight/Payment)",
-      "booking_post": "POST /tr-TR/Flight/Ticketing -> /PaymentGate/TreeDLoader"
+      "booking_post": "POST /tr-TR/Flight/Ticketing -> /PaymentGate/TreeDLoader",
+      "reachability_from_tm": "UNREACHABLE 2026-12-10: Cloudflare 188.114.96.1 timeout (~15 s)"
     }
-  }
+  },
+  "verified_from_turkmenistan": "2026-12-10 (Claude Code local probe; see docs/AVIATION_PROTOCOL.md section 7)"
 }

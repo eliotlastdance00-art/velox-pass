@@ -12,7 +12,7 @@ use crate::callbacks::{
 };
 use crate::dto_common::{
     FfiAirport, FfiBankKind, FfiBurstStatus, FfiCaptchaKind, FfiCaptchaSample, FfiLaneHealth,
-    FfiLicenseState, FfiLocale, FfiScheduleEntry, FfiTransportMode,
+    FfiLicenseState, FfiLocale, FfiScheduleEntry, FfiSearchQuota, FfiTransportMode,
 };
 use crate::dto_offers::FfiTripOffer;
 use crate::dto_payment::{
@@ -58,6 +58,29 @@ impl VeloxEngine {
         provider
             .check_booking_session_alive(loc)
             .await
+            .map_err(|e| FfiError::from_domain(e, loc))
+    }
+
+    /// Read-only: how many searches the airline says the customer has left.
+    /// `None` = the server did not report a quota (never treated as zero).
+    pub async fn fetch_air_search_quota(
+        &self,
+        locale: FfiLocale,
+    ) -> Result<Option<FfiSearchQuota>, FfiError> {
+        let loc: Locale = locale.into();
+        self.aviation
+            .fetch_search_quota(loc)
+            .await
+            .map(|q| {
+                q.map(|q| {
+                    let most_constrained = q.most_constrained();
+                    FfiSearchQuota {
+                        internal: q.internal,
+                        external: q.external,
+                        most_constrained,
+                    }
+                })
+            })
             .map_err(|e| FfiError::from_domain(e, loc))
     }
 

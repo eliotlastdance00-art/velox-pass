@@ -1,6 +1,7 @@
 package tm.veloxpass.core.security
 
 import android.content.SharedPreferences
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -218,6 +219,47 @@ class SecurityUnitTest {
         assertEquals("", nextInstance.getAirPassword())
         assertNull(nextInstance.getRailCookiesJson())
         assertNull(nextInstance.getAirCustomerToken())
+    }
+
+    @Test
+    fun dbFieldKeyIsStableAcrossRestartsAndThirtyTwoBytes() {
+        val encrypted = InMemorySharedPreferences()
+        val vault = SecureVault(
+            encryptedPrefsOpener = { encrypted },
+            fallbackPrefsOpener = { InMemorySharedPreferences() },
+        )
+
+        val first = requireNotNull(vault.getOrCreateDbFieldKey()) {
+            "a keyed vault must always yield a key"
+        }
+        assertEquals(SecureVault.DB_FIELD_KEY_BYTES, first.size)
+
+        // A second engine start must reuse the same key, never rotate it.
+        val again = vault.getOrCreateDbFieldKey()
+        assertArrayEquals(first, requireNotNull(again))
+
+        val nextStart = SecureVault(
+            encryptedPrefsOpener = { encrypted },
+            fallbackPrefsOpener = { InMemorySharedPreferences() },
+        )
+        assertArrayEquals(first, requireNotNull(nextStart.getOrCreateDbFieldKey()))
+
+        // Stored as base64 (44 chars for 32 bytes), never as raw bytes.
+        val stored = requireNotNull(encrypted.getString(SecureVault.KEY_DB_FIELD_KEY, null))
+        assertEquals(44, stored.length)
+        assertEquals(
+            first.toList(),
+            java.util.Base64.getDecoder().decode(stored).toList(),
+        )
+    }
+
+    @Test
+    fun dbFieldKeyIsRefusedWhenTheEncryptedVaultIsUnavailable() {
+        val vault = SecureVault(
+            encryptedPrefsOpener = { throw GeneralSecurityException("Keystore locked") },
+            fallbackPrefsOpener = { InMemorySharedPreferences() },
+        )
+        assertNull(vault.getOrCreateDbFieldKey())
     }
 
     @Test

@@ -1012,7 +1012,9 @@ async fn air_guest_polling_still_triggers_customer_relogin_on_booking() {
             TransportMode::Air
         }
         async fn check_session_alive(&self, _locale: Locale) -> Result<bool, DomainError> {
-            Ok(true) // Guest api_token is always alive during polling
+            // Live air search needs the customer token (#146), so "alive" here
+            // means the customer session, not a guest api token.
+            Ok(*self.booking_authed.lock().await)
         }
         async fn check_booking_session_alive(&self, _locale: Locale) -> Result<bool, DomainError> {
             Ok(*self.booking_authed.lock().await)
