@@ -106,6 +106,7 @@ pub fn is_unreachable(err: &velox_domain::error::DomainError) -> bool {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
 
@@ -131,6 +132,16 @@ mod tests {
         book.mark_down("tr", t0);
         book.mark_alive("tr");
         assert_eq!(book.check("tr", t0), Reach::Try);
+    }
+
+    #[test]
+    fn describe_names_the_skipped_domain_and_the_remaining_minutes() {
+        let mut book = ReachBook::new();
+        let t0 = Instant::now();
+        book.mark_down("com", t0);
+        let line = book.describe(t0 + Duration::from_secs(60));
+        assert!(line.starts_with("intl: com skipped (unreachable, retry in 9 min)"));
+        assert!(line.ends_with("tr tried"));
     }
 
     #[test]

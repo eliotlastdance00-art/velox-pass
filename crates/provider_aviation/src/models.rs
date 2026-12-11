@@ -415,6 +415,7 @@ pub struct RawOperationHistoryTicket {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod quota_tests {
     use super::RawSearchQuota;
 
