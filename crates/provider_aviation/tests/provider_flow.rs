@@ -486,6 +486,9 @@ async fn reject_captcha_prompt_fails_fast_with_captcha_required() {
         ..Default::default()
     };
     let provider = AviationProvider::new(cfg, pool, None);
+    // Live search needs the customer token (#146); this fixture tests the
+    // captcha path only, so the session is seeded directly.
+    provider.set_customer_token(Some("cust-tok-captcha".into()));
     let err = provider
         .search_availability(
             &AvailabilityQuery {
