@@ -40,9 +40,15 @@ jobs:
         if: always()
         run: |
           {
-            echo "### fmt"; cat /tmp/fmtstat.txt 2>/dev/null || echo "(none)"
-            echo; echo "### clippy"; tail -c 12000 /tmp/clippy.txt 2>/dev/null || echo "(none)"
-            echo; echo "### tests"; tail -c 12000 /tmp/test.txt 2>/dev/null || echo "(none)"
+            echo "### fmt"
+            cat /tmp/fmtstat.txt 2>/dev/null || echo "(none)"
+            echo
+            echo "### clippy"
+            tail -c 12000 /tmp/clippy.txt 2>/dev/null || echo "(none)"
+            echo
+            echo "### tests"
+            grep -E "test result:|FAILED|panicked at" /tmp/test.txt 2>/dev/null | tail -40 || echo "(none)"
           } > /tmp/report.md
-          echo "--- report start ---"
-          cat /tmp/report.md
+          gh pr comment 144 --body-file /tmp/report.md
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
